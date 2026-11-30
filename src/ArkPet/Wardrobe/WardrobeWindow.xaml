@@ -162,6 +162,13 @@
                             </DataTemplate>
                         </ListBox.ItemTemplate>
                     </ListBox>
+                    <DockPanel x:Name="StyleFilterPanel" Margin="0,0,12,12" Visibility="Collapsed">
+                        <Label x:Name="StyleLabel" Content="風格" Target="{Binding ElementName=StyleFilter}"
+                               Foreground="#D6E4DF" Padding="0,0,9,0" VerticalAlignment="Center" />
+                        <ComboBox x:Name="StyleFilter" DisplayMemberPath="Name" SelectedValuePath="Id"
+                                  SelectionChanged="FilterCharacters"
+                                  AutomationProperties.LabeledBy="{Binding ElementName=StyleLabel}" />
+                    </DockPanel>
                     <ItemsControl x:Name="Characters" ItemsPanel="{StaticResource CardPanel}"
                                   KeyboardNavigation.DirectionalNavigation="Cycle">
                         <ItemsControl.ItemTemplate>
@@ -221,6 +228,17 @@
                 </ItemsControl>
             </Grid>
         </ScrollViewer>
+        <StackPanel x:Name="BlindBoxActions" Grid.Row="2" Visibility="Collapsed" Margin="0,8,6,8">
+            <WrapPanel>
+                <Button x:Name="BlindBoxButton" Style="{StaticResource BackButtonStyle}"
+                        Content="盲盒換裝" Click="DrawBlindBox" IsEnabled="False" />
+                <CheckBox x:Name="IncludeUnbuiltOutfits" Content="包含未建置造型" Margin="8,0,0,0"
+                          VerticalAlignment="Center" Checked="ChangeBlindBoxOptions" Unchecked="ChangeBlindBoxOptions" />
+            </WrapPanel>
+            <TextBlock x:Name="BlindBoxCandidateCount" Foreground="#D6E4DF" Margin="0,5,0,0" TextWrapping="Wrap" />
+            <TextBlock x:Name="BlindBoxStatus" Foreground="#D6E4DF" TextWrapping="Wrap"
+                       AutomationProperties.LiveSetting="Polite" />
+        </StackPanel>
         <StackPanel x:Name="ModelActions" Grid.Row="2" Visibility="Collapsed" Margin="0,8,6,8">
             <TextBlock x:Name="ModelStatus" Foreground="#D6E4DF" TextWrapping="Wrap"
                        AutomationProperties.LiveSetting="Polite" Margin="0,0,0,8" />

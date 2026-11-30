@@ -484,6 +484,37 @@
                         </Border>
                         <TextBlock x:Name="VoicePackStatus" Style="{StaticResource Hint}" Margin="0,8,0,0"
                                    AutomationProperties.LiveSetting="Polite" />
+                        <Border Style="{StaticResource SettingRow}" Margin="0,12,0,0">
+                            <StackPanel>
+                                <WrapPanel>
+                                    <Button x:Name="ScanCacheButton" Content="掃描久未使用的快取"
+                                            Click="ScanCache" Padding="12,6" />
+                                    <Button x:Name="CancelCacheButton" Content="取消" Click="CancelCache"
+                                            Visibility="Collapsed" Margin="8,0,0,0" Padding="12,6" />
+                                </WrapPanel>
+                                <TextBlock x:Name="CacheCleanupStatus" Style="{StaticResource Hint}" Margin="0,8,0,0"
+                                           TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                                <StackPanel x:Name="CachePreview" Visibility="Collapsed">
+                                    <ItemsControl x:Name="CacheCandidates" Margin="0,8,0,8">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <CheckBox IsChecked="{Binding Selected}" Click="CacheSelectionChanged"
+                                                          Margin="0,3">
+                                                    <TextBlock Text="{Binding Description}" TextWrapping="Wrap"
+                                                               MaxWidth="470" />
+                                                </CheckBox>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <WrapPanel>
+                                        <Button x:Name="ConfirmCacheButton" Content="確認清理" Click="ConfirmCache"
+                                                Padding="12,6" />
+                                        <Button Content="關閉預覽" Click="CloseCachePreview" Margin="8,0,0,0"
+                                                Padding="12,6" />
+                                    </WrapPanel>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>

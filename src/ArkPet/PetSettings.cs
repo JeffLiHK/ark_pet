@@ -64,6 +64,7 @@ internal sealed record PetSettings
     public bool RememberDesktopLayout { get; init; }
     public SavedPet[] DesktopLayout { get; init; } = [];
     public DesktopConfiguration[] DesktopConfigurations { get; init; } = [];
+    public DesktopFurniture[] Furniture { get; init; } = [];
     public bool DailyRotationEnabled { get; init; }
     public OutfitKey[] RotationCandidates { get; init; } = [];
     public DailyOutfit? DailyOutfit { get; init; }
@@ -125,6 +126,8 @@ internal sealed class PetSettingsStore(string filePath)
                     configuration.Pets.DistinctBy(pet => pet.Slot).Count() == configuration.Pets.Length)
                 .Select(configuration => configuration with { Name = configuration.Name.Trim() })
                 .DistinctBy(configuration => configuration.Name, StringComparer.OrdinalIgnoreCase).ToArray(),
+            Furniture = settings.Furniture is { Length: <= 2 } furniture && furniture.All(IsFurniture)
+                ? furniture : [],
             RotationCandidates = settings.RotationCandidates is { } candidates
                 ? Array.FindAll(candidates, outfit => outfit is { CharacterId.Length: > 0, OutfitId.Length: > 0 })
                 : [],
@@ -168,6 +171,10 @@ internal sealed class PetSettingsStore(string filePath)
 
     private static bool IsSavedPet(SavedPet pet) =>
         pet is { Slot: >= 0, Outfit.CharacterId.Length: > 0, Outfit.OutfitId.Length: > 0 };
+
+    private static bool IsFurniture(DesktopFurniture? furniture) =>
+        furniture is { Position: { Display.Length: <= 128, X: >= 0 and <= 1, Y: >= 0 and <= 1 } } &&
+        Enum.IsDefined(furniture.Kind);
 
     internal string PendingRestorePath => filePath + ".pending-restore";
 

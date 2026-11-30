@@ -97,8 +97,10 @@ internal partial class MainInterfaceWindow
         {
             if (pet.Included && pet.SelectedPose is { } pose && pet.Outfit is { } outfit)
             {
+                bool sticker = PhotoTrustStickers.IsChecked == true && pet.Pet.Session.Pack is { } pack &&
+                    _app.GetCompanionship(pack.Id).HasBadge;
                 layers.Add(PhotoLayer.Create(pet.Frame!, pose.Clip, outfit.RestingBounds, outfit.Anchor,
-                    pet.X, pet.Y, pet.Flipped, ReferenceEquals(pose.Clip, outfit.Touch)));
+                    pet.X, pet.Y, pet.Flipped, ReferenceEquals(pose.Clip, outfit.Touch), sticker));
             }
         }
         return new PhotoComposition(layers.ToArray());

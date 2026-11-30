@@ -52,6 +52,7 @@ public partial class PetWindow
 
     private void StopRoaming()
     {
+        BreakStack();
         EndScreenEdgeActivity(restore: true);
         CancelGoalWalk();
         if (_roaming)
@@ -111,6 +112,17 @@ public partial class PetWindow
             : 0;
         _lastRoamingFrame = (frame.RenderingTime, now);
 
+        if (_stackBelow is not null || _furnitureSeatOffset != 0 || OwnsActivity(DesktopActivity.Race))
+        {
+            return;
+        }
+
+        UpdateGroundMovement(elapsed, now);
+        UpdateStackAbove();
+    }
+
+    private void UpdateGroundMovement(double elapsed, long now)
+    {
         if (UpdateScreenEdgeActivity(now))
         {
             return;
@@ -124,13 +136,14 @@ public partial class PetWindow
             {
                 PauseRoaming();
             }
-            else if (!CanChooseRoamingAction)
+            else if (!CanChooseRoamingAction && !HasDesktopActivity)
             {
                 _player.SetRoamingAction(GetPhysicsAction());
             }
         }
 
-        if (UpdateGoalWalk(elapsed, now) || IsYielding || _patrolPosition || _idleCompanionRest ||
+        if (_stackBelow is not null || UpdateGoalWalk(elapsed, now) || HasDesktopActivity || IsYielding ||
+            _patrolPosition || _idleCompanionRest ||
             !CanChooseRoamingAction || (_pairReaction && _player.IsReacting))
         {
             return;

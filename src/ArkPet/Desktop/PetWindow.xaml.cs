@@ -41,6 +41,8 @@ public partial class PetWindow : Window
 
     internal event EventHandler? DesktopStateChanged;
     internal event EventHandler? DragCompleted;
+    internal event EventHandler? PetTouched;
+    internal Func<int>? GetTrustVoiceRank { get; set; }
     internal bool WantsVisible { get; private set; } = true;
     internal bool ScenarioHidden => _scenario == DesktopScenario.Hidden;
     internal bool WalkEnabled => Settings.FreeModeEnabled && _scenario == DesktopScenario.Daily;
@@ -83,7 +85,13 @@ public partial class PetWindow : Window
         bool languageChanged = Settings.VoiceLanguage != settings.VoiceLanguage ||
             Settings.SubtitleLanguage != settings.SubtitleLanguage;
         bool physicsModeChanged = Settings.PhysicsModeEnabled != settings.PhysicsModeEnabled;
+        bool sizeChanged = Settings.SizePercent != settings.SizePercent;
         bool movementModesChanged = Settings.FreeModeEnabled != settings.FreeModeEnabled || physicsModeChanged;
+        if (physicsModeChanged || sizeChanged || (movementModesChanged && OwnsActivity(DesktopActivity.Race)))
+        {
+            EndDesktopActivity();
+            BreakStack();
+        }
         Settings = settings;
         if (interactionChanged)
         {
@@ -208,6 +216,8 @@ public partial class PetWindow : Window
 
     internal void SetOutfit(LoadedOutfit outfit)
     {
+        EndDesktopActivity();
+        BreakStack();
         EndAutoYield(restore: true);
         CancelGoalWalk();
         WakeIdleCompanion();
@@ -281,6 +291,11 @@ public partial class PetWindow : Window
         {
             _automaticPassThrough = automaticPassThrough;
             ApplyInteractionMode();
+            if (automaticPassThrough)
+            {
+                EndDesktopActivity();
+                BreakStack();
+            }
         }
 
         if (_scenario == scenario)
@@ -291,6 +306,9 @@ public partial class PetWindow : Window
         _scenario = scenario;
         if (scenario != DesktopScenario.Daily)
         {
+            _player.CancelBattle();
+            EndDesktopActivity();
+            BreakStack();
             EndAutoYield(restore: true);
         }
         if (scenario == DesktopScenario.Focus)
@@ -333,6 +351,8 @@ public partial class PetWindow : Window
         NativeMethods.SetPassiveInput(_handle, !EffectiveInteractionEnabled);
         if (resetPosition)
         {
+            EndDesktopActivity(restore: false);
+            BreakStack();
             ClearWindowPin();
             _atPrimaryCorner = true;
             ResetPhysicsPosition();
@@ -348,6 +368,8 @@ public partial class PetWindow : Window
     {
         if (!WantsVisible || ScenarioHidden || PinHidesPet)
         {
+            EndDesktopActivity();
+            BreakStack();
             if (IsVisible)
             {
                 Hide();
@@ -386,6 +408,7 @@ public partial class PetWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        EndDesktopActivity(restore: false);
         ClearWindowPin();
         StopGesture();
         StopRoaming();
@@ -614,6 +637,7 @@ public partial class PetWindow : Window
             return;
         }
 
+        _player.CancelBattle();
         uint dpi = NativeMethods.GetDpiForWindow(_handle);
         int primaryButton = NativeMethods.GetSystemMetrics(NativeMethods.SwapButton) == 0
             ? NativeMethods.LeftButton : NativeMethods.RightButton;
@@ -685,12 +709,13 @@ public partial class PetWindow : Window
         }
         if (touched && _player.HasOutfit)
         {
+            PetTouched?.Invoke(this, EventArgs.Empty);
             _player.React();
             if (_scenario != DesktopScenario.Focus)
             {
                 await _voice.PlayRandomAsync(Settings.PreferFavoriteVoices
                     ? Settings.VoiceFavorites
-                    : []);
+                    : [], trustRank: GetTrustVoiceRank?.Invoke() ?? 0);
             }
         }
     }
@@ -701,6 +726,8 @@ public partial class PetWindow : Window
             Math.Abs(cursor.Y - press.Start.Y) >= press.DragHeight))
         {
             _dragging = true;
+            EndDesktopActivity(restore: false);
+            BreakStack();
             if (ClearWindowPin() is not null)
             {
                 RefreshRoaming();

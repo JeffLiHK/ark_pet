@@ -8,22 +8,26 @@ namespace ArkPet.Windows.Media;
 internal static class VoiceLibrary
 {
     private const string RemovedSuffix = ".removed-";
-    private static string Root => Path.Combine(ManagedCharacterAssets.RootDirectory, "voice-packs");
+    internal static string Root => Path.Combine(ManagedCharacterAssets.RootDirectory, "voice-packs");
 
     internal static bool HasChoice(string language) => File.Exists(StatePath(language));
 
-    internal static AssetInstallation? GetInstalled(string language)
+    internal static AssetInstallation? GetInstalled(string language) =>
+        TryReadState(language, out AssetInstallation? installed) && installed is not null &&
+        Directory.Exists(InstallationDirectory(language, installed)) ? installed : null;
+
+    private static bool TryReadState(string language, out AssetInstallation? installed)
     {
+        installed = null;
         try
         {
             using FileStream file = File.Open(StatePath(language), FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
-            AssetInstallation? installed = JsonSerializer.Deserialize<AssetInstallation>(file, ManagedCharacterAssets.JsonOptions);
-            return installed is { Id: var id } && id != Guid.Empty && AssetReleaseManifest.IsReleaseVersion(installed.Version) &&
-                Directory.Exists(InstallationDirectory(language, installed)) ? installed : null;
+            installed = JsonSerializer.Deserialize<AssetInstallation>(file, ManagedCharacterAssets.JsonOptions);
+            return installed is null || (installed.Id != Guid.Empty && AssetReleaseManifest.IsReleaseVersion(installed.Version));
         }
         catch (Exception error) when (CharacterPack.IsAssetError(error) || error is JsonException)
         {
-            return null;
+            return false;
         }
     }
 
@@ -46,19 +50,35 @@ internal static class VoiceLibrary
             ManagedCharacterAssets.TryDeleteDirectory(destination);
             throw;
         }
+        ResourceCleanup.Usage.Record(destination, () => installed.Id.ToString("N"), used: false);
         if (previous is not null)
         {
-            ManagedCharacterAssets.TryDeleteDirectory(InstallationDirectory(language, previous));
+            string path = InstallationDirectory(language, previous);
+            using IDisposable? removal = ResourceUsageLeases.TryRemove(path);
+            if (removal is not null)
+            {
+                ManagedCharacterAssets.TryDeleteDirectory(path);
+            }
         }
     }
 
     internal static void Remove(string language)
     {
         string directory = GetStorageDirectory(language);
+        using IDisposable removal = ResourceUsageLeases.TryRemove(directory) ??
+            throw new IOException("仍有配音正在使用，請稍後再試。");
+        if (Unregister(language, directory) is { } removed)
+        {
+            Directory.Delete(removed, recursive: true);
+        }
+    }
+
+    internal static string? Unregister(string language, string directory)
+    {
         string? removed = null;
         if (Directory.Exists(directory))
         {
-            removed = directory + RemovedSuffix + Guid.NewGuid().ToString("N");
+            removed = Path.Combine(Root, SafeLanguage(language) + RemovedSuffix + Guid.NewGuid().ToString("N"));
             Directory.Move(directory, removed);
         }
         try
@@ -73,10 +93,7 @@ internal static class VoiceLibrary
             }
             throw;
         }
-        if (removed is not null)
-        {
-            Directory.Delete(removed, recursive: true);
-        }
+        return removed;
     }
 
     private static void WriteState(string language, AssetInstallation? installation)
@@ -99,20 +116,66 @@ internal static class VoiceLibrary
     internal static IEnumerable<string> GetStorageDirectories(string language)
     {
         yield return GetStorageDirectory(language);
+        foreach (string directory in GetRemovedDirectories(language))
+        {
+            yield return directory;
+        }
+    }
+
+    internal static IEnumerable<string> GetRemovedDirectories(string language)
+    {
         if (Directory.Exists(Root))
         {
             // A failed deletion can leave a renamed folder after the package is unregistered.
-            foreach (string directory in Directory.EnumerateDirectories(Root, SafeLanguage(language) + RemovedSuffix + "*"))
+            string prefix = SafeLanguage(language) + RemovedSuffix;
+            foreach (string directory in Directory.EnumerateDirectories(Root, prefix + "*"))
             {
-                yield return directory;
+                string name = Path.GetFileName(directory);
+                if (name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) &&
+                    Guid.TryParseExact(name.AsSpan(prefix.Length), "N", out _))
+                {
+                    yield return directory;
+                }
+            }
+        }
+    }
+
+    internal static IEnumerable<string> GetSupersededDirectories(string language)
+    {
+        string root = GetStorageDirectory(language);
+        if (ResourceCleanup.IsSafeDirectory(root) && TryReadState(language, out AssetInstallation? installed))
+        {
+            foreach (string directory in Directory.EnumerateDirectories(root))
+            {
+                if (Guid.TryParseExact(Path.GetFileName(directory), "N", out Guid id) && id != installed?.Id)
+                {
+                    yield return directory;
+                }
             }
         }
     }
 
     private static string GetStorageDirectory(string language) => Path.Combine(Root, SafeLanguage(language));
 
-    private static string InstallationDirectory(string language, AssetInstallation installed) =>
+    internal static string InstallationDirectory(string language, AssetInstallation installed) =>
         Path.Combine(GetStorageDirectory(language), installed.Id.ToString("N"));
+
+    internal static string? GetPlaybackInstallation(string file)
+    {
+        string path = Path.GetFullPath(file);
+        if (!ResourceUsageLeases.IsInside(Root, path))
+        {
+            return null;
+        }
+
+        string[] parts = Path.GetRelativePath(Root, path).Split(Path.DirectorySeparatorChar);
+        return parts is [var language, var id, VoiceAssets.DirectoryName, var character, var audioLanguage, var name] &&
+            VoiceAssets.IsAudioLanguage(language) && language == audioLanguage &&
+            Guid.TryParseExact(id, "N", out _) && SpineFrameCache.IsIdentifier(character) &&
+            Path.GetExtension(name).Equals(".mp3", StringComparison.OrdinalIgnoreCase) &&
+            VoiceAssets.IsLineId(Path.GetFileNameWithoutExtension(name).ToLowerInvariant())
+            ? Path.Combine(Root, language, id) : null;
+    }
 
     private static string SafeLanguage(string language) => VoiceAssets.IsAudioLanguage(language)
         ? language : throw new ArgumentException("Unknown voice language.", nameof(language));

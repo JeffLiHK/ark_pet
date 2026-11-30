@@ -22,14 +22,17 @@ internal static class WardrobeProfessions
 
     private static readonly Dictionary<string, string> ByCharacter = ReadProfessions();
 
-    internal static string? Find(string characterId)
+    internal static string? Find(string characterId) =>
+        ByCharacter.GetValueOrDefault(NormalizeCharacterId(characterId));
+
+    internal static string NormalizeCharacterId(string characterId)
     {
         string key = characterId.ToLowerInvariant();
         if (key.StartsWith("char_", StringComparison.Ordinal))
         {
             key = key[5..];
         }
-        return ByCharacter.GetValueOrDefault(key.Replace('_', '-'));
+        return key.Replace('_', '-');
     }
 
     private static Dictionary<string, string> ReadProfessions()

@@ -16,7 +16,8 @@ internal sealed class TrayIcon : IDisposable
     private Icon? _characterImage;
 
     public TrayIcon(PetWindow pet, Action exit, Action openSettings, Action openMain, Action? openWardrobe,
-        Action addPet, Func<IEnumerable<TrayPet>> getPets, BitmapSource? appIcon, Action<TreatKind> dropTreat)
+        Action addPet, Func<IEnumerable<TrayPet>> getPets, BitmapSource? appIcon, Action<TreatKind> dropTreat,
+        Action<TreatKind> chase, Action stopChase, Func<bool> isChasing)
     {
         if (appIcon is null)
         {
@@ -69,8 +70,12 @@ internal sealed class TrayIcon : IDisposable
         foodItem.DropDownItems.Add("源石", null, (_, _) => dropTreat(TreatKind.Originium));
         foodItem.DropDownItems.Add("理智液", null, (_, _) => dropTreat(TreatKind.Sanity));
         foodItem.DropDownItems.Add("點心", null, (_, _) => dropTreat(TreatKind.Snack));
+        var chaseItem = new ToolStripMenuItem("逗貓棒追逐");
+        chaseItem.DropDownItems.Add("源石", null, (_, _) => chase(TreatKind.Originium));
+        chaseItem.DropDownItems.Add("理智液", null, (_, _) => chase(TreatKind.Sanity));
+        var stopChaseItem = new ToolStripMenuItem("結束追逐", null, (_, _) => stopChase());
         _menu.Items.AddRange([settingsItem, resetItem, topmostItem, new ToolStripSeparator(),
-            addPetItem, petsItem, foodItem, new ToolStripSeparator(), exitItem]);
+            addPetItem, petsItem, foodItem, chaseItem, stopChaseItem, new ToolStripSeparator(), exitItem]);
         _menu.Opening += (_, _) =>
         {
             visibilityItem.Text = pet.WantsVisible ? "隱藏小人" : "顯示小人";
@@ -78,6 +83,8 @@ internal sealed class TrayIcon : IDisposable
             resetItem.Enabled = pet.HasOutfit;
             addPetItem.Enabled = pet.HasOutfit;
             topmostItem.Checked = pet.Topmost;
+            chaseItem.Visible = !isChasing();
+            stopChaseItem.Visible = isChasing();
             RefreshPetMenu(petsItem, getPets());
         };
 

@@ -93,8 +93,10 @@ internal sealed class CharacterPack
 
     internal bool IsOutfitReady(OutfitDefinition outfit) => Models?.IsOutfitBuilt(outfit) ?? true;
 
-    internal Task<LoadedOutfit> LoadOutfitAsync(OutfitDefinition outfit, bool hardwareAcceleration, CancellationToken token) =>
-        Models is { } models ? models.LoadAsync(outfit, hardwareAcceleration, token) : Task.FromResult(LoadOutfit(outfit, token));
+    internal Task<LoadedOutfit> LoadOutfitAsync(OutfitDefinition outfit, bool hardwareAcceleration, CancellationToken token,
+        bool buildMissing = true) =>
+        Models is { } models ? models.LoadAsync(outfit, hardwareAcceleration, token, buildMissing) :
+            Task.FromResult(LoadOutfit(outfit, token));
 
     private static IEnumerable<string> FindCharacterDirectories(string assets)
     {
@@ -140,7 +142,8 @@ internal sealed class CharacterPack
         var checkedClips = new HashSet<ClipDefinition>();
         if (decodedOutfit is { } decoded)
         {
-            checkedClips.UnionWith(new[] { decoded.Idle, decoded.Touch, decoded.Move, decoded.Sit, decoded.Sleep }
+            checkedClips.UnionWith(new[] { decoded.Idle, decoded.Touch, decoded.Move, decoded.Sit, decoded.Sleep,
+                decoded.Attack, decoded.Skill }
                 .OfType<ClipDefinition>());
         }
 
@@ -152,7 +155,8 @@ internal sealed class CharacterPack
             }
 
             int remainingFrames = MaximumOutfitFrames;
-            ClipDefinition?[] clips = [outfit.Idle, outfit.Touch, outfit.Move, outfit.Sit, outfit.Sleep];
+            ClipDefinition?[] clips = [outfit.Idle, outfit.Touch, outfit.Move, outfit.Sit, outfit.Sleep,
+                outfit.Attack, outfit.Skill];
             foreach (ClipDefinition clip in clips.OfType<ClipDefinition>())
             {
                 if (!IsValidClip(clip, remainingFrames))
@@ -254,6 +258,10 @@ internal sealed class CharacterPack
         }
 
         FrameClip? touch = touchDefinition is null ? null : DecodeOptionalClip(touchDefinition, cancellationToken, requireAllClips);
+        int battleFrameBudget = MaximumOutfitFrames - idleClips.Sum(clip => clip.Frames.Length) - (touch?.Frames.Length ?? 0);
+        FrameClip? attack = LoadBattleClip(outfit.Attack, battleFrameBudget, cancellationToken, requireAllClips);
+        FrameClip? skill = LoadBattleClip(outfit.Skill, battleFrameBudget - (attack?.Frames.Length ?? 0),
+            cancellationToken, requireAllClips);
         Rect frameArea = ArtworkBounds.FrameArea(idleClips[0].Frames[0]);
         var anchor = new System.Windows.Point(
             frameArea.X + frameArea.Width * _canvas.AnchorX / _canvas.Width,
@@ -281,8 +289,13 @@ internal sealed class CharacterPack
             }
         }
 
-        return new LoadedOutfit(outfit, idleClips, touch, anchor, restingBounds, LoadPreview(outfit), move, sleep, icon, sit);
+        return new LoadedOutfit(outfit, idleClips, touch, anchor, restingBounds, LoadPreview(outfit), move, sleep, icon, sit,
+            attack, skill);
     }
+
+    private FrameClip? LoadBattleClip(ClipDefinition? clip, int remainingFrames, CancellationToken token, bool required) =>
+        clip is not null && IsValidClip(clip, Math.Min(remainingFrames, SpineFrameCache.MaximumBattleFrames))
+            ? DecodeOptionalClip(clip, token, required) : null;
 
     internal BitmapSource? LoadPortrait(OutfitDefinition outfit)
     {
@@ -309,10 +322,9 @@ internal sealed class CharacterPack
 
     internal BitmapSource? LoadPreview(OutfitDefinition outfit)
     {
-        if (Models?.TryOpen(outfit) is { } generated &&
-            generated.Outfits.FirstOrDefault(candidate => candidate.Id == outfit.Id) is { } cached)
+        if (Models?.LoadCachedPreview(outfit) is { } cached)
         {
-            return generated.LoadPreview(cached);
+            return cached;
         }
 
         if (!string.IsNullOrWhiteSpace(outfit.Preview))
@@ -431,7 +443,7 @@ internal sealed class CharacterPack
 
 internal sealed record OutfitDefinition(string Id, string DisplayName, string? Preview, ClipDefinition? Idle, ClipDefinition? Touch,
     ClipDefinition? Move, ClipDefinition? Sit, ClipDefinition? Sleep, string? Portrait = null, bool MoveFacesLeft = false,
-    string? Icon = null);
+    string? Icon = null, ClipDefinition? Attack = null, ClipDefinition? Skill = null);
 
 internal sealed record ClipDefinition(string Directory, int Fps, int FrameCount);
 
@@ -439,7 +451,7 @@ internal sealed record FrameClip(int Fps, BitmapSource[] Frames);
 
 internal sealed record LoadedOutfit(OutfitDefinition Definition, IReadOnlyList<FrameClip> IdleClips, FrameClip? Touch,
     System.Windows.Point Anchor, Rect RestingBounds, BitmapSource? Preview, FrameClip? Move = null, FrameClip? Sleep = null, BitmapSource? Icon = null,
-    FrameClip? Sit = null)
+    FrameClip? Sit = null, FrameClip? Attack = null, FrameClip? Skill = null)
 {
     internal FrameClip Idle => IdleClips[0];
 }

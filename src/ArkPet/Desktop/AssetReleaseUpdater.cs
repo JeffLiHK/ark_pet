@@ -21,7 +21,7 @@ internal static class AssetReleaseUpdater
     private const long MaximumArchiveSize = 2L * 1024 * 1024 * 1024 - 1;
     private const long MaximumExtractedSize = 4L * 1024 * 1024 * 1024;
     private const int MaximumEntries = 100_000;
-    private static readonly SemaphoreSlim InstallGate = new(1);
+    internal static SemaphoreSlim InstallGate { get; } = new(1);
     private static AssetInstallation? _pending;
 
     internal static AssetInstallation? Pending => Volatile.Read(ref _pending);
@@ -158,8 +158,16 @@ internal static class AssetReleaseUpdater
                     progress.Report("日語配音下載失敗，可在語音資源重試。");
                 }
             }
-            AssetInstallation installed = ManagedCharacterAssets.Activate(payload, update.Manifest, running, pending, token);
-            Volatile.Write(ref _pending, installed);
+            await SpineModelLibrary.Gate.WaitAsync(token);
+            try
+            {
+                AssetInstallation installed = ManagedCharacterAssets.Activate(payload, update.Manifest, running, pending, token);
+                Volatile.Write(ref _pending, installed);
+            }
+            finally
+            {
+                SpineModelLibrary.Gate.Release();
+            }
         }
         finally
         {

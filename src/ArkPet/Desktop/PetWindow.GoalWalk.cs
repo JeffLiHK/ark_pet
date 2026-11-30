@@ -18,7 +18,7 @@ public partial class PetWindow
 
     internal Point? TreatDestination(int x, DesktopSurface support, Rectangle display)
     {
-        if (!CanAcceptWalkGoal() || Screen.FromHandle(_handle).Bounds != display ||
+        if (HasDesktopActivity || !CanAcceptWalkGoal() || Screen.FromHandle(_handle).Bounds != display ||
             !NativeMethods.GetWindowRect(_handle, out WindowBounds bounds))
         {
             return null;
@@ -50,7 +50,7 @@ public partial class PetWindow
     }
 
     internal bool CanAcceptWalkGoal(bool allowStationary = false) =>
-        IsVisible && HasOutfit && !IsPinned && !HasScreenEdgeActivity &&
+        IsVisible && HasOutfit && !IsPinned && !IsStacked && !HasScreenEdgeActivity &&
         _scenario == DesktopScenario.Daily && SystemParameters.ClientAreaAnimation &&
         (allowStationary || WalkEnabled && _player.CanWalk) &&
         _press is null && !ContextMenu.IsOpen && !_player.IsReacting && !_voice.IsPlaying &&
@@ -62,7 +62,8 @@ public partial class PetWindow
 
     internal bool TryWalkTo(object owner, Point destination, Action<WalkResult> onFinished, bool allowStationary = false)
     {
-        if (_goalWalk is not null || !CanWalkTo(destination, allowStationary))
+        if (_goalWalk is not null || (_desktopActivity is { } activity && !Equals(activity, owner)) ||
+            !CanWalkTo(destination, allowStationary))
         {
             return false;
         }
@@ -79,7 +80,7 @@ public partial class PetWindow
 
     internal void CancelGoalWalk(object? owner = null)
     {
-        if (_goalWalk is { } goal && (owner is null || ReferenceEquals(goal.Owner, owner)))
+        if (_goalWalk is { } goal && (owner is null || Equals(goal.Owner, owner)))
         {
             FinishGoalWalk(goal, WalkResult.Cancelled);
         }

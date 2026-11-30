@@ -206,6 +206,48 @@
                             <TextBlock Text="我的小人" Style="{StaticResource Heading}" Margin="0,0,12,4" VerticalAlignment="Center" />
                             <Button x:Name="AddButton" Content="新增小人" Style="{StaticResource PrimaryButton}" Click="AddPet" />
                         </WrapPanel>
+                        <Expander x:Name="DesktopGames" DockPanel.Dock="Top" Header="追逐與賽跑" Margin="0,0,0,8"
+                                  Expanded="DesktopGamesExpanded">
+                            <StackPanel>
+                                <WrapPanel>
+                                    <Button Content="追逐源石" Tag="Originium" Click="ChaseClick" />
+                                    <Button Content="追逐理智液" Tag="Sanity" Click="ChaseClick" />
+                                </WrapPanel>
+                                <TextBlock x:Name="ChaseStatus" Foreground="{StaticResource Accent}" TextWrapping="Wrap" />
+                                <TextBlock Text="小人賽跑" Style="{StaticResource Label}" />
+                                <StackPanel x:Name="RaceSetup">
+                                    <ComboBox x:Name="RaceScreen" DisplayMemberPath="Name" AutomationProperties.Name="跑道螢幕"
+                                              SelectionChanged="RaceScreenChanged" />
+                                    <TextBlock x:Name="RaceCapacityText" Foreground="{StaticResource Muted}" TextWrapping="Wrap" />
+                                    <ScrollViewer MaxHeight="155" VerticalScrollBarVisibility="Auto">
+                                        <ItemsControl x:Name="RaceEntrants">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Grid Margin="0,0,0,4">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="115" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <CheckBox IsChecked="{Binding Selected, Mode=TwoWay}"
+                                                                  Content="{Binding Name}" Click="RaceEntrantChanged" />
+                                                        <TextBox Grid.Column="1" Text="{Binding Label, UpdateSourceTrigger=PropertyChanged}"
+                                                                 MaxLength="40" ToolTip="名稱或選項（可留空）"
+                                                                 AutomationProperties.Name="{Binding Name, StringFormat=選項 · {0}}" />
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+                                    <WrapPanel>
+                                        <Button x:Name="RaceStart" Content="開始賽跑" Click="RaceStartClick" />
+                                        <Button Content="重新整理" Click="RefreshRaceClick" />
+                                    </WrapPanel>
+                                </StackPanel>
+                                <Button x:Name="RaceCancel" Content="取消賽跑" Visibility="Collapsed" Click="RaceCancelClick" />
+                                <TextBlock x:Name="RaceStatus" Foreground="{StaticResource Accent}" TextWrapping="Wrap"
+                                           AutomationProperties.LiveSetting="Polite" />
+                            </StackPanel>
+                        </Expander>
                         <Border x:Name="EmptyResources" DockPanel.Dock="Top" Style="{StaticResource Panel}" Visibility="Collapsed">
                             <StackPanel>
                                 <TextBlock Text="尚未安裝角色資源" Style="{StaticResource Label}" />
@@ -288,6 +330,23 @@
                                         <TextBlock Text="小人互動" Style="{StaticResource Label}" />
                                         <CheckBox x:Name="PetInteractionEnabled" Content="允許小人互動" Click="PetInteractionClick" />
                                         <CheckBox x:Name="FollowLeaderOption" Content="跟隨隊長" Click="FollowLeaderClick" />
+                                        <CheckBox x:Name="BattleEasterEggOption" Content="啟用戰鬥動作彩蛋" Click="BattleEasterEggChanged" />
+                                        <Button x:Name="PlayBattleAnimation" Content="朝游標播放戰鬥動作" Click="PlayBattleAnimationClick"
+                                                HorizontalAlignment="Left" />
+                                        <TextBlock x:Name="BattleAnimationStatus" Foreground="{StaticResource Muted}" TextWrapping="Wrap"
+                                                   AutomationProperties.LiveSetting="Polite" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Style="{StaticResource Panel}">
+                                    <StackPanel>
+                                        <TextBlock Text="陪伴紀錄" Style="{StaticResource Label}" />
+                                        <CheckBox x:Name="CompanionshipOption" Content="在此電腦記錄陪伴和摸摸次數" Click="CompanionshipOptionChanged" />
+                                        <TextBlock x:Name="CompanionshipSummary" TextWrapping="Wrap" Margin="0,4,0,4" />
+                                        <CheckBox x:Name="CompanionshipBadges" Content="顯示信賴里程碑徽章" Click="CompanionshipOptionChanged" />
+                                        <CheckBox x:Name="CompanionshipVoice" Content="互動時優先播放已解鎖的信賴語音" Click="CompanionshipOptionChanged" />
+                                        <TextBlock x:Name="CompanionshipStatus" Foreground="{StaticResource Warning}" TextWrapping="Wrap"
+                                                   AutomationProperties.LiveSetting="Polite" />
+                                        <Button Content="清除所有陪伴紀錄" Click="ClearCompanionshipClick" HorizontalAlignment="Left" />
                                     </StackPanel>
                                 </Border>
                             </StackPanel>
@@ -312,6 +371,35 @@
                 <ScrollViewer x:Name="LayoutPage" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
                     <StackPanel>
                         <TextBlock Text="桌面配置" Style="{StaticResource Heading}" />
+                        <Border Style="{StaticResource Panel}">
+                            <StackPanel>
+                                <TextBlock Text="桌面家具" Style="{StaticResource Label}" />
+                                <WrapPanel x:Name="FurnitureControls">
+                                    <ComboBox x:Name="FurnitureType" SelectedIndex="0" AutomationProperties.Name="家具類型">
+                                        <ComboBoxItem Content="紙箱" Tag="Box" />
+                                        <ComboBoxItem Content="小椅子" Tag="Chair" />
+                                    </ComboBox>
+                                    <ComboBox x:Name="FurnitureScreen" DisplayMemberPath="Name" AutomationProperties.Name="家具螢幕" />
+                                    <ComboBox x:Name="FurnitureSide" SelectedIndex="0" AutomationProperties.Name="家具位置">
+                                        <ComboBoxItem Content="左下角" />
+                                        <ComboBoxItem Content="下方中央" />
+                                        <ComboBoxItem Content="右下角" />
+                                    </ComboBox>
+                                    <Button Content="新增家具" Click="AddFurnitureClick" />
+                                </WrapPanel>
+                                <TextBlock x:Name="FurnitureCount" Foreground="{StaticResource Muted}" />
+                                <ItemsControl x:Name="FurnitureList">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <DockPanel>
+                                                <Button DockPanel.Dock="Right" Content="移除" Click="RemoveFurnitureClick" />
+                                                <TextBlock VerticalAlignment="Center" Text="{Binding Description}" />
+                                            </DockPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
                         <Border Style="{StaticResource Panel}">
                             <StackPanel>
                                 <TextBlock Text="已儲存的小人配置" Style="{StaticResource Label}" />
@@ -424,6 +512,7 @@
                 <ScrollViewer x:Name="PhotoPage" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
                     <StackPanel>
                         <TextBlock Text="桌面合照" Style="{StaticResource Heading}" Margin="0,0,12,8" />
+                        <CheckBox x:Name="PhotoTrustStickers" Content="加上已解鎖的信賴貼紙" Click="PhotoTrustStickersChanged" />
                         <WrapPanel>
                             <TextBlock Text="格式" Style="{StaticResource Label}" VerticalAlignment="Center" Margin="0,0,6,0" />
                             <ComboBox x:Name="PhotoFormatPicker" SelectedIndex="0" SelectionChanged="PhotoFormatChanged"

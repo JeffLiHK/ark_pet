@@ -36,6 +36,7 @@ public partial class App
         bool watchFullScreen = _settings.FullScreenAvoidance != AvoidanceAction.Off;
         bool watchCursor = _settings.AutoYieldEnabled;
         bool watchRoaming = _settings.FreeModeEnabled;
+        bool watchBattles = _pets.Any(pet => pet.Window.HasBattleAnimation && pet.Window.BattleEasterEggEnabled);
         if (!watchRoaming)
         {
             UpdateRoamingActivities(_automationClock.Elapsed);
@@ -66,7 +67,7 @@ public partial class App
             ResetRhythm();
         }
 
-        if (watchCapture || watchPlayback || watchFullScreen || watchCursor || watchRoaming)
+        if (watchCapture || watchPlayback || watchFullScreen || watchCursor || watchRoaming || watchBattles)
         {
             if (_desktopAutomation is null)
             {
@@ -122,6 +123,13 @@ public partial class App
         if (_settings.FreeModeEnabled)
         {
             UpdateRoamingActivities(now);
+        }
+        if (!_sessionLocked)
+        {
+            foreach (PetEntry pet in _pets)
+            {
+                pet.Window.UpdateCursorBattle(now);
+            }
         }
     }
 

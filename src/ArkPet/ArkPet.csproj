@@ -24,6 +24,7 @@
     <Resource Include="Media/ArkPet.ico" />
     <Resource Include="Wardrobe/ProfessionIcons/*.png" />
     <EmbeddedResource Include="Wardrobe/CharacterProfessions.json" LogicalName="ArkPet.CharacterProfessions.json" />
+    <EmbeddedResource Include="Wardrobe/OutfitStyles.json" LogicalName="ArkPet.OutfitStyles.json" />
     <EmbeddedResource Include="Desktop/ApplyUpdate.ps1" LogicalName="ArkPet.ApplyUpdate.ps1" />
     <EmbeddedResource Include="Media/SpineFrameRenderer.js" LogicalName="ArkPet.SpineFrameRenderer.js" />
     <EmbeddedResource Include="$(BaseIntermediateOutputPath)spine/spine-webgl.js" LogicalName="ArkPet.SpineWebGL.js" />

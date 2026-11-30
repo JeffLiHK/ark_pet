@@ -43,6 +43,9 @@ internal sealed class FramePlayer
 
     internal bool HasOutfit => _outfit is not null;
     internal bool HasTouchAnimation => _outfit?.Touch is not null;
+    internal bool HasBattleAnimation => _outfit is { Attack: not null } or { Skill: not null };
+    internal bool IsPlayingBattle => _playingTouch && _clip is not null &&
+        (ReferenceEquals(_clip, _outfit?.Attack) || ReferenceEquals(_clip, _outfit?.Skill));
     internal bool CanWalk => _outfit?.Move is not null;
     internal bool CanSleep => _outfit?.Sleep is not null;
     internal bool CanSit => _outfit?.Sit is not null;
@@ -176,6 +179,26 @@ internal sealed class FramePlayer
         {
             _breezeStarted = now;
             _breeze.Opacity = 1;
+        }
+    }
+
+    internal bool PlayBattle(bool sparring)
+    {
+        FrameClip? clip = sparring ? _outfit?.Skill ?? _outfit?.Attack : _outfit?.Attack ?? _outfit?.Skill;
+        if (clip is null || _clip is null || IsReacting)
+        {
+            return false;
+        }
+
+        BeginClip(clip, playingTouch: true, Stopwatch.GetTimestamp());
+        return true;
+    }
+
+    internal void CancelBattle()
+    {
+        if (IsPlayingBattle && _outfit is { } outfit)
+        {
+            BeginClip(GetRestingClip(outfit), playingTouch: false, Stopwatch.GetTimestamp());
         }
     }
 

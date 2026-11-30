@@ -219,6 +219,7 @@ public partial class App
             pet.Window.SetFlipped(saved.Flipped);
             pet.Window.SetPetInteraction(saved.AllowPetInteraction);
             pet.Window.SetFollowLeader(pet.Slot != 0 && saved.FollowLeader);
+            pet.Window.SetBattleEasterEgg(saved.BattleEasterEggEnabled);
             ActivityArea activity = saved.Activity ?? new ActivityArea();
             pet.Window.SetActivityArea(Enum.IsDefined(activity.Scope) && Enum.IsDefined(activity.Corner)
                 ? activity : new ActivityArea());
@@ -273,6 +274,7 @@ public partial class App
         }
 
         _settings = settings;
+        ResourceCleanup.UpdateProtection(_settings);
         return null;
     }
 
@@ -287,19 +289,19 @@ public partial class App
         using var operation = CancellationTokenSource.CreateLinkedTokenSource(_startup.Token, cancellationToken);
         CancellationToken token = operation.Token;
         ApplyingDesktopConfiguration = true;
-        var outfits = new Dictionary<OutfitKey, (CharacterPack Pack, LoadedOutfit Outfit)>();
+        var outfits = new Dictionary<OutfitKey, PetSession>();
         try
         {
             _mainInterface?.Refresh();
             foreach (OutfitKey key in configuration.Pets.Select(pet => pet.Outfit).Distinct())
             {
-                using var session = new PetSession();
+                var session = new PetSession();
+                outfits.Add(key, session);
                 if (!await TryLoadOutfitAsync(session, key, token))
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     return token.IsCancellationRequested ? null : $"無法載入「{key.CharacterId} / {key.OutfitId}」，請確認角色資源。桌面維持原配置。";
                 }
-                outfits.Add(key, (session.Pack!, session.Outfit!));
             }
             cancellationToken.ThrowIfCancellationRequested();
             if (token.IsCancellationRequested || _exiting)
@@ -321,9 +323,9 @@ public partial class App
                     pet = RegisterPet(new PetSession(), saved.Slot);
                     pet.Window.SetVisibilityPreference(false);
                 }
-                var (pack, outfit) = outfits[saved.Outfit];
+                PetSession preloaded = outfits[saved.Outfit];
                 pet.UnavailableStartupOutfit = null;
-                pet.Session.RestoreDecodedOutfit(pack, outfit);
+                pet.Session.RestoreDecodedOutfit(preloaded.Pack!, preloaded.Outfit!);
                 RestorePetPosition(pet, saved);
             }
 
@@ -332,6 +334,11 @@ public partial class App
         }
         finally
         {
+            foreach (PetSession session in outfits.Values)
+            {
+                session.Dispose();
+            }
+
             ApplyingDesktopConfiguration = false;
             if (!_exiting)
             {
@@ -418,7 +425,7 @@ public partial class App
                 layout.Add(new SavedPet(pet.Slot, pet.UnavailableStartupOutfit ?? new OutfitKey(pack.Id, outfit.Definition.Id),
                     pet.Window.CaptureDesktopPosition() ?? previous?.Position,
                     pet.Window.Topmost, pet.Window.WantsVisible, pet.Window.Activity, pet.Window.AllowPetInteraction,
-                    pet.Window.SavedFacing, pet.Window.FollowLeader));
+                    pet.Window.SavedFacing, pet.Window.FollowLeader, pet.Window.BattleEasterEggEnabled));
             }
             else if (previous is not null)
             {
@@ -429,7 +436,8 @@ public partial class App
                     Activity = pet.Window.Activity,
                     AllowPetInteraction = pet.Window.AllowPetInteraction,
                     Flipped = pet.Window.SavedFacing,
-                    FollowLeader = pet.Window.FollowLeader
+                    FollowLeader = pet.Window.FollowLeader,
+                    BattleEasterEggEnabled = pet.Window.BattleEasterEggEnabled
                 });
             }
         }
@@ -438,6 +446,7 @@ public partial class App
 
     private void SaveSettings()
     {
+        ResourceCleanup.UpdateProtection(_settings);
         if (!_settingsStore.TrySave(_settings))
         {
             _tray?.ShowSettingsSaveError();

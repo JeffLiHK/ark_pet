@@ -150,8 +150,16 @@ internal static class ManagedCharacterAssets
         }
     }
 
-    private static string GetDirectory(AssetInstallation installation) =>
+    internal static string GetDirectory(AssetInstallation installation) =>
         Path.Combine(RootDirectory, installation.Version.ToString(3), installation.Id.ToString("N"));
+
+    internal static bool IsInstalledSplitResource(AssetInstallation installation)
+    {
+        AssetState state = ReadState();
+        return (state.Active == installation || state.Previous == installation) &&
+            TryRead<AssetReleaseManifest>(Path.Combine(GetDirectory(installation), ManifestName)) is
+                { IsValid: true, HasSplitResources: true } manifest && manifest.AssetVersion == installation.Version;
+    }
 
     private static AssetState ReadState() => TryRead<AssetState>(StatePath) ?? new AssetState(null, null);
 

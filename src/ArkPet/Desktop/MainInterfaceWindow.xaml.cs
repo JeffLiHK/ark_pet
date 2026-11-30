@@ -49,6 +49,7 @@ internal partial class MainInterfaceWindow : Window
         Closed += (_, _) =>
         {
             _closed = true;
+            _app.FinishRace();
             _layoutSharingOperation?.Cancel();
             _voiceRequest++;
             _voice.Stop();
@@ -157,8 +158,10 @@ internal partial class MainInterfaceWindow : Window
             PetInteractionEnabled.IsChecked = pet.Window.AllowPetInteraction;
             FollowLeaderOption.Visibility = ShowWhen(pet.Slot != 0);
             FollowLeaderOption.IsChecked = pet.Window.FollowLeader;
+            RefreshBattleEasterEgg(pet.Window);
             RefreshActivity(pet.Window);
         }
+        RefreshCompanionship();
     }
 
     private void RefreshActivity(PetWindow window)
@@ -284,6 +287,7 @@ internal partial class MainInterfaceWindow : Window
 
     private void RefreshLayoutPage()
     {
+        RefreshFurnitureControls();
         SavedConfigurations.ItemsSource = _app.Settings.DesktopConfigurations;
         NoConfigurations.Visibility = ShowWhen(_app.Settings.DesktopConfigurations.Length == 0);
         SaveConfigurationControls.IsEnabled = !_app.ApplyingDesktopConfiguration;

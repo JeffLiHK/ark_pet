@@ -1,4 +1,4 @@
-window.startRenderer = function startRenderer({ size, fps, animations }) {
+window.startRenderer = function startRenderer({ size, fps, animations, maximumBattleFrames }) {
     const spine = window.spine;
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = size;
@@ -18,8 +18,29 @@ window.startRenderer = function startRenderer({ size, fps, animations }) {
         skeleton.updateWorldTransform();
     }
 
+    function measure(skeleton, animation, count) {
+        const area = { left: 0, right: 0, top: 0, bottom: 0 };
+        for (let index = 0; index < count; index++) {
+            pose(skeleton, animation, index);
+            skeleton.getBounds(offset, extent, vertices);
+            if (!Number.isFinite(offset.x + offset.y + extent.x + extent.y)) continue;
+            area.left = Math.min(area.left, offset.x);
+            area.right = Math.max(area.right, offset.x + extent.x);
+            area.bottom = Math.min(area.bottom, offset.y);
+            area.top = Math.max(area.top, offset.y + extent.y);
+        }
+        return area;
+    }
+
+    function include(area, other) {
+        area.left = Math.min(area.left, other.left);
+        area.right = Math.max(area.right, other.right);
+        area.bottom = Math.min(area.bottom, other.bottom);
+        area.top = Math.max(area.top, other.top);
+    }
+
     window.renderer = {
-        async load({ id, atlas, texture, png, skeletonData }) {
+        async load({ id, atlas, texture, png, skeletonData, battleAnimations }) {
             if (gl.isContextLost()) return null;
             const bytes = Uint8Array.from(atob(png), char => char.charCodeAt(0));
             // Decode without waiting for a visible document or multiplying the texture's alpha again.
@@ -60,22 +81,26 @@ window.startRenderer = function startRenderer({ size, fps, animations }) {
                 clips[key] = animation;
                 const count = Math.ceil(animation.duration * fps - 0.0001);
                 total += count;
-                if (count < 1 || total > 4096) throw new Error(`Invalid duration for ${id}/${name}`);
+                if (!Number.isFinite(count) || count < 1 || total > 4096) throw new Error(`Invalid duration for ${id}/${name}`);
                 counts[key] = count;
-                for (let index = 0; index < count; index++) {
-                    pose(skeleton, animation, index);
-                    skeleton.getBounds(offset, extent, vertices);
-                    if (!Number.isFinite(offset.x + offset.y + extent.x + extent.y)) continue;
-                    modelBounds.left = Math.min(modelBounds.left, offset.x);
-                    modelBounds.right = Math.max(modelBounds.right, offset.x + extent.x);
-                    modelBounds.bottom = Math.min(modelBounds.bottom, offset.y);
-                    modelBounds.top = Math.max(modelBounds.top, offset.y + extent.y);
-                }
+                include(modelBounds, measure(skeleton, animation, count));
             }
-            bounds.left = Math.min(bounds.left, modelBounds.left);
-            bounds.right = Math.max(bounds.right, modelBounds.right);
-            bounds.bottom = Math.min(bounds.bottom, modelBounds.bottom);
-            bounds.top = Math.max(bounds.top, modelBounds.top);
+            for (const key of ["attack", "skill"]) {
+                const name = battleAnimations?.[key];
+                const animation = name && data.findAnimation(name);
+                if (!animation) continue;
+                const count = Math.ceil(animation.duration * fps - 0.0001);
+                if (!Number.isFinite(count) || count < 1 || count > maximumBattleFrames || total + count > 4096) continue;
+
+                // Preserve the resting composition and omit clips that cannot fit it.
+                const clipBounds = measure(skeleton, animation, count);
+                if (clipBounds.left < modelBounds.left || clipBounds.right > modelBounds.right ||
+                    clipBounds.bottom < modelBounds.bottom || clipBounds.top > modelBounds.top) continue;
+                total += count;
+                clips[key] = animation;
+                counts[key] = count;
+            }
+            include(bounds, modelBounds);
             models.set(id, { skeleton, clips });
             return gl.isContextLost() ? null : counts;
         },

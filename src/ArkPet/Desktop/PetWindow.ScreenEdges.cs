@@ -24,6 +24,7 @@ public partial class PetWindow
     internal bool HasScreenEdgeActivity => _screenEdgeActivity is not null;
 
     private bool CanStartScreenEdgeActivity => WalkEnabled && IsVisible && !IsPinned && !IsGoalWalking && !IsYielding &&
+        !IsStacked && !HasDesktopActivity &&
         !_patrolPosition && !_idleCompanionRest &&
         _press is null && !IsMouseOver && !ContextMenu.IsOpen && !_player.IsReacting && !_voice.IsPlaying &&
         (!Settings.PhysicsModeEnabled || _support is not null && _throwDisplay is null);

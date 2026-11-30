@@ -14,12 +14,12 @@ public partial class PetWindow
 
     internal bool IsYielding => _yieldPosition is not null;
     internal bool IsGoalWalking => _goalWalk is not null;
-    internal bool SavedFacing => _yieldPosition?.Flipped ?? IsFlipped;
+    internal bool SavedFacing => _yieldPosition?.Flipped ?? LayoutFlipped;
 
     internal void UpdateAutoYield(Point cursor, bool buttonsDown, long now)
     {
         if (!Settings.AutoYieldEnabled || !EffectiveInteractionEnabled || !IsVisible || _scenario != DesktopScenario.Daily ||
-            !SystemParameters.ClientAreaAnimation)
+            !SystemParameters.ClientAreaAnimation || HasDesktopActivity || IsStacked)
         {
             EndAutoYield(restore: true);
             return;

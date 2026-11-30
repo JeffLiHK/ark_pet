@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -21,6 +22,7 @@ internal static class SpineFrameCache
     private const int CanvasSize = 320;
     private const int Fps = 60;
     private const int MaximumFramesPerModel = 4096;
+    internal const int MaximumBattleFrames = 180;
     private static readonly IReadOnlyDictionary<string, string> Animations = new Dictionary<string, string>
     {
         ["idle"] = "Relax",
@@ -97,7 +99,9 @@ internal static class SpineFrameCache
             pack.Id != characterId ||
             string.IsNullOrWhiteSpace(pack.DisplayName) ||
             outfits.Any(outfit => outfit is null || !IsIdentifier(outfit.Id) || !IsIdentifier(outfit.ModelId) ||
-                string.IsNullOrWhiteSpace(outfit.DisplayName)) ||
+                string.IsNullOrWhiteSpace(outfit.DisplayName) || !IsValidMapping(outfit.BattleAnimations)) ||
+            outfits.GroupBy(outfit => outfit.ModelId).Any(group => group.Select(outfit => outfit.BattleAnimations)
+                .OfType<BattleAnimations>().Distinct().Skip(1).Any()) ||
             outfits.Select(outfit => outfit.Id).Distinct(StringComparer.Ordinal).Count() != outfits.Length ||
             !outfits.Any(outfit => outfit.Id == pack.DefaultOutfitId))
         {
@@ -109,6 +113,12 @@ internal static class SpineFrameCache
 
     internal static bool IsIdentifier(string? value) =>
         value is not null && Regex.IsMatch(value, @"\A[a-z0-9][a-z0-9-]{0,39}\z");
+
+    private static bool IsValidMapping(BattleAnimations? mapping) => mapping is null ||
+        IsAnimationName(mapping.Attack) && IsAnimationName(mapping.Skill);
+
+    private static bool IsAnimationName(string? name) => name is null ||
+        name.Length is > 0 and <= 100 && name.All(character => !char.IsControl(character));
 
     private static async Task RenderWithFallbackAsync(SourcePack pack, string source, string destination, string? modelId,
         bool hardwareAcceleration, CancellationToken token)
@@ -197,7 +207,7 @@ internal static class SpineFrameCache
                     try
                     {
                         ready = await EvaluateAsync(webView,
-                            $"window.startRenderer({Json(new { size = CanvasSize, fps = Fps, Animations })})", render.Token);
+                            $"window.startRenderer({Json(new { size = CanvasSize, fps = Fps, Animations, MaximumBattleFrames })})", render.Token);
                     }
                     catch (InvalidDataException error)
                     {
@@ -243,11 +253,13 @@ internal static class SpineFrameCache
         string destination, string? modelId, CancellationToken token)
     {
         var models = new Dictionary<string, Dictionary<string, int>>(StringComparer.Ordinal);
-        foreach (string id in pack.Outfits.Select(outfit => outfit.ModelId).Distinct(StringComparer.Ordinal))
+        foreach (IGrouping<string, SourceOutfit> group in pack.Outfits.GroupBy(outfit => outfit.ModelId, StringComparer.Ordinal))
         {
+            string id = group.Key;
             try
             {
-                models.Add(id, await LoadModelAsync(webView, source, id, token));
+                BattleAnimations? mapping = group.Select(outfit => outfit.BattleAnimations).OfType<BattleAnimations>().FirstOrDefault();
+                models.Add(id, await LoadModelAsync(webView, source, id, mapping, token));
             }
             catch (Exception error) when (modelId is not null && modelId != id &&
                 (CharacterPack.IsAssetError(error) || error is JsonException))
@@ -317,7 +329,7 @@ internal static class SpineFrameCache
             Dictionary<string, ClipDefinition> clips = clipsByModel[outfit.ModelId];
             outfits.Add(new(outfit.Id, outfit.DisplayName, preview ?? $"{clips["idle"].Directory}/0000.png",
                 clips["idle"], clips["touch"], clips["move"], clips["sit"], clips["sleep"], portrait, outfit.MoveFacesLeft,
-                icon));
+                icon, clips.GetValueOrDefault("attack"), clips.GetValueOrDefault("skill")));
         }
 
         await File.WriteAllTextAsync(Path.Combine(destination, "character.json"), Json(new
@@ -328,22 +340,31 @@ internal static class SpineFrameCache
         }), token);
     }
 
-    private static async Task<Dictionary<string, int>> LoadModelAsync(CoreWebView2 webView, string source, string id, CancellationToken token)
+    private static async Task<Dictionary<string, int>> LoadModelAsync(CoreWebView2 webView, string source, string id,
+        BattleAnimations? battleAnimations, CancellationToken token)
     {
         string directory = Path.Combine(source, "models", id);
         string atlas = await File.ReadAllTextAsync(BoundedSourceFile(directory, "model.atlas"), token);
         string texture = TextureName(atlas);
         string png = Convert.ToBase64String(await File.ReadAllBytesAsync(BoundedSourceFile(directory, texture), token));
         string skeletonData = Convert.ToBase64String(await File.ReadAllBytesAsync(BoundedSourceFile(directory, "model.skel"), token));
-        JsonElement result = await EvaluateAsync(webView, $"window.renderer.load({Json(new { id, atlas, texture, png, skeletonData })})", token);
+        JsonElement result = await EvaluateAsync(webView,
+            $"window.renderer.load({Json(new { id, atlas, texture, png, skeletonData, battleAnimations })})", token);
         if (result.ValueKind == JsonValueKind.Null)
         {
             throw new RendererUnavailableException("載入模型時失去 WebGL 繪圖環境。");
         }
 
         var counts = result.Deserialize<Dictionary<string, int>>(ManagedCharacterAssets.JsonOptions);
-        if (counts is null || counts.Count != Animations.Count ||
-            Animations.Keys.Any(clip => !counts.TryGetValue(clip, out int count) || count is < 1 or > MaximumFramesPerModel) ||
+        if (counts is null || Animations.Keys.Any(clip => !counts.ContainsKey(clip)) ||
+            counts.Any(clip => Animations.ContainsKey(clip.Key)
+                ? clip.Value is < 1 or > MaximumFramesPerModel
+                : clip.Key switch
+                {
+                    "attack" => battleAnimations?.Attack is null || clip.Value is < 1 or > MaximumBattleFrames,
+                    "skill" => battleAnimations?.Skill is null || clip.Value is < 1 or > MaximumBattleFrames,
+                    _ => true
+                }) ||
             counts.Values.Sum() > MaximumFramesPerModel)
         {
             throw new InvalidDataException("Spine 模型的動畫影格數量無效。");
@@ -351,9 +372,11 @@ internal static class SpineFrameCache
         return counts;
     }
 
-    internal static void ValidateSource(string source, SourcePack pack, CancellationToken token)
+    internal static void ValidateSource(string source, SourcePack pack, CancellationToken token, string? modelId = null)
     {
-        foreach (string id in pack.Outfits.Select(outfit => outfit.ModelId).Distinct(StringComparer.Ordinal))
+        IEnumerable<SourceOutfit> outfits = modelId is null
+            ? pack.Outfits : pack.Outfits.Where(outfit => outfit.ModelId == modelId);
+        foreach (string id in outfits.Select(outfit => outfit.ModelId).Distinct(StringComparer.Ordinal))
         {
             token.ThrowIfCancellationRequested();
             string directory = Path.Combine(source, "models", id);
@@ -361,11 +384,29 @@ internal static class SpineFrameCache
             string texture = TextureName(File.ReadAllText(BoundedSourceFile(directory, "model.atlas")));
             CharacterPack.DecodeThumbnail(BoundedSourceFile(directory, texture), 256, 256);
         }
-        foreach (SourceOutfit outfit in pack.Outfits)
+        foreach (SourceOutfit outfit in outfits)
         {
             token.ThrowIfCancellationRequested();
             CharacterPack.DecodeThumbnail(Path.Combine(source, "portraits", outfit.Id + ".png"), 360, 720);
         }
+    }
+
+    internal static byte[] SourceFingerprint(string source, string modelId, CancellationToken token)
+    {
+        string directory = Path.Combine(source, "models", modelId);
+        string atlas = BoundedSourceFile(directory, "model.atlas");
+        string texture = BoundedSourceFile(directory, TextureName(File.ReadAllText(atlas)));
+        using var fingerprint = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        foreach (string path in new[]
+        {
+            Path.Combine(source, "character.json"), BoundedSourceFile(directory, "model.skel"), atlas, texture
+        })
+        {
+            token.ThrowIfCancellationRequested();
+            using var stream = File.OpenRead(path);
+            fingerprint.AppendData(SHA256.HashData(stream));
+        }
+        return fingerprint.GetHashAndReset();
     }
 
     private static string TextureName(string atlas)
@@ -436,5 +477,7 @@ internal static class SpineFrameCache
         : Exception(message, inner);
 
     internal sealed record SourcePack(int SchemaVersion, string Id, string DisplayName, string DefaultOutfitId, SourceOutfit[] Outfits);
-    internal sealed record SourceOutfit(string Id, string DisplayName, string ModelId, bool MoveFacesLeft = false);
+    internal sealed record SourceOutfit(string Id, string DisplayName, string ModelId, bool MoveFacesLeft = false,
+        BattleAnimations? BattleAnimations = null);
+    internal sealed record BattleAnimations(string? Attack, string? Skill);
 }

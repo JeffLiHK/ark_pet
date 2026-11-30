@@ -1,0 +1,218 @@
+using System;
+using System.Windows;
+using ArkPet.Windows.Media;
+using Screen = System.Windows.Forms.Screen;
+using Bounds = ArkPet.Windows.Desktop.NativeMethods.WindowBounds;
+
+namespace ArkPet.Windows.Desktop;
+
+internal enum DesktopActivity { Furniture, Chase, Race }
+
+public partial class PetWindow
+{
+    private DesktopActivity? _desktopActivity;
+    private DesktopPosition? _beforeRace;
+    private DesktopPosition? _beforeChase;
+    private DesktopPosition? _beforeFurnitureSeat;
+    private int _furnitureSeatOffset;
+    private bool _beforeRaceFlipped;
+    private RaceMotion _raceMotion;
+
+    internal bool HasDesktopActivity => _desktopActivity.HasValue;
+    internal bool IsDesktopReacting => _player.IsReacting;
+    internal bool HasPendingRacePress => OwnsActivity(DesktopActivity.Race) && _press is not null && !_dragging;
+    internal bool IsOnDisplay(System.Drawing.Rectangle display) => Screen.FromHandle(_handle).Bounds == display;
+    internal bool LayoutFlipped => _beforeRace is not null ? _beforeRaceFlipped : IsFlipped;
+    internal bool CanRace => _player.CanWalk && SystemParameters.ClientAreaAnimation &&
+        IsVisible && HasOutfit && !IsPinned && !IsStacked && !HasScreenEdgeActivity &&
+        _scenario == DesktopScenario.Daily && !_automaticPassThrough && _press is null &&
+        !ContextMenu.IsOpen && _throwDisplay is null && (OwnsActivity(DesktopActivity.Race) ||
+            (!_player.IsReacting && !_voice.IsPlaying && (!Settings.PhysicsModeEnabled || _support is not null)));
+
+    internal bool OwnsActivity(DesktopActivity activity) => _desktopActivity == activity;
+
+    internal bool BeginDesktopActivity(DesktopActivity activity)
+    {
+        if (HasDesktopActivity || !CanRace || (activity != DesktopActivity.Race && !CanAcceptWalkGoal()))
+        {
+            return false;
+        }
+
+        EndAutoYield(restore: true);
+        CancelGoalWalk();
+        WakeIdleCompanion();
+        PauseRoaming();
+        if (activity == DesktopActivity.Race)
+        {
+            _beforeRace = CaptureDesktopPosition();
+            if (_beforeRace is null)
+            {
+                return false;
+            }
+            _beforeRaceFlipped = IsFlipped;
+            ResetPhysicsPosition();
+            _player.SetMovementModes(freeMode: true, Settings.PhysicsModeEnabled);
+        }
+        else if (activity == DesktopActivity.Chase)
+        {
+            _beforeChase = CaptureDesktopPosition();
+        }
+        _desktopActivity = activity;
+        return true;
+    }
+
+    internal void EndDesktopActivity(DesktopActivity? activity = null, bool restore = true)
+    {
+        if (_desktopActivity is not { } current || (activity.HasValue && activity != current))
+        {
+            return;
+        }
+        _desktopActivity = null;
+        _beforeChase = null;
+        _beforeFurnitureSeat = null;
+        CancelGoalWalk();
+        if (_furnitureSeatOffset != 0)
+        {
+            if (restore && NativeMethods.GetWindowRect(_handle, out Bounds bounds))
+            {
+                NativeMethods.MoveWindow(_handle, bounds.Left, bounds.Top + _furnitureSeatOffset, deferErase: true);
+            }
+            _furnitureSeatOffset = 0;
+            ResetPhysicsPosition();
+        }
+        if (_beforeRace is { } saved)
+        {
+            _beforeRace = null;
+            _raceMotion = RaceMotion.Idle;
+            _player.CancelReaction();
+            _player.SetMovementModes(WalkEnabled, Settings.PhysicsModeEnabled);
+            if (restore)
+            {
+                SetFlipped(_beforeRaceFlipped);
+                RestoreDesktopPosition(saved);
+            }
+        }
+        PauseRoaming();
+    }
+
+    internal Point? ChaseTarget(Point cursor, Point feet, double distance)
+    {
+        if (_desktopActivity != DesktopActivity.Chase ||
+            !Screen.FromHandle(_handle).Bounds.Contains((int)cursor.X, (int)cursor.Y) ||
+            Math.Abs(feet.Y - cursor.Y) > 95 * DesktopDpiScale)
+        {
+            return null;
+        }
+        double offset = distance * DesktopDpiScale;
+        Point near = new(cursor.X + (feet.X <= cursor.X ? -offset : offset), feet.Y);
+        Point far = new(2 * cursor.X - near.X, feet.Y);
+        return CanWalkTo(near) ? near : CanWalkTo(far) ? far : null;
+    }
+
+    internal Point? FurnitureTarget(System.Drawing.Point basePoint, System.Drawing.Rectangle display, Point feet)
+    {
+        if (IsStacked || Screen.FromHandle(_handle).Bounds != display ||
+            Math.Abs(feet.X - basePoint.X) > 150 * DesktopDpiScale ||
+            !NativeMethods.GetWindowRect(_handle, out Bounds bounds))
+        {
+            return null;
+        }
+        if (Settings.PhysicsModeEnabled &&
+            (_support is not { } support || Math.Abs(support.Top - basePoint.Y) > 8 * DesktopDpiScale))
+        {
+            return null;
+        }
+        double y = Settings.PhysicsModeEnabled ? feet.Y : basePoint.Y - (GetArtworkRect(bounds).Bottom - feet.Y);
+        var target = new Point(basePoint.X, y);
+        return Math.Abs(feet.Y - y) <= 72 * DesktopDpiScale && CanWalkTo(target) ? target : null;
+    }
+
+    internal bool CanContinueDesktopWalk(DesktopActivity activity) => _desktopActivity == activity &&
+        WalkEnabled && IsVisible && !IsPinned && !IsStacked && !HasScreenEdgeActivity &&
+        _scenario == DesktopScenario.Daily && !_automaticPassThrough && SystemParameters.ClientAreaAnimation && _press is null &&
+        !ContextMenu.IsOpen && (!Settings.PhysicsModeEnabled || _support is not null &&
+            (_furnitureSeatOffset == 0 || DesktopFeet is { } feet &&
+                HasSupportAt(feet.X, _support, System.Diagnostics.Stopwatch.GetTimestamp())));
+
+    internal void WatchChaseTarget(Point cursor, bool react)
+    {
+        if (DesktopFeet is { } feet)
+        {
+            FaceDirection(cursor.X - feet.X);
+        }
+        _player.SetRoamingAction(RoamingAction.Idle);
+        if (react && !_player.IsReacting)
+        {
+            ReactToTreat();
+        }
+    }
+
+    internal void RestAtFurniture(bool chair, int baseY)
+    {
+        if (chair && _player.CanSit && NativeMethods.GetWindowRect(_handle, out Bounds bounds))
+        {
+            _player.SetRoamingAction(RoamingAction.Sit);
+            double seatY = baseY - 14 * DesktopDpiScale;
+            int offset = (int)Math.Round(GetFeet(bounds).Y - seatY);
+            var area = GetActivityArea(out _);
+            _beforeFurnitureSeat = CaptureDesktopPosition();
+            if (GetArtworkRect(bounds).Top - offset >= area.Top &&
+                NativeMethods.MoveWindow(_handle, bounds.Left, bounds.Top - offset, deferErase: true))
+            {
+                _furnitureSeatOffset = offset;
+            }
+        }
+        else
+        {
+            ReactToTreat();
+        }
+    }
+
+    internal double DesktopArtworkHeight => NativeMethods.GetWindowRect(_handle, out Bounds bounds)
+        ? GetArtworkRect(bounds).Height : 90 * DesktopDpiScale;
+
+    internal bool CanRaceOn(string display) => CanRace &&
+        (Activity.Scope == ActivityScope.CurrentDisplay ||
+         Activity.Scope == ActivityScope.SelectedDisplay && Activity.Display == display);
+
+    internal bool SetRacePosition(Point target, RaceMotion motion)
+    {
+        if (!OwnsActivity(DesktopActivity.Race) || !CanRace ||
+            !NativeMethods.GetWindowRect(_handle, out Bounds bounds))
+        {
+            return false;
+        }
+        FaceDirection(1);
+        for (int attempt = 0; attempt < 2; attempt++)
+        {
+            if (!NativeMethods.GetWindowRect(_handle, out bounds))
+            {
+                return false;
+            }
+            var feet = GetFeet(bounds);
+            int left = bounds.Left + (int)Math.Round(target.X - feet.X);
+            int top = bounds.Top + (int)Math.Round(target.Y - feet.Y);
+            if (left == bounds.Left && top == bounds.Top)
+            {
+                break;
+            }
+            uint dpiBeforeMove = NativeMethods.GetDpiForWindow(_handle);
+            if (!NativeMethods.MoveWindow(_handle, left, top, deferErase: true))
+            {
+                return false;
+            }
+            if (dpiBeforeMove == NativeMethods.GetDpiForWindow(_handle))
+            {
+                break;
+            }
+        }
+        _player.SetRoamingAction(motion == RaceMotion.Running ? RoamingAction.Walk : RoamingAction.Idle);
+        if (motion == RaceMotion.Stumble && _raceMotion != motion && !_player.IsReacting && _player.HasTouchAnimation)
+        {
+            _player.React();
+        }
+        _raceMotion = motion;
+        _atPrimaryCorner = false;
+        return true;
+    }
+}

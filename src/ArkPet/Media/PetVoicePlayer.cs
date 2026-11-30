@@ -14,6 +14,7 @@ internal sealed class PetVoicePlayer(Action<string?> showSubtitle, string? manag
     private static readonly TimeSpan AudioDrainTime = TimeSpan.FromMilliseconds(400);
     private (string Character, string Voice, string Subtitle)? _selection;
     private MediaPlayer? _player;
+    private IDisposable? _voiceLease;
     private long _playRequest;
     private bool _loading;
     private double _volume = 1;
@@ -42,7 +43,7 @@ internal sealed class PetVoicePlayer(Action<string?> showSubtitle, string? manag
         ? Task.Run(() => ReadLines(selection.Character, managedVoiceRoot, selection.Voice, selection.Subtitle))
         : Task.FromResult(Array.Empty<VoiceLine>());
 
-    internal async Task PlayRandomAsync(VoiceFavorite[] favorites)
+    internal async Task PlayRandomAsync(VoiceFavorite[] favorites, string? requestedLine = null, int trustRank = 0)
     {
         if (IsPlaying || _selection is not { } selection)
         {
@@ -70,15 +71,48 @@ internal sealed class PetVoicePlayer(Action<string?> showSubtitle, string? manag
             return;
         }
 
+        if (requestedLine is not null)
+        {
+            if (available.FirstOrDefault(line => StringComparer.OrdinalIgnoreCase.Equals(line.Id, requestedLine)) is { } line)
+            {
+                PlayLine(selection.Character, line);
+            }
+            return;
+        }
+
         VoiceLine[] preferred = available.Where(line =>
             favorites.Any(favorite => favorite.CharacterId == selection.Character && favorite.LineId == line.Id)).ToArray();
+        if (preferred.Length == 0 && trustRank > 0)
+        {
+            preferred = available.Where(line => TrustLevel(line.Id) is { } level && level <= trustRank).ToArray();
+        }
         VoiceLine[] choices = preferred.Length > 0 ? preferred : available;
         PlayLine(selection.Character, choices[Random.Shared.Next(choices.Length)]);
     }
 
+    private static int? TrustLevel(string lineId) => lineId switch
+    {
+        "cn_007" => 1,
+        "cn_008" => 2,
+        "cn_009" => 3,
+        _ => null
+    };
+
     internal void PlayLine(string characterId, VoiceLine line)
     {
         Stop();
+        string? installation = VoiceLibrary.GetPlaybackInstallation(line.Path);
+        if (installation is not null)
+        {
+            _voiceLease = ResourceUsageLeases.TryUse(installation);
+            if (_voiceLease is null || !File.Exists(line.Path))
+            {
+                _voiceLease?.Dispose();
+                _voiceLease = null;
+                return;
+            }
+        }
+
         var player = new MediaPlayer { Volume = _volume };
         _player = player;
         player.MediaOpened += (_, _) =>
@@ -95,6 +129,10 @@ internal sealed class PetVoicePlayer(Action<string?> showSubtitle, string? manag
             }
 
             player.Play();
+            if (installation is not null)
+            {
+                ResourceCleanup.Usage.Record(installation, () => Path.GetFileName(installation));
+            }
             showSubtitle(line.Subtitle);
             LinePlayed?.Invoke(characterId, line);
         };
@@ -127,6 +165,8 @@ internal sealed class PetVoicePlayer(Action<string?> showSubtitle, string? manag
 
         _player = null;
         player.Close();
+        _voiceLease?.Dispose();
+        _voiceLease = null;
         showSubtitle(null);
     }
 

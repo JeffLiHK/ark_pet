@@ -16,7 +16,8 @@ public partial class PetWindow
         ? GetArtworkRect(bounds).Width : 90 * DesktopDpiScale;
     internal int DesktopFacingDirection => IsFlipped == _player.MoveFacesLeft ? 1 : -1;
     internal bool IsCompanionResting => _player.IsRestingPose;
-    internal bool IsStableForPatrol => !IsPinned && !IsYielding && !_dragging && !IsMouseOver && _throwDisplay is null;
+    internal bool IsStableForPatrol => !IsPinned && !IsYielding && !IsStacked && !HasDesktopActivity &&
+        !_dragging && !IsMouseOver && _throwDisplay is null;
 
     internal void SetFollowLeader(bool follow)
     {
@@ -48,7 +49,7 @@ public partial class PetWindow
 
     internal void RetargetWalk(object owner, Point target)
     {
-        if (_goalWalk is { } current && ReferenceEquals(current.Owner, owner) &&
+        if (_goalWalk is { } current && Equals(current.Owner, owner) &&
             (current.Destination - target).Length >= 18 * DesktopDpiScale)
         {
             CancelGoalWalk(owner);

@@ -4,12 +4,15 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Windows.Media.Imaging;
 
 namespace ArkPet.Windows.Media;
 
 internal sealed class SpineModelLibrary(string source, string cache, SpineFrameCache.SourcePack definition)
 {
-    private static readonly SemaphoreSlim Gate = new(1);
+    private const string SourceStamp = ".source-sha256";
+    // Asset installation takes its own gate before this one. Model operations only take this gate.
+    internal static SemaphoreSlim Gate { get; } = new(1);
     private readonly Dictionary<string, string> _modelsByOutfit =
         definition.Outfits.ToDictionary(outfit => outfit.Id, outfit => outfit.ModelId, StringComparer.Ordinal);
 
@@ -22,6 +25,62 @@ internal sealed class SpineModelLibrary(string source, string cache, SpineFrameC
 
     internal bool IsOutfitBuilt(OutfitDefinition outfit) => IsBuilt(_modelsByOutfit[outfit.Id]);
     internal bool IsBuilt(string modelId) => File.Exists(Path.Combine(ModelDirectory(modelId), "character.json"));
+
+    internal string CacheDirectory => cache;
+    internal IEnumerable<IGrouping<string, SpineFrameCache.SourceOutfit>> ModelOutfits =>
+        definition.Outfits.GroupBy(outfit => outfit.ModelId, StringComparer.Ordinal);
+    internal bool CanRegenerateCache(string modelId, CancellationToken token)
+    {
+        string stamp = Path.Combine(ModelDirectory(modelId), SourceStamp);
+        if (!File.Exists(stamp))
+        {
+            return false;
+        }
+        Span<byte> saved = stackalloc byte[32];
+        using (var stream = File.OpenRead(stamp))
+        {
+            if (stream.Length != saved.Length)
+            {
+                return false;
+            }
+            stream.ReadExactly(saved);
+        }
+        return saved.SequenceEqual(SpineFrameCache.SourceFingerprint(source, modelId, token));
+    }
+
+    internal string CachePath(OutfitDefinition outfit) => ModelDirectory(_modelsByOutfit[outfit.Id]);
+    internal static string? CacheIdentity(string path)
+    {
+        try
+        {
+            var manifest = new FileInfo(Path.Combine(path, "character.json"));
+            if (!manifest.Exists)
+            {
+                return null;
+            }
+
+            string stamp = Path.Combine(path, ".cache-id");
+            if (File.Exists(stamp))
+            {
+                using FileStream file = File.OpenRead(stamp);
+                var bytes = new byte[16];
+                if (file.Length != bytes.Length)
+                {
+                    return null;
+                }
+
+                file.ReadExactly(bytes);
+                var generation = new Guid(bytes);
+                return generation == Guid.Empty ? null : generation.ToString("N");
+            }
+
+            return $"legacy-{manifest.CreationTimeUtc.Ticks}-{manifest.LastWriteTimeUtc.Ticks}-{manifest.Length}";
+        }
+        catch (Exception error) when (CharacterPack.IsAssetError(error))
+        {
+            return null;
+        }
+    }
 
     private async Task BuildAsync(string modelId, bool hardwareAcceleration, CancellationToken token)
     {
@@ -36,12 +95,14 @@ internal sealed class SpineModelLibrary(string source, string cache, SpineFrameC
         }
     }
 
-    internal async Task<LoadedOutfit> LoadAsync(OutfitDefinition outfit, bool hardwareAcceleration, CancellationToken token)
+    internal async Task<LoadedOutfit> LoadAsync(OutfitDefinition outfit, bool hardwareAcceleration, CancellationToken token,
+        bool buildMissing)
     {
         await Gate.WaitAsync(token);
         try
         {
-            var (generated, decoded) = await GetOrBuildAsync(_modelsByOutfit[outfit.Id], hardwareAcceleration, token, outfit.Id);
+            var (generated, decoded) = await GetOrBuildAsync(
+                _modelsByOutfit[outfit.Id], hardwareAcceleration, token, outfit.Id, buildMissing);
             decoded ??= generated.LoadOutfit(generated.Outfits.Single(candidate => candidate.Id == outfit.Id), token);
             return decoded with { Definition = outfit };
         }
@@ -68,11 +129,21 @@ internal sealed class SpineModelLibrary(string source, string cache, SpineFrameC
         }
     }
 
-    internal CharacterPack? TryOpen(OutfitDefinition outfit) =>
-        CharacterPack.TryOpen(ModelDirectory(_modelsByOutfit[outfit.Id]));
+    internal BitmapSource? LoadCachedPreview(OutfitDefinition outfit)
+    {
+        string path = CachePath(outfit);
+        using IDisposable? lease = ResourceUsageLeases.TryUse(path);
+        if (lease is not null && CharacterPack.TryOpen(path) is { } generated &&
+            generated.Outfits.FirstOrDefault(candidate => candidate.Id == outfit.Id) is { } cached)
+        {
+            return generated.LoadPreview(cached);
+        }
+
+        return null;
+    }
 
     private async Task<(CharacterPack Pack, LoadedOutfit? Decoded)> GetOrBuildAsync(string modelId,
-        bool hardwareAcceleration, CancellationToken token, string? outfitId = null)
+        bool hardwareAcceleration, CancellationToken token, string? outfitId = null, bool buildMissing = true)
     {
         string destination = ModelDirectory(modelId);
         if (CharacterPack.TryOpen(destination) is { } existing)
@@ -80,14 +151,28 @@ internal sealed class SpineModelLibrary(string source, string cache, SpineFrameC
             return (existing, null);
         }
 
+        if (!buildMissing)
+        {
+            throw new InvalidDataException("這套造型的已建置影格無法載入。");
+        }
+
         string staging = Path.Combine(cache, $".stage-{Guid.NewGuid():N}");
         try
         {
+            bool managed = ResourceUsageLeases.IsInside(ManagedCharacterAssets.RootDirectory, destination);
+            byte[]? validatedSource = managed ? SpineFrameCache.SourceFingerprint(source, modelId, token) : null;
             await SpineFrameCache.GenerateAsync(source, staging, definition.Id, hardwareAcceleration, token, modelId);
             var built = CharacterPack.TryOpen(staging) ?? throw new InvalidDataException("模型建置缺少動畫清單。");
             OutfitDefinition? selected = outfitId is null ? null : built.Outfits.Single(candidate => candidate.Id == outfitId);
             LoadedOutfit? decoded = selected is null ? null : built.LoadOutfit(selected, token, requireAllClips: true);
             built.ValidateArtwork(token, selected);
+            var generation = Guid.NewGuid();
+            File.WriteAllBytes(Path.Combine(staging, ".cache-id"), generation.ToByteArray());
+            if (validatedSource is not null && validatedSource.AsSpan().SequenceEqual(
+                SpineFrameCache.SourceFingerprint(source, modelId, token)))
+            {
+                File.WriteAllBytes(Path.Combine(staging, SourceStamp), validatedSource);
+            }
             token.ThrowIfCancellationRequested();
             if (Directory.Exists(destination))
             {
@@ -95,6 +180,10 @@ internal sealed class SpineModelLibrary(string source, string cache, SpineFrameC
             }
             Directory.Move(staging, destination);
             var installed = CharacterPack.TryOpen(destination) ?? throw new InvalidDataException("無法載入已建置的模型。");
+            if (managed)
+            {
+                ResourceCleanup.Usage.Record(destination, () => generation.ToString("N"), used: false);
+            }
             return (installed, decoded);
         }
         finally
@@ -103,7 +192,7 @@ internal sealed class SpineModelLibrary(string source, string cache, SpineFrameC
         }
     }
 
-    private string ModelDirectory(string modelId) =>
+    internal string ModelDirectory(string modelId) =>
         _modelsByOutfit.ContainsValue(modelId) ? Path.Combine(cache, modelId) :
             throw new ArgumentException("Unknown Spine model.", nameof(modelId));
 }

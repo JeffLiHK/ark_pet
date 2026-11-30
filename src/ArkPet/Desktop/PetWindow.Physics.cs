@@ -99,9 +99,14 @@ public partial class PetWindow
             nextSpeed = Math.Max(0, nextSpeed);
         }
 
-        _support = nextY >= contactY
+        DesktopSurface? nextSupport = nextY >= contactY
             ? DesktopSurface.FindSupport(display, surfaceX, contactY, nextY, minimumTop, _support, now)
             : null;
+        if (TryLandOnPet(display, surfaceX, contactY, nextY, minimumTop, nextSpeed, nextSupport))
+        {
+            return;
+        }
+        _support = nextSupport;
         double targetY = (_support is { } support ? support.Top : nextY) - contactOffset;
         int top = (int)Math.Round(targetY);
         int left = bounds.Left + surfaceX - contactX;

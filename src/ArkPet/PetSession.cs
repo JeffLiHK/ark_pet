@@ -11,6 +11,7 @@ internal sealed class PetSession : IDisposable
     private readonly SemaphoreSlim _decodeGate = new(1);
     private readonly HashSet<(CharacterPack Pack, string OutfitId)> _failedOutfits = [];
     private CancellationTokenSource? _request;
+    private IDisposable? _outfitLease;
 
     internal CharacterPack? Pack { get; private set; }
     internal LoadedOutfit? Outfit { get; private set; }
@@ -18,20 +19,28 @@ internal sealed class PetSession : IDisposable
     internal event EventHandler? Changed;
 
     // Decoded frames are frozen. Each copy keeps its own selections and pending load.
-    internal PetSession Fork() => new() { Pack = Pack, Outfit = Outfit };
+    internal PetSession Fork()
+    {
+        var session = new PetSession();
+        if (Pack is { } pack && Outfit is { } outfit)
+        {
+            session.SetDecodedOutfit(pack, outfit);
+        }
+
+        return session;
+    }
 
     internal void RestoreDecodedOutfit(CharacterPack pack, LoadedOutfit outfit)
     {
         CancelSelection();
-        Pack = pack;
-        Outfit = outfit;
+        SetDecodedOutfit(pack, outfit);
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
     internal bool HasLoadError(CharacterPack pack, OutfitDefinition outfit) => _failedOutfits.Contains((pack, outfit.Id));
 
     internal async Task SelectAsync(CharacterPack pack, OutfitDefinition outfit, bool hardwareAcceleration,
-        CancellationToken token = default)
+        CancellationToken token = default, bool buildMissing = true)
     {
         if (PendingSelection == (pack, outfit))
         {
@@ -50,6 +59,7 @@ internal sealed class PetSession : IDisposable
         using var request = token.CanBeCanceled
             ? CancellationTokenSource.CreateLinkedTokenSource(token)
             : new CancellationTokenSource();
+        using IDisposable? pendingLease = AcquireOutfitLease(pack, outfit);
         _request = request;
         PendingSelection = (pack, outfit);
         _failedOutfits.Remove((pack, outfit.Id));
@@ -60,12 +70,11 @@ internal sealed class PetSession : IDisposable
             await _decodeGate.WaitAsync(request.Token);
             try
             {
-                LoadedOutfit loaded = await Task.Run(() => pack.LoadOutfitAsync(outfit, hardwareAcceleration, request.Token),
-                    request.Token);
+                LoadedOutfit loaded = await Task.Run(
+                    () => pack.LoadOutfitAsync(outfit, hardwareAcceleration, request.Token, buildMissing), request.Token);
                 if (_request == request && !request.IsCancellationRequested)
                 {
-                    Pack = pack;
-                    Outfit = loaded;
+                    SetDecodedOutfit(pack, loaded);
                 }
             }
             finally
@@ -94,7 +103,24 @@ internal sealed class PetSession : IDisposable
         }
     }
 
-    public void Dispose() => CancelSelection();
+    public void Dispose()
+    {
+        CancelSelection();
+        _outfitLease?.Dispose();
+        _outfitLease = null;
+    }
+
+    private void SetDecodedOutfit(CharacterPack pack, LoadedOutfit outfit)
+    {
+        IDisposable? lease = AcquireOutfitLease(pack, outfit.Definition);
+        _outfitLease?.Dispose();
+        _outfitLease = lease;
+        Pack = pack;
+        Outfit = outfit;
+    }
+
+    private static IDisposable? AcquireOutfitLease(CharacterPack pack, OutfitDefinition outfit) =>
+        pack.Models is { } models ? ResourceUsageLeases.TryUse(models.CachePath(outfit)) : null;
 
     private void CancelSelection()
     {

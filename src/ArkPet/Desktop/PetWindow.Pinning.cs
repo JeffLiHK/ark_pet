@@ -54,6 +54,8 @@ public partial class PetWindow
 
     private void PinToWindow(WindowSnapshot target)
     {
+        EndDesktopActivity();
+        BreakStack();
         if (!HasOutfit || !NativeMethods.TryReadWindowSnapshot(target.Identity, out var snapshot) || snapshot is null)
         {
             return;

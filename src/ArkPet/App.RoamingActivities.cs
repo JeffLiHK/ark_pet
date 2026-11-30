@@ -20,7 +20,12 @@ public partial class App
 
     private void UpdateRoamingActivities(TimeSpan now)
     {
-        bool active = _settings.FreeModeEnabled && EffectiveScenario == DesktopScenario.Daily && !_sessionLocked;
+        bool active = _settings.FreeModeEnabled && EffectiveScenario == DesktopScenario.Daily && !_sessionLocked &&
+            _chase is null && _race is null;
+        if (active)
+        {
+            UpdatePetEncounters(now);
+        }
         if (now >= _nextQueueSample || !active)
         {
             _nextQueueSample = now + TimeSpan.FromMilliseconds(200);
@@ -160,6 +165,7 @@ public partial class App
             _ = Dispatcher.InvokeAsync(() =>
             {
                 _sessionLocked = e.Reason == SessionSwitchReason.SessionLock;
+                ObserveCompanionship();
                 if (_sessionLocked)
                 {
                     UpdateRoamingActivities(_automationClock.Elapsed);

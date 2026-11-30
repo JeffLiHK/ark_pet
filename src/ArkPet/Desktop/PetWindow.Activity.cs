@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Drawing;
 using System.Linq;
 using System.Windows.Interop;
@@ -16,10 +17,26 @@ internal sealed record ActivityArea(ActivityScope Scope = ActivityScope.CurrentD
 public partial class PetWindow
 {
     private bool _pairReaction;
+    private long? _lastBattleTimestamp;
+    private TimeSpan? _nextCursorBattle;
+    internal event EventHandler? BattleEasterEggChanged;
     internal bool AllowPetInteraction { get; private set; }
+    internal bool BattleEasterEggEnabled { get; private set; }
+    internal bool HasBattleAnimation => _player.HasBattleAnimation;
     internal bool CanInteractWithPet => AllowPetInteraction && EffectiveInteractionEnabled && IsVisible &&
-        HasOutfit && !IsPinned && !HasScreenEdgeActivity && _press is null && !ContextMenu.IsOpen &&
-        !_player.IsReacting && !_voice.IsPlaying;
+        _scenario == DesktopScenario.Daily && HasOutfit && !IsPinned && !HasScreenEdgeActivity &&
+        !HasDesktopActivity && !IsStacked && _throwDisplay is null && _press is null &&
+        _goalWalk is null && !IsYielding && !ContextMenu.IsOpen && !_player.IsReacting && !_voice.IsPlaying;
+
+    internal bool CanMeetAtSameLevel(PetWindow other) => _handle != IntPtr.Zero && other._handle != IntPtr.Zero &&
+        Screen.FromHandle(_handle).DeviceName == Screen.FromHandle(other._handle).DeviceName &&
+        (_support is null || other._support is null || SameSurface(_support, other._support));
+
+    internal bool IsReadyForRoamingEncounter => !Settings.PhysicsModeEnabled || _support is not null;
+
+    internal System.Threading.Tasks.Task PlayRelationshipVoiceAsync(string lineId) =>
+        Settings.VoiceVolumePercent > 0 ? _voice.PlayRandomAsync([], requestedLine: lineId) :
+        System.Threading.Tasks.Task.CompletedTask;
     internal System.Windows.Point? DesktopFeet
     {
         get
@@ -39,14 +56,75 @@ public partial class PetWindow
         DesktopStateChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    internal void InteractWithPet(double offsetX)
+    internal void SetBattleEasterEgg(bool enabled)
     {
-        FaceDirection(offsetX);
-        if (_player.HasTouchAnimation)
+        if (BattleEasterEggEnabled == enabled)
         {
-            _pairReaction = true;
-            _player.React();
+            return;
         }
+
+        BattleEasterEggEnabled = enabled;
+        _nextCursorBattle = null;
+        if (!enabled)
+        {
+            _player.CancelBattle();
+        }
+        BattleEasterEggChanged?.Invoke(this, EventArgs.Empty);
+        DesktopStateChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    internal void UpdateCursorBattle(TimeSpan now)
+    {
+        if (!HasBattleAnimation || !BattleEasterEggEnabled || _scenario != DesktopScenario.Daily || !IsVisible)
+        {
+            _nextCursorBattle = null;
+            return;
+        }
+
+        if (_nextCursorBattle is null)
+        {
+            _nextCursorBattle = now + TimeSpan.FromSeconds(Random.Shared.Next(45, 91));
+        }
+        if (now >= _nextCursorBattle)
+        {
+            _nextCursorBattle = null;
+            PlayBattleTowardCursor();
+        }
+    }
+
+    internal bool PlayBattleTowardCursor()
+    {
+        return NativeMethods.GetCursorPos(out var cursor) && DesktopFeet is { } feet &&
+            TryPlayBattle(cursor.X - feet.X, sparring: false);
+    }
+
+    private bool TryPlayBattle(double offsetX, bool sparring)
+    {
+        if (!BattleEasterEggEnabled || !System.Windows.SystemParameters.ClientAreaAnimation || !IsVisible ||
+            !EffectiveInteractionEnabled || _scenario != DesktopScenario.Daily || IsPinned || IsStacked || IsYielding ||
+            HasDesktopActivity || HasScreenEdgeActivity || _throwDisplay is not null || _press is not null ||
+            _goalWalk is not null || _voice.IsPlaying || !IsReadyForRoamingEncounter ||
+            (_lastBattleTimestamp is { } previous && Stopwatch.GetElapsedTime(previous) < TimeSpan.FromSeconds(30)) ||
+            !_player.PlayBattle(sparring))
+        {
+            return false;
+        }
+
+        _lastBattleTimestamp = Stopwatch.GetTimestamp();
+        _pairReaction = true;
+        FaceDirection(offsetX);
+        return true;
+    }
+
+    internal void InteractWithPet(double offsetX, bool sparring)
+    {
+        if (sparring && TryPlayBattle(offsetX, sparring: true))
+        {
+            return;
+        }
+        FaceDirection(offsetX);
+        _pairReaction = true;
+        _player.React();
     }
 
     private void FaceDirection(double offsetX)
@@ -77,6 +155,8 @@ public partial class PetWindow
 
     internal void SetActivityArea(ActivityArea area)
     {
+        EndDesktopActivity();
+        BreakStack();
         EndScreenEdgeActivity(restore: true);
         Activity = area;
         PauseRoaming();
@@ -91,6 +171,8 @@ public partial class PetWindow
         }
 
         new WindowInteropHelper(this).EnsureHandle();
+        EndDesktopActivity(restore: false);
+        BreakStack();
         EndScreenEdgeActivity(restore: false);
         if (ClearWindowPin() is not null)
         {
@@ -109,6 +191,10 @@ public partial class PetWindow
 
     internal DesktopPosition? CaptureDesktopPosition()
     {
+        if ((_beforeRace ?? _beforeStack ?? _beforeChase ?? _beforeFurnitureSeat) is { } beforeActivity)
+        {
+            return beforeActivity;
+        }
         if (_windowPin is { } pin)
         {
             return pin.OriginalPosition;
@@ -133,6 +219,8 @@ public partial class PetWindow
 
     internal void RestoreDesktopPosition(DesktopPosition position)
     {
+        EndDesktopActivity(restore: false);
+        BreakStack();
         EndScreenEdgeActivity(restore: false);
         if (ClearWindowPin() is not null)
         {
