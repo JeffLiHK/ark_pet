@@ -12,7 +12,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace ArtPet.Windows.Desktop;
+namespace ArkPet.Windows.Desktop;
 
 internal static class GitHubReleaseSource
 {
@@ -21,7 +21,7 @@ internal static class GitHubReleaseSource
 
     static GitHubReleaseSource()
     {
-        Client.DefaultRequestHeaders.UserAgent.ParseAdd("ArtPet-Windows");
+        Client.DefaultRequestHeaders.UserAgent.ParseAdd("ArkPet-Windows");
         Client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
     }
 

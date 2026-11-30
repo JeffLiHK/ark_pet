@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 
-namespace ArtPet.Windows.Desktop;
+namespace ArkPet.Windows.Desktop;
 
 internal enum DesktopSurfaceKind
 {

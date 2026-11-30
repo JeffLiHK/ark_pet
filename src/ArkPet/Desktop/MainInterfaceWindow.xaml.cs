@@ -8,11 +8,11 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
-using ArtPet.Windows.Media;
-using static ArtPet.Windows.App;
+using ArkPet.Windows.Media;
+using static ArkPet.Windows.App;
 using Screen = System.Windows.Forms.Screen;
 
-namespace ArtPet.Windows.Desktop;
+namespace ArkPet.Windows.Desktop;
 
 internal partial class MainInterfaceWindow : Window
 {

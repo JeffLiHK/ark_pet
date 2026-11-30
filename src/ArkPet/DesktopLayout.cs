@@ -1,7 +1,7 @@
 using System;
-using ArtPet.Windows.Desktop;
+using ArkPet.Windows.Desktop;
 
-namespace ArtPet.Windows;
+namespace ArkPet.Windows;
 
 internal sealed record OutfitKey(string CharacterId, string OutfitId);
 internal sealed record DesktopPosition(string Display, double X, double Y);

@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
 
-namespace ArtPet.Windows.Media;
+namespace ArkPet.Windows.Media;
 
 internal static class VoiceLibrary
 {

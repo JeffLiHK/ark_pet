@@ -7,11 +7,11 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
-using ArtPet.Windows.Desktop;
-using ArtPet.Windows.Media;
-using ArtPet.Windows.Wardrobe;
+using ArkPet.Windows.Desktop;
+using ArkPet.Windows.Media;
+using ArkPet.Windows.Wardrobe;
 
-namespace ArtPet.Windows;
+namespace ArkPet.Windows;
 
 public partial class App : Application
 {
@@ -41,6 +41,7 @@ public partial class App : Application
     {
         base.OnStartup(e);
 
+        // Use the same mutex as earlier versions during manual upgrades.
         _instance = new Mutex(initiallyOwned: false, @"Local\ArtPet.Windows", out bool firstInstance);
         if (!firstInstance)
         {

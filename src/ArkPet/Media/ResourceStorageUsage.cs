@@ -5,7 +5,7 @@ using System.IO.Enumeration;
 using System.Linq;
 using System.Threading;
 
-namespace ArtPet.Windows.Media;
+namespace ArkPet.Windows.Media;
 
 internal sealed record ResourceStorageUsage(long? Models, long? Japanese, long? Mandarin)
 {

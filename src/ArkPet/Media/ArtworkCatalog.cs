@@ -5,7 +5,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Windows.Media.Imaging;
 
-namespace ArtPet.Windows.Media;
+namespace ArkPet.Windows.Media;
 
 internal sealed record ArtworkCatalog(ArtworkCharacter[] Characters)
 {

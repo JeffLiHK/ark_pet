@@ -5,7 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
-namespace ArtPet.Windows.Media;
+namespace ArkPet.Windows.Media;
 
 internal enum RoamingAction
 {

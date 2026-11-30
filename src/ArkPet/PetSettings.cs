@@ -5,7 +5,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace ArtPet.Windows;
+namespace ArkPet.Windows;
 
 internal sealed record PetSettings
 {

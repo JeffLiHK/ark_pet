@@ -15,7 +15,7 @@
 ```text
 docs/
 src/
-  ArtPet.Core/          net10.0
+  ArkPet.Core/          net10.0
     Assets/             角色定義、素材清單讀取
     Animation/          影格時間與動作切換
     Placement/          螢幕位置的座標計算
@@ -27,7 +27,7 @@ src/
     Wardrobe/           衣櫃與畫面狀態
     Media/              PNG 解碼與畫面更新
 tests/
-  ArtPet.Core.Tests/    MSTest，純 C# 邏輯與本機檔案測試
+  ArkPet.Core.Tests/    MSTest，純 C# 邏輯與本機檔案測試
 ```
 
 ```mermaid
@@ -39,10 +39,10 @@ flowchart LR
     Session --> Settings["本機設定檔"]
 ```
 
-- **`ArtPet.Core`** 以 C# 紀錄型別表示 `CharacterPack`、`OutfitDefinition`、`AnimationClip` 和 `PetSettings`。角色清單讀取、動畫時間計算及螢幕位置換算可在一般測試程序驗證。核心相依於 .NET 標準函式庫。
+- **`ArkPet.Core`** 以 C# 紀錄型別表示 `CharacterPack`、`OutfitDefinition`、`AnimationClip` 和 `PetSettings`。角色清單讀取、動畫時間計算及螢幕位置換算可在一般測試程序驗證。核心相依於 .NET 標準函式庫。
 - **`ArkPet`** 將透明視窗和滑鼠輸入放在 `Desktop`、換裝畫面放在 `Wardrobe`、PNG 解碼和畫面更新放在 `Media`。Win32 呼叫集中在 `Desktop`，XAML 的事件處理只轉交操作或更新畫面。
 - **`PetSession`** 是桌面層唯一變更當前角色、已套用時裝和可見狀態的地方。視窗與通知區呼叫同一個工作階段，衣櫃依它顯示時裝與載入進度。`App.xaml.cs` 建立相依物件並管理啟動與退出。方法使用具體動詞和參數，註解用來解釋 DPI、焦點或執行緒等容易誤解的行為。
-- 實作時以 `ArtPet.slnx` 管理方案，用 `global.json` 記錄 .NET 10 SDK 版本並允許同版本帶的修補更新，開啟 Nullable。UI 依賴方向固定為 `ArkPet → ArtPet.Core`。
+- 實作時以 `ArkPet.slnx` 管理方案，用 `global.json` 記錄 .NET 10 SDK 版本並允許同版本帶的修補更新，開啟 Nullable。UI 依賴方向固定為 `ArkPet → ArkPet.Core`。
 
 ## 桌面互動與動畫
 
@@ -91,7 +91,7 @@ flowchart LR
 
 ## 設定與錯誤處理
 
-`%LOCALAPPDATA%\ArtPet\settings.json` 由 `System.Text.Json` 寫入，第一版的預設內容如下。
+`local-data/settings.json` 由 `System.Text.Json` 寫入，第一版的預設內容如下。
 
 ```json
 {
@@ -136,8 +136,8 @@ flowchart LR
 開發機需有 Windows x64 及 .NET 10 SDK，用 `dotnet --list-sdks` 確認。Windows 專案使用 `Microsoft.NET.Sdk`、`net10.0-windows`、`OutputType=WinExe`，啟用 `UseWPF` 和 `UseWindowsForms`。從專案根目錄建置、執行測試和啟動。[桌面 SDK 專案設定](https://learn.microsoft.com/en-us/dotnet/core/project-sdk/msbuild-props-desktop) · [.NET 10 方案格式](https://learn.microsoft.com/en-us/dotnet/core/compatibility/sdk/10.0/dotnet-new-sln-slnx-default)
 
 ```powershell
-dotnet build ArtPet.slnx -c Release
-dotnet test tests/ArtPet.Core.Tests/ArtPet.Core.Tests.csproj -c Release --no-build
+dotnet build ArkPet.slnx -c Release
+dotnet test tests/ArkPet.Core.Tests/ArkPet.Core.Tests.csproj -c Release --no-build
 dotnet run --project src/ArkPet/ArkPet.csproj -c Release --no-build
 ```
 

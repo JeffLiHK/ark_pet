@@ -1,13 +1,13 @@
 $ErrorActionPreference = 'Stop'
-$target = [IO.DirectoryInfo]::new($env:ARTPET_UPDATE_TARGET)
-$stage = [IO.DirectoryInfo]::new($env:ARTPET_UPDATE_STAGE)
+$target = [IO.DirectoryInfo]::new($env:ARKPET_UPDATE_TARGET)
+$stage = [IO.DirectoryInfo]::new($env:ARKPET_UPDATE_STAGE)
 if ($stage.Parent.FullName.TrimEnd('\') -ne $target.FullName.TrimEnd('\') -or
-    $stage.Name -notmatch '^\.artpet-update-[0-9a-f]{32}$' -or
+    $stage.Name -notmatch '^\.arkpet-update-[0-9a-f]{32}$' -or
     ($stage.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
     exit 1
 }
 
-$executable = [IO.Path]::Combine($target.FullName, $env:ARTPET_UPDATE_EXECUTABLE_NAME)
+$executable = [IO.Path]::Combine($target.FullName, $env:ARKPET_UPDATE_EXECUTABLE_NAME)
 $payload = [IO.Path]::Combine($stage.FullName, 'payload')
 $backup = [IO.Path]::Combine($stage.FullName, 'backup')
 $journal = [Collections.Generic.List[object]]::new()
@@ -16,7 +16,7 @@ $keepBackup = $false
 $failure = $null
 
 try {
-    $parent = Get-Process -Id ([int]$env:ARTPET_UPDATE_PROCESS) -ErrorAction SilentlyContinue
+    $parent = Get-Process -Id ([int]$env:ARKPET_UPDATE_PROCESS) -ErrorAction SilentlyContinue
     if ($null -ne $parent -and -not $parent.WaitForExit(30000)) {
         throw 'ArkPet 未能在更新時結束。'
     }
@@ -66,7 +66,7 @@ try {
         $failure += "`n備份位於 $backup"
     } elseif ($restart) {
         try {
-            Start-Process -FilePath $env:ARTPET_UPDATE_PREVIOUS_EXECUTABLE -WorkingDirectory $target.FullName
+            Start-Process -FilePath $env:ARKPET_UPDATE_PREVIOUS_EXECUTABLE -WorkingDirectory $target.FullName
         } catch {
             $failure += "`n請重新開啟 ArkPet。"
         }

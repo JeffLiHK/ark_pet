@@ -4,7 +4,7 @@ using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Text;
 
-namespace ArtPet.Windows.Desktop;
+namespace ArkPet.Windows.Desktop;
 
 internal static class NativeMethods
 {

@@ -4,10 +4,10 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Threading;
-using ArtPet.Windows.Media;
-using ArtPet.Windows.Desktop;
+using ArkPet.Windows.Media;
+using ArkPet.Windows.Desktop;
 
-namespace ArtPet.Windows;
+namespace ArkPet.Windows;
 
 public partial class App
 {

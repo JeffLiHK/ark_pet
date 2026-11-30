@@ -2,12 +2,12 @@ using System;
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Media;
-using ArtPet.Windows.Media;
+using ArkPet.Windows.Media;
 using Point = System.Drawing.Point;
 using Rectangle = System.Drawing.Rectangle;
-using WindowBounds = ArtPet.Windows.Desktop.NativeMethods.WindowBounds;
+using WindowBounds = ArkPet.Windows.Desktop.NativeMethods.WindowBounds;
 
-namespace ArtPet.Windows.Desktop;
+namespace ArkPet.Windows.Desktop;
 
 public partial class PetWindow
 {

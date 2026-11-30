@@ -4,7 +4,7 @@ using System.Drawing;
 using System.Windows.Forms;
 using System.Windows.Media.Imaging;
 
-namespace ArtPet.Windows.Desktop;
+namespace ArkPet.Windows.Desktop;
 
 internal sealed record TrayPet(string Name, PetWindow Window, Action? OpenWardrobe, Action? Remove);
 
@@ -20,7 +20,7 @@ internal sealed class TrayIcon : IDisposable
     {
         if (appIcon is null)
         {
-            var iconUri = new Uri("/ArtPet.Windows;component/Media/ArtPet.ico", UriKind.Relative);
+            var iconUri = new Uri("/ArkPet;component/Media/ArkPet.ico", UriKind.Relative);
             using var imageStream = System.Windows.Application.GetResourceStream(iconUri)!.Stream;
             _fallbackImage = new Icon(imageStream, SystemInformation.SmallIconSize);
         }

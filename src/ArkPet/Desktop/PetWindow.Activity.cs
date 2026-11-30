@@ -3,9 +3,9 @@ using System.Drawing;
 using System.Linq;
 using System.Windows.Interop;
 using Screen = System.Windows.Forms.Screen;
-using WindowBounds = ArtPet.Windows.Desktop.NativeMethods.WindowBounds;
+using WindowBounds = ArkPet.Windows.Desktop.NativeMethods.WindowBounds;
 
-namespace ArtPet.Windows.Desktop;
+namespace ArkPet.Windows.Desktop;
 
 internal enum DesktopScenario { Daily, Focus, Hidden }
 internal enum ActivityScope { CurrentDisplay, SelectedDisplay, Corner }

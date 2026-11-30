@@ -6,7 +6,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
 
-namespace ArtPet.Windows.Media;
+namespace ArkPet.Windows.Media;
 
 internal static class VoiceAssets
 {

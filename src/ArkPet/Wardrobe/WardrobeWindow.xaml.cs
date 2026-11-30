@@ -12,11 +12,11 @@ using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media.Imaging;
-using ArtPet.Windows.Desktop;
-using ArtPet.Windows.Media;
+using ArkPet.Windows.Desktop;
+using ArkPet.Windows.Media;
 using Screen = System.Windows.Forms.Screen;
 
-namespace ArtPet.Windows.Wardrobe;
+namespace ArkPet.Windows.Wardrobe;
 
 internal partial class WardrobeWindow : Window
 {

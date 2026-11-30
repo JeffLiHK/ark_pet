@@ -1,6 +1,6 @@
 using System.Windows;
 
-namespace ArtPet.Windows.Desktop;
+namespace ArkPet.Windows.Desktop;
 
 internal partial class ArtworkSetupWindow : Window
 {

@@ -1,10 +1,10 @@
 using System;
-using ArtPet.Windows.Media;
+using ArkPet.Windows.Media;
 using Point = System.Drawing.Point;
 using Screen = System.Windows.Forms.Screen;
-using WindowBounds = ArtPet.Windows.Desktop.NativeMethods.WindowBounds;
+using WindowBounds = ArkPet.Windows.Desktop.NativeMethods.WindowBounds;
 
-namespace ArtPet.Windows.Desktop;
+namespace ArkPet.Windows.Desktop;
 
 public partial class PetWindow
 {

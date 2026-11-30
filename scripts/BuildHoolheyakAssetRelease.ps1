@@ -66,7 +66,7 @@ $definition = [ordered]@{
 }
 
 $outputParent = [IO.Path]::GetDirectoryName($outputPath)
-$stagePath = Join-Path $outputParent ('.artpet-assets-' + [guid]::NewGuid().ToString('N'))
+$stagePath = Join-Path $outputParent ('.arkpet-assets-' + [guid]::NewGuid().ToString('N'))
 [void][IO.Directory]::CreateDirectory($stagePath)
 $archivePath = Join-Path $stagePath 'ArtPet-hoolheyak-assets.zip'
 $metadataPath = Join-Path $stagePath 'assets-manifest.json'

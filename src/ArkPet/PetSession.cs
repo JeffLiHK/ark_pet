@@ -2,9 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using ArtPet.Windows.Media;
+using ArkPet.Windows.Media;
 
-namespace ArtPet.Windows;
+namespace ArkPet.Windows;
 
 internal sealed class PetSession : IDisposable
 {

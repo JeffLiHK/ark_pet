@@ -6,9 +6,9 @@ using System.Net.Http;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using ArtPet.Windows.Media;
+using ArkPet.Windows.Media;
 
-namespace ArtPet.Windows.Desktop;
+namespace ArkPet.Windows.Desktop;
 
 internal sealed record AssetReleaseUpdate(AssetReleaseManifest Manifest, ReleasePackage Package, ReleasePackage? DefaultVoice = null);
 internal sealed record AssetReleaseCheck(AssetReleaseUpdate? Update, string Message);

@@ -2,16 +2,16 @@ using System;
 using System.IO;
 using Microsoft.Win32;
 
-namespace ArtPet.Windows.Desktop;
+namespace ArkPet.Windows.Desktop;
 
 internal static class StartupRegistration
 {
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    private const string ValueName = "ArtPet";
+    private const string ValueName = "ArkPet";
+    private const string LegacyValueName = "ArtPet";
 
-    internal static bool CanRegister => Path.GetFileName(Environment.ProcessPath) is { } name &&
-        (name.Equals(ReleaseUpdater.ExecutableName, StringComparison.OrdinalIgnoreCase) ||
-            name.Equals("ArtPet.Windows.exe", StringComparison.OrdinalIgnoreCase));
+    internal static bool CanRegister => string.Equals(Path.GetFileName(Environment.ProcessPath),
+        ReleaseUpdater.ExecutableName, StringComparison.OrdinalIgnoreCase);
 
     internal static bool IsEnabled()
     {
@@ -25,6 +25,7 @@ internal static class StartupRegistration
         {
             using RegistryKey? key = Registry.CurrentUser.OpenSubKey(RunKey, writable: true);
             key?.DeleteValue(ValueName, throwOnMissingValue: false);
+            key?.DeleteValue(LegacyValueName, throwOnMissingValue: false);
             return;
         }
 
@@ -35,5 +36,6 @@ internal static class StartupRegistration
 
         using RegistryKey startup = Registry.CurrentUser.CreateSubKey(RunKey);
         startup.SetValue(ValueName, $"\"{Environment.ProcessPath}\"", RegistryValueKind.String);
+        startup.DeleteValue(LegacyValueName, throwOnMissingValue: false);
     }
 }

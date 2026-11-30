@@ -12,7 +12,7 @@ using System.Windows.Interop;
 using System.Windows.Threading;
 using Microsoft.Web.WebView2.Core;
 
-namespace ArtPet.Windows.Media;
+namespace ArkPet.Windows.Media;
 
 internal static class SpineFrameCache
 {
@@ -191,8 +191,8 @@ internal static class SpineFrameCache
                         throw new RendererUnavailableException("無法開啟本機 Spine 轉檔頁面。");
                     }
 
-                    await EvaluateAsync(webView, ReadScript("ArtPet.SpineWebGL.js") + "\nvoid 0", render.Token);
-                    await EvaluateAsync(webView, ReadScript("ArtPet.SpineFrameRenderer.js") + "\nvoid 0", render.Token);
+                    await EvaluateAsync(webView, ReadScript("ArkPet.SpineWebGL.js") + "\nvoid 0", render.Token);
+                    await EvaluateAsync(webView, ReadScript("ArkPet.SpineFrameRenderer.js") + "\nvoid 0", render.Token);
                     JsonElement ready;
                     try
                     {

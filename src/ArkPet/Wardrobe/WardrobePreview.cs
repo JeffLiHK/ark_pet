@@ -3,7 +3,7 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
-namespace ArtPet.Windows.Wardrobe;
+namespace ArkPet.Windows.Wardrobe;
 
 internal static class WardrobePreview
 {

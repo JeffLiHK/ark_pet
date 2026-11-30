@@ -4,10 +4,10 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using ArtPet.Windows.Media;
+using ArkPet.Windows.Media;
 using Icon = System.Drawing.Icon;
 
-namespace ArtPet.Windows.Desktop;
+namespace ArkPet.Windows.Desktop;
 
 internal static class CharacterIcon
 {

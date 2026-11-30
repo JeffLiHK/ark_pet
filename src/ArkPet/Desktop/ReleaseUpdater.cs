@@ -11,7 +11,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace ArtPet.Windows.Desktop;
+namespace ArkPet.Windows.Desktop;
 
 internal sealed record ReleaseUpdate(Version Version, ReleasePackage Package);
 internal sealed record ReleaseCheck(ReleaseUpdate? Update, string Message, bool NewerVersionAvailable = false);
@@ -19,8 +19,8 @@ internal sealed record ReleaseCheck(ReleaseUpdate? Update, string Message, bool 
 internal static class ReleaseUpdater
 {
     private const string Repository = "JeffLiHK/ark_pet";
-    private const string AssetName = "ArtPet-win-x64.zip";
-    internal const string ExecutableName = "ArtPet.exe";
+    private const string AssetName = "ArkPet-win-x64.zip";
+    internal const string ExecutableName = "ArkPet.exe";
 
     internal static Version CurrentVersion { get; } = typeof(ReleaseUpdater).Assembly.GetName().Version!;
 
@@ -75,7 +75,7 @@ internal static class ReleaseUpdater
         }
 
         string target = ProjectStorage.InstallDirectory;
-        string staging = Path.Combine(target, $".artpet-update-{Guid.NewGuid():N}");
+        string staging = Path.Combine(target, $".arkpet-update-{Guid.NewGuid():N}");
         bool installerStarted = false;
         try
         {
@@ -112,7 +112,7 @@ internal static class ReleaseUpdater
         Directory.CreateDirectory(payload);
         string payloadPrefix = payload + Path.DirectorySeparatorChar;
         using ZipArchive zip = ZipFile.OpenRead(archive);
-        const string wrappedPackage = "ArtPet-win-x64\\";
+        const string wrappedPackage = "ArkPet-win-x64\\";
         bool wrapped = zip.Entries.Any(entry =>
             entry.FullName.Replace('/', '\\').Equals(wrappedPackage + ExecutableName, StringComparison.OrdinalIgnoreCase));
         foreach (ZipArchiveEntry entry in zip.Entries)
@@ -139,7 +139,7 @@ internal static class ReleaseUpdater
             if (!destination.StartsWith(payloadPrefix, StringComparison.OrdinalIgnoreCase) ||
                 relative.Contains(':') || relative.Split('\\').Any(part =>
                     part.EndsWith(' ') || part.EndsWith('.') || part is "." or "..") ||
-                topLevel.StartsWith(".artpet-update-", StringComparison.OrdinalIgnoreCase))
+                topLevel.StartsWith(".arkpet-update-", StringComparison.OrdinalIgnoreCase))
             {
                 throw new InvalidDataException("更新包含有不支援的檔案路徑。");
             }
@@ -167,9 +167,9 @@ internal static class ReleaseUpdater
         string data = Path.Combine(payload, "data");
         bool nested = Directory.Exists(data);
         string runtime = nested ? data : payload;
-        string assembly = Path.Combine(runtime, "ArtPet.Windows.dll");
+        string assembly = Path.Combine(runtime, "ArkPet.dll");
         return File.Exists(Path.Combine(runtime, "coreclr.dll")) &&
-            File.Exists(Path.Combine(runtime, "ArtPet.Windows.runtimeconfig.json")) &&
+            File.Exists(Path.Combine(runtime, "ArkPet.runtimeconfig.json")) &&
             File.Exists(assembly) && (!nested || UsesNestedAppHost(executable))
             ? AssemblyName.GetAssemblyName(assembly).Version
             : null;
@@ -180,12 +180,12 @@ internal static class ReleaseUpdater
         // The Windows .NET apphost stores its null-terminated application path in the data section.
         using var image = new PEReader(File.OpenRead(executable));
         return image.PEHeaders.CoffHeader.Machine == Machine.Amd64 &&
-            image.GetSectionData(".data").GetContent().AsSpan().IndexOf("data\\ArtPet.Windows.dll\0"u8) >= 0;
+            image.GetSectionData(".data").GetContent().AsSpan().IndexOf("data\\ArkPet.dll\0"u8) >= 0;
     }
 
     private static void StartInstaller(string staging, string target)
     {
-        using Stream resource = typeof(ReleaseUpdater).Assembly.GetManifestResourceStream("ArtPet.ApplyUpdate.ps1")!;
+        using Stream resource = typeof(ReleaseUpdater).Assembly.GetManifestResourceStream("ArkPet.ApplyUpdate.ps1")!;
         using var reader = new StreamReader(resource);
         string command = Convert.ToBase64String(Encoding.Unicode.GetBytes(reader.ReadToEnd()));
         var info = new ProcessStartInfo
@@ -199,11 +199,11 @@ internal static class ReleaseUpdater
             info.ArgumentList.Add(argument);
         }
 
-        info.Environment["ARTPET_UPDATE_STAGE"] = staging;
-        info.Environment["ARTPET_UPDATE_TARGET"] = target;
-        info.Environment["ARTPET_UPDATE_EXECUTABLE_NAME"] = ExecutableName;
-        info.Environment["ARTPET_UPDATE_PREVIOUS_EXECUTABLE"] = Environment.ProcessPath!;
-        info.Environment["ARTPET_UPDATE_PROCESS"] = Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        info.Environment["ARKPET_UPDATE_STAGE"] = staging;
+        info.Environment["ARKPET_UPDATE_TARGET"] = target;
+        info.Environment["ARKPET_UPDATE_EXECUTABLE_NAME"] = ExecutableName;
+        info.Environment["ARKPET_UPDATE_PREVIOUS_EXECUTABLE"] = Environment.ProcessPath!;
+        info.Environment["ARKPET_UPDATE_PROCESS"] = Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture);
         using Process installer = Process.Start(info) ?? throw new Win32Exception("Unable to start the updater.");
     }
 }

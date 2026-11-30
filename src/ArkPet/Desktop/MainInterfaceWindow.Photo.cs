@@ -8,11 +8,11 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using ArtPet.Windows.Media;
+using ArkPet.Windows.Media;
 using Microsoft.Win32;
-using static ArtPet.Windows.App;
+using static ArkPet.Windows.App;
 
-namespace ArtPet.Windows.Desktop;
+namespace ArkPet.Windows.Desktop;
 
 internal partial class MainInterfaceWindow
 {

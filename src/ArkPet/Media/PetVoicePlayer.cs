@@ -7,7 +7,7 @@ using System.Text.Json;
 using System.Threading.Tasks;
 using System.Windows.Media;
 
-namespace ArtPet.Windows.Media;
+namespace ArkPet.Windows.Media;
 
 internal sealed class PetVoicePlayer(Action<string?> showSubtitle, string? managedVoiceRoot)
 {

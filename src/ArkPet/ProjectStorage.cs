@@ -3,7 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 
-namespace ArtPet.Windows;
+namespace ArkPet.Windows;
 
 internal static class ProjectStorage
 {
@@ -80,7 +80,7 @@ internal static class ProjectStorage
         // A source build and a package inside this checkout share its data folder.
         for (DirectoryInfo? directory = new(InstallDirectory); directory is not null; directory = directory.Parent)
         {
-            if (File.Exists(Path.Combine(directory.FullName, "ArtPet.slnx")))
+            if (File.Exists(Path.Combine(directory.FullName, "ArkPet.slnx")))
             {
                 return directory.FullName;
             }

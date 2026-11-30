@@ -11,14 +11,14 @@ using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
 using System.Windows.Threading;
-using ArtPet.Windows.Media;
+using ArkPet.Windows.Media;
 using Microsoft.Win32;
 using Point = System.Drawing.Point;
 using Screen = System.Windows.Forms.Screen;
 using ScaleAnchor = System.Windows.Point;
-using WindowBounds = ArtPet.Windows.Desktop.NativeMethods.WindowBounds;
+using WindowBounds = ArkPet.Windows.Desktop.NativeMethods.WindowBounds;
 
-namespace ArtPet.Windows.Desktop;
+namespace ArkPet.Windows.Desktop;
 
 public partial class PetWindow : Window
 {

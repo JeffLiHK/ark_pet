@@ -6,10 +6,10 @@
     <UseWindowsForms>true</UseWindowsForms>
     <Nullable>enable</Nullable>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <ApplicationIcon>Media/ArtPet.ico</ApplicationIcon>
+    <ApplicationIcon>Media/ArkPet.ico</ApplicationIcon>
     <Product>ArkPet</Product>
-    <AssemblyName>ArtPet.Windows</AssemblyName>
-    <RootNamespace>ArtPet.Windows</RootNamespace>
+    <AssemblyName>ArkPet</AssemblyName>
+    <RootNamespace>ArkPet.Windows</RootNamespace>
     <AssemblyTitle>$(Product)</AssemblyTitle>
     <Version>1.9.0</Version>
     <HoolheyakCharacterFolder>霍爾海雅</HoolheyakCharacterFolder>
@@ -21,12 +21,12 @@
     <NoWarn>$(NoWarn);WFO0003</NoWarn>
   </PropertyGroup>
   <ItemGroup>
-    <Resource Include="Media/ArtPet.ico" />
+    <Resource Include="Media/ArkPet.ico" />
     <Resource Include="Wardrobe/ProfessionIcons/*.png" />
-    <EmbeddedResource Include="Wardrobe/CharacterProfessions.json" LogicalName="ArtPet.CharacterProfessions.json" />
-    <EmbeddedResource Include="Desktop/ApplyUpdate.ps1" LogicalName="ArtPet.ApplyUpdate.ps1" />
-    <EmbeddedResource Include="Media/SpineFrameRenderer.js" LogicalName="ArtPet.SpineFrameRenderer.js" />
-    <EmbeddedResource Include="$(BaseIntermediateOutputPath)spine/spine-webgl.js" LogicalName="ArtPet.SpineWebGL.js" />
+    <EmbeddedResource Include="Wardrobe/CharacterProfessions.json" LogicalName="ArkPet.CharacterProfessions.json" />
+    <EmbeddedResource Include="Desktop/ApplyUpdate.ps1" LogicalName="ArkPet.ApplyUpdate.ps1" />
+    <EmbeddedResource Include="Media/SpineFrameRenderer.js" LogicalName="ArkPet.SpineFrameRenderer.js" />
+    <EmbeddedResource Include="$(BaseIntermediateOutputPath)spine/spine-webgl.js" LogicalName="ArkPet.SpineWebGL.js" />
     <None Include="$(BaseIntermediateOutputPath)spine/Spine-Runtime-LICENSE.txt"
           Link="resource/licenses/Spine-Runtime-LICENSE.txt" CopyToOutputDirectory="PreserveNewest"
           CopyToPublishDirectory="PreserveNewest" />
@@ -72,7 +72,7 @@
       <ResolvedFileToPublish Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('%(ResolvedFileToPublish.RelativePath)', '^resource[\\/]'))">
         <RelativePath>data\%(ResolvedFileToPublish.RelativePath)</RelativePath>
       </ResolvedFileToPublish>
-      <ResolvedFileToPublish Include="$(PublishLauncher)" RelativePath="ArtPet.exe" CopyToPublishDirectory="PreserveNewest" IsKeyOutput="true" />
+      <ResolvedFileToPublish Include="$(PublishLauncher)" RelativePath="ArkPet.exe" CopyToPublishDirectory="PreserveNewest" IsKeyOutput="true" />
     </ItemGroup>
   </Target>
 </Project>

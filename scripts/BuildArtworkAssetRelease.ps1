@@ -12,7 +12,7 @@ param(
     [string] $CharacterDirectory = (Join-Path $PSScriptRoot '../local-data/release-characters'),
     [string] $ImageDirectory = (Join-Path $PSScriptRoot '../local-data/release-images'),
     [string] $VoiceDirectory = (Join-Path $PSScriptRoot '../local-data/voices'),
-    [string] $AppIcon = (Join-Path $PSScriptRoot '../src/ArkPet/Media/ArtPet.ico'),
+    [string] $AppIcon = (Join-Path $PSScriptRoot '../src/ArkPet/Media/ArkPet.ico'),
     [string] $OutputDirectory = (Join-Path $PSScriptRoot "../artifacts/assets-v$AssetVersion")
 )
 
@@ -113,7 +113,7 @@ function Add-VoiceFiles([IO.Compression.ZipArchive] $Archive, [hashtable] $Voice
 }
 
 $outputParent = [IO.Path]::GetDirectoryName($output)
-$stagingName = '.artpet-artwork-' + [guid]::NewGuid().ToString('N')
+$stagingName = '.arkpet-artwork-' + [guid]::NewGuid().ToString('N')
 $staging = Join-Path $outputParent $stagingName
 $result = Join-Path $staging 'release'
 [void][IO.Directory]::CreateDirectory($result)

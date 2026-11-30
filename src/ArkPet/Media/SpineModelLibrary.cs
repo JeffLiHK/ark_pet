@@ -5,7 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace ArtPet.Windows.Media;
+namespace ArkPet.Windows.Media;
 
 internal sealed class SpineModelLibrary(string source, string cache, SpineFrameCache.SourcePack definition)
 {

@@ -59,7 +59,7 @@
 
 ## 整合驗收
 
-1. 執行 `dotnet build ArtPet.slnx -c Release`，並用 `dotnet run --project src/ArkPet/ArkPet.csproj -c Debug` 從原始碼驗收。對純規則增加可重現的輸入／輸出案例，優先涵蓋日期切換、匯入驗證、隨機種子及支撐循環。
+1. 執行 `dotnet build ArkPet.slnx -c Release`，並用 `dotnet run --project src/ArkPet/ArkPet.csproj -c Debug` 從原始碼驗收。對純規則增加可重現的輸入／輸出案例，優先涵蓋日期切換、匯入驗證、隨機種子及支撐循環。
 2. 用 Windows 10 單螢幕及可取得的混合 DPI 雙螢幕測試，另於可用 Windows 11 測試主題、會議、前景與裝置變更。實測紀錄列明 Windows 版本、DPI、素材、重現步驟和結果，無法執行的組合標為未驗收。
 3. 複驗點擊穿透、前景焦點、手動拖曳、通知區、造型切換和隱藏恢復。以短按互動、投餵、跟隨同時啟用驗證控制權不衝突，再交叉測專注、釘選最小化、拔除螢幕及活動取消。
 4. 對移窗、音訊及匯出工作量測前後 CPU、記憶體與幀率。至少以單隻、四隻和全隱藏比較。記錄 GIF／WebM 峰值記憶體、輸出速度與取消後的檔案狀態。 [現有驗收指南](testing-and-acceptance.md)

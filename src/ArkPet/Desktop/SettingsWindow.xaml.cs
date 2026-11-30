@@ -12,10 +12,10 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
-using ArtPet.Windows.Media;
-using ArtPet.Windows.Wardrobe;
+using ArkPet.Windows.Media;
+using ArkPet.Windows.Wardrobe;
 
-namespace ArtPet.Windows.Desktop;
+namespace ArkPet.Windows.Desktop;
 
 internal partial class SettingsWindow : Window
 {

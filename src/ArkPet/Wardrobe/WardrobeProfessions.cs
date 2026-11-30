@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
 
-namespace ArtPet.Windows.Wardrobe;
+namespace ArkPet.Windows.Wardrobe;
 
 internal static class WardrobeProfessions
 {
@@ -36,7 +36,7 @@ internal static class WardrobeProfessions
     {
         // ArknightsGameResource character_table.json at f1c69646e3578c7b53230e3b76c8ced121e0bfaf.
         using Stream source = typeof(WardrobeProfessions).Assembly
-            .GetManifestResourceStream("ArtPet.CharacterProfessions.json")!;
+            .GetManifestResourceStream("ArkPet.CharacterProfessions.json")!;
         return JsonSerializer.Deserialize<Dictionary<string, string>>(source)!;
     }
 
@@ -44,6 +44,6 @@ internal static class WardrobeProfessions
     {
         // In-game icons from MooncellWiki/prts-design at 38b02e40eee09d92e2314e234020f825eda75e2b.
         public Uri? Icon => Id.Length == 0 ? null : new Uri(
-            $"pack://application:,,,/ArtPet.Windows;component/Wardrobe/ProfessionIcons/{Id}.png");
+            $"pack://application:,,,/ArkPet;component/Wardrobe/ProfessionIcons/{Id}.png");
     }
 }

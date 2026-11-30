@@ -9,7 +9,7 @@ preserved and a completed destination is reused on repeat runs.
 .EXAMPLE
 pwsh -File scripts/MigrateHoolheyakAssets.ps1
 .EXAMPLE
-pwsh -File scripts/MigrateHoolheyakAssets.ps1 -SourceRoot C:\project\art_pet
+pwsh -File scripts/MigrateHoolheyakAssets.ps1 -SourceRoot C:\project\ark_pet
 #>
 param([string] $SourceRoot = (Split-Path -Parent $PSScriptRoot))
 
