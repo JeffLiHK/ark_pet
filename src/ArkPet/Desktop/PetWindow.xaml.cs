@@ -4,10 +4,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
-using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
 using System.Windows.Threading;
@@ -39,18 +37,22 @@ public partial class PetWindow : Window
     private Timer? _gestureTimer;
     private bool _dragging;
     private DesktopScenario _scenario;
+    private bool _automaticPassThrough;
 
     internal event EventHandler? DesktopStateChanged;
     internal event EventHandler? DragCompleted;
     internal bool WantsVisible { get; private set; } = true;
     internal bool ScenarioHidden => _scenario == DesktopScenario.Hidden;
-    internal bool WalkEnabled => Settings.FreeModeEnabled && _scenario != DesktopScenario.Focus;
+    internal bool WalkEnabled => Settings.FreeModeEnabled && _scenario == DesktopScenario.Daily;
+    internal bool EffectiveInteractionEnabled => Settings.InteractionEnabled && !_automaticPassThrough;
     private bool _placementCheckPending;
     private bool _topmostCheckQueued;
     private ScaleAnchor _scaleAnchor = new(0.5, 0.91);
     private Rect _artworkBounds = new(0, 0, 1, 1);
     private double _artworkScale = 1;
     private int _effectPadding;
+    private bool _windowsDarkTheme;
+    private (int Outline, int Shadow) _artworkEffects;
 
     public PetWindow() : this(0)
     {
@@ -63,8 +65,10 @@ public partial class PetWindow : Window
         _player = new FramePlayer(CharacterImage, Breeze);
         _voice = new PetVoicePlayer(SetVoiceSubtitle, voiceRoot);
         ContextMenu.Opened += (_, _) => PauseRoaming();
+        ConfigurePinMenu(PinWindowItem);
         VoiceBubble.CustomPopupPlacementCallback = PlaceVoiceBubble;
         LocationChanged += (_, _) => RepositionVoiceBubble();
+        SizeChanged += (_, _) => RepositionVoiceBubble();
 
         IsVisibleChanged += UpdateVisibility;
 
@@ -78,7 +82,6 @@ public partial class PetWindow : Window
         bool interactionChanged = Settings.InteractionEnabled != settings.InteractionEnabled;
         bool languageChanged = Settings.VoiceLanguage != settings.VoiceLanguage ||
             Settings.SubtitleLanguage != settings.SubtitleLanguage;
-        bool effectsChanged = Settings.OutlineLevel != settings.OutlineLevel || Settings.ShadowLevel != settings.ShadowLevel;
         bool physicsModeChanged = Settings.PhysicsModeEnabled != settings.PhysicsModeEnabled;
         bool movementModesChanged = Settings.FreeModeEnabled != settings.FreeModeEnabled || physicsModeChanged;
         Settings = settings;
@@ -92,10 +95,9 @@ public partial class PetWindow : Window
             ApplyVoiceSettings();
         }
 
-        if (effectsChanged)
-        {
-            ApplyArtworkEffects(settings.OutlineLevel, settings.ShadowLevel);
-        }
+        ApplySubtitleAppearance();
+
+        RefreshArtworkEffects();
 
         _voice.SetVolume(settings.VoiceVolumePercent);
         _player.FramesPerSecond = settings.AnimationFps;
@@ -135,9 +137,31 @@ public partial class PetWindow : Window
         };
     }
 
+    internal void SetWindowsDarkTheme(bool dark)
+    {
+        _windowsDarkTheme = dark;
+        if (Settings.FollowWindowsAppearance && RefreshArtworkEffects())
+        {
+            ResizePet();
+        }
+    }
+
+    private bool RefreshArtworkEffects()
+    {
+        (int outline, int shadow) = Settings.FollowWindowsAppearance
+            ? (_windowsDarkTheme ? (3, 1) : (1, 3)) : (Settings.OutlineLevel, Settings.ShadowLevel);
+        if (_artworkEffects == (outline, shadow))
+        {
+            return false;
+        }
+        _artworkEffects = (outline, shadow);
+        ApplyArtworkEffects(outline, shadow);
+        return true;
+    }
+
     private void ApplyInteractionMode()
     {
-        bool enabled = Settings.InteractionEnabled;
+        bool enabled = EffectiveInteractionEnabled;
         ContextMenuService.SetIsEnabled(this, enabled);
 
         if (_handle != IntPtr.Zero)
@@ -179,12 +203,15 @@ public partial class PetWindow : Window
 
     private void ApplyVoiceSettings()
     {
-        VoiceSubtitle.Language = XmlLanguage.GetLanguage(Settings.SubtitleLanguage == PetSettings.Japanese ? "ja-JP" : "zh-TW");
         _voice.Configure(_voiceCharacterId, Settings.VoiceLanguage, Settings.SubtitleLanguage);
     }
 
     internal void SetOutfit(LoadedOutfit outfit)
     {
+        EndAutoYield(restore: true);
+        CancelGoalWalk();
+        WakeIdleCompanion();
+        ClearActivityBubble(_activityBubbleToken);
         ScaleAnchor previousAnchor = GetResizeAnchor();
         ResetPhysicsPosition();
         _scaleAnchor = outfit.Anchor;
@@ -211,6 +238,13 @@ public partial class PetWindow : Window
 
     internal void AddSettingsCommand(Action open) => SettingsItem.Click += (_, _) => open();
 
+    internal void AddTreatCommands(Action<TreatKind> drop)
+    {
+        OriginiumTreatItem.Click += (_, _) => drop(TreatKind.Originium);
+        SanityTreatItem.Click += (_, _) => drop(TreatKind.Sanity);
+        SnackTreatItem.Click += (_, _) => drop(TreatKind.Snack);
+    }
+
     internal void AddPetCommands(Action add, Action? remove)
     {
         AddPetItem.Click += (_, _) => add();
@@ -233,6 +267,7 @@ public partial class PetWindow : Window
         }
         PauseRoaming();
         FacingTransform.ScaleX = flipped ? -1 : 1;
+        ApplyPinnedPlacement();
         DesktopStateChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -240,29 +275,33 @@ public partial class PetWindow : Window
 
     internal bool HasOutfit => _player.HasOutfit;
 
-    internal void SetScenario(DesktopScenario scenario)
+    internal void SetScenario(DesktopScenario scenario, bool automaticPassThrough = false)
     {
+        if (_automaticPassThrough != automaticPassThrough)
+        {
+            _automaticPassThrough = automaticPassThrough;
+            ApplyInteractionMode();
+        }
+
         if (_scenario == scenario)
         {
             return;
         }
 
         _scenario = scenario;
+        if (scenario != DesktopScenario.Daily)
+        {
+            EndAutoYield(restore: true);
+        }
         if (scenario == DesktopScenario.Focus)
         {
+            ClearActivityBubble(_activityBubbleToken);
             StopVoice();
         }
         _player.SetMovementModes(WalkEnabled, Settings.PhysicsModeEnabled);
         PauseRoaming();
         RefreshRoaming();
-        if (ScenarioHidden)
-        {
-            Hide();
-        }
-        else if (WantsVisible)
-        {
-            ShowPet();
-        }
+        ApplyPetVisibility();
         DesktopStateChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -275,7 +314,8 @@ public partial class PetWindow : Window
         }
 
         WantsVisible = false;
-        Hide();
+        EndAutoYield(restore: true);
+        ApplyPetVisibility();
         DesktopStateChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -290,20 +330,42 @@ public partial class PetWindow : Window
         StopGesture();
         PauseRoaming();
         new WindowInteropHelper(this).EnsureHandle();
-        NativeMethods.SetPassiveInput(_handle, !Settings.InteractionEnabled);
+        NativeMethods.SetPassiveInput(_handle, !EffectiveInteractionEnabled);
         if (resetPosition)
         {
+            ClearWindowPin();
             _atPrimaryCorner = true;
             ResetPhysicsPosition();
+            RefreshRoaming();
+            RecoverPlacement();
         }
 
-        RecoverPlacement();
+        ApplyPetVisibility(bringForward: true);
         DesktopStateChanged?.Invoke(this, EventArgs.Empty);
-        if (ScenarioHidden)
+    }
+
+    private void ApplyPetVisibility(bool bringForward = false)
+    {
+        if (!WantsVisible || ScenarioHidden || PinHidesPet)
+        {
+            if (IsVisible)
+            {
+                Hide();
+            }
+            return;
+        }
+
+        if (!HasOutfit || (IsVisible && !bringForward))
         {
             return;
         }
-        Show();
+
+        if (!IsVisible)
+        {
+            new WindowInteropHelper(this).EnsureHandle();
+            RecoverPlacement();
+            Show();
+        }
         RecoverPlacement();
         NativeMethods.EnsureTopmost(_handle, Topmost);
         if (!Topmost)
@@ -318,15 +380,17 @@ public partial class PetWindow : Window
         _handle = new WindowInteropHelper(this).Handle;
         _source = HwndSource.FromHwnd(_handle);
         _source.AddHook(WindowMessage);
-        NativeMethods.SetPassiveInput(_handle, !Settings.InteractionEnabled);
+        NativeMethods.SetPassiveInput(_handle, !EffectiveInteractionEnabled);
         SystemEvents.DisplaySettingsChanged += DisplaySettingsChanged;
     }
 
     protected override void OnClosed(EventArgs e)
     {
+        ClearWindowPin();
         StopGesture();
         StopRoaming();
         _voice.Stop();
+        ClearActivityBubble(_activityBubbleToken);
         _player.Stop();
         SystemEvents.DisplaySettingsChanged -= DisplaySettingsChanged;
         _source?.RemoveHook(WindowMessage);
@@ -367,41 +431,6 @@ public partial class PetWindow : Window
 
             _topmostCheckQueued = false;
         });
-    }
-
-    private void ConfigureVoiceBubble(object? sender, EventArgs e)
-    {
-        if (PresentationSource.FromVisual(VoiceSubtitle) is HwndSource source)
-        {
-            NativeMethods.SetPassivePopup(source.Handle, Topmost);
-        }
-    }
-
-    private static CustomPopupPlacement[] PlaceVoiceBubble(Size bubbleSize, Size targetSize, ScaleAnchor offset)
-    {
-        const double gap = 6;
-        double x = (targetSize.Width - bubbleSize.Width) / 2;
-        return
-        [
-            new(new ScaleAnchor(x, -bubbleSize.Height - gap), PopupPrimaryAxis.Horizontal),
-            new(new ScaleAnchor(x, targetSize.Height + gap), PopupPrimaryAxis.Horizontal)
-        ];
-    }
-
-    private void SetVoiceSubtitle(string? subtitle)
-    {
-        VoiceSubtitle.Text = subtitle ?? string.Empty;
-        VoiceBubble.IsOpen = !string.IsNullOrWhiteSpace(subtitle) && IsVisible;
-    }
-
-    private void RepositionVoiceBubble()
-    {
-        if (VoiceBubble.IsOpen)
-        {
-            // Changing an offset makes WPF recalculate the open popup's screen position.
-            VoiceBubble.HorizontalOffset = 1;
-            VoiceBubble.HorizontalOffset = 0;
-        }
     }
 
     private IntPtr WindowMessage(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
@@ -449,11 +478,18 @@ public partial class PetWindow : Window
                 _placementCheckPending = true;
             }
             DesktopStateChanged?.Invoke(this, EventArgs.Empty);
+            RepositionVoiceBubble();
         });
     }
 
     private void RecoverPlacement()
     {
+        if (IsPinned)
+        {
+            ApplyPinnedPlacement();
+            return;
+        }
+
         if (!NativeMethods.GetWindowRect(_handle, out WindowBounds bounds))
         {
             return;
@@ -523,7 +559,7 @@ public partial class PetWindow : Window
 
     private void ResizePet(ScaleAnchor? previousAnchor = null)
     {
-        int padding = Settings.OutlineLevel > 0 || Settings.ShadowLevel > 0 ? EffectPaddingDip : 0;
+        int padding = _artworkEffects.Outline > 0 || _artworkEffects.Shadow > 0 ? EffectPaddingDip : 0;
         double windowSize = BaseSizeDip * _artworkScale + 2 * padding;
         if (previousAnchor is null && Width == windowSize && Height == windowSize && _effectPadding == padding)
         {
@@ -572,7 +608,7 @@ public partial class PetWindow : Window
 
     private void StartGesture(object sender, MouseButtonEventArgs e)
     {
-        if (!Settings.InteractionEnabled || _handle == IntPtr.Zero || _press is not null ||
+        if (!EffectiveInteractionEnabled || _handle == IntPtr.Zero || _press is not null ||
             !NativeMethods.GetCursorPos(out Point cursor))
         {
             return;
@@ -586,6 +622,7 @@ public partial class PetWindow : Window
             NativeMethods.GetSystemMetricsForDpi(NativeMethods.DragWidth, dpi),
             NativeMethods.GetSystemMetricsForDpi(NativeMethods.DragHeight, dpi));
         _press = press;
+        WakeIdleCompanion();
         PauseRoaming();
 
         // Poll screen coordinates even when the pointer outruns the visible part of the window.
@@ -642,7 +679,7 @@ public partial class PetWindow : Window
         StopGesture();
         DesktopStateChanged?.Invoke(this, EventArgs.Empty);
 
-        if (dragged)
+        if (dragged && !TryStartThrow(press.Motion))
         {
             DragCompleted?.Invoke(this, EventArgs.Empty);
         }
@@ -664,6 +701,12 @@ public partial class PetWindow : Window
             Math.Abs(cursor.Y - press.Start.Y) >= press.DragHeight))
         {
             _dragging = true;
+            if (ClearWindowPin() is not null)
+            {
+                RefreshRoaming();
+            }
+            EndAutoYield(restore: false);
+            CancelGoalWalk();
             ResetPhysicsPosition();
             if (Settings.PhysicsModeEnabled)
             {
@@ -671,15 +714,19 @@ public partial class PetWindow : Window
             }
         }
 
-        if (_dragging && cursor != press.LastCursor && NativeMethods.GetWindowRect(_handle, out WindowBounds bounds))
+        if (_dragging && NativeMethods.GetWindowRect(_handle, out WindowBounds bounds))
         {
             // Continue from the position WPF applied if a per-monitor DPI change resized the window.
             int x = bounds.Left + (cursor.X - press.LastCursor.X);
             int y = bounds.Top + (cursor.Y - press.LastCursor.Y);
-            if (NativeMethods.MoveWindow(_handle, x, y, deferErase: true))
+            if (cursor != press.LastCursor && NativeMethods.MoveWindow(_handle, x, y, deferErase: true))
             {
                 _atPrimaryCorner = false;
                 press.LastCursor = cursor;
+            }
+            if (Settings.PhysicsModeEnabled && NativeMethods.GetWindowRect(_handle, out WindowBounds moved))
+            {
+                press.Motion.Record(GetFeet(moved), NativeMethods.GetDpiForWindow(_handle));
             }
         }
     }
@@ -705,8 +752,10 @@ public partial class PetWindow : Window
         }
         else
         {
+            WakeIdleCompanion();
             StopGesture();
             _voice.Stop();
+            ClearActivityBubble(_activityBubbleToken);
             _player.Stop();
         }
 
@@ -718,6 +767,7 @@ public partial class PetWindow : Window
     private sealed record Press(Point Start, int PrimaryButton, int DragWidth, int DragHeight)
     {
         internal Point LastCursor { get; set; } = Start;
+        internal DragMotion Motion { get; } = new();
         internal int UpdateQueued;
     }
 }

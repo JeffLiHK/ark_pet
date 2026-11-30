@@ -6,7 +6,7 @@ using System.Text;
 
 namespace ArkPet.Windows.Desktop;
 
-internal static class NativeMethods
+internal static partial class NativeMethods
 {
     internal const int MouseActivate = 0x0021;
     internal const int WindowPositionChanged = 0x0047;
@@ -29,7 +29,9 @@ internal static class NativeMethods
     private const uint NoOwnerZOrder = 0x0200;
     private const uint DeferErase = 0x2000;
     private const uint MonitorDefaultToNearest = 0x0002;
+    private const int WindowStyle = -16;
     private const int ExtendedStyle = -20;
+    private const int CaptionStyle = 0x00C00000;
     private const int TransparentStyle = 0x00000020;
     private const int NoActivateStyle = 0x08000000;
     private const int ToolWindowStyle = 0x00000080;
@@ -92,6 +94,45 @@ internal static class NativeMethods
         return Rectangle.FromLTRB(area.Left, area.Top, area.Right, area.Bottom);
     }
 
+    internal static bool IsForegroundFullScreen()
+    {
+        IntPtr handle = GetForegroundWindow();
+        if (handle == IntPtr.Zero || !IsWindowVisible(handle) || IsIconic(handle))
+        {
+            return false;
+        }
+
+        GetWindowThreadProcessId(handle, out uint processId);
+        if (processId is 0 || processId == Environment.ProcessId ||
+            (DwmGetWindowAttribute(handle, Cloaked, out int cloaked, sizeof(int)) == 0 && cloaked != 0))
+        {
+            return false;
+        }
+
+        var className = new StringBuilder(256);
+        if (GetClassNameW(handle, className, className.Capacity) == 0 ||
+            className.ToString() is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd")
+        {
+            return false;
+        }
+
+        if (!TryGetFrameBounds(handle, out WindowBounds bounds))
+        {
+            return false;
+        }
+
+        IntPtr monitor = MonitorFromWindow(handle, MonitorDefaultToNearest);
+        var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+        if (!GetMonitorInfoW(monitor, ref info))
+        {
+            return false;
+        }
+
+        bool maximizedWithCaption = IsZoomed(handle) && (GetWindowLongW(handle, WindowStyle) & CaptionStyle) == CaptionStyle;
+        return FullScreenRules.CoversDisplay(bounds.ToRectangle(), info.MonitorArea.ToRectangle(),
+            info.WorkArea.ToRectangle(), maximizedWithCaption);
+    }
+
     internal static List<DesktopWindow> GetDesktopWindows()
     {
         var windows = new List<DesktopWindow>();
@@ -122,8 +163,7 @@ internal static class NativeMethods
             // Explorer's taskbar rectangle tracks its visible position during auto-hide.
             bool hasBounds = taskbar
                 ? GetWindowRect(handle, out WindowBounds bounds)
-                : DwmGetWindowAttribute(handle, ExtendedFrameBounds, out bounds, Marshal.SizeOf<WindowBounds>()) == 0
-                    || GetWindowRect(handle, out bounds);
+                : TryGetFrameBounds(handle, out bounds);
             if (hasBounds && bounds.Width > 0 && bounds.Height > 0)
             {
                 windows.Add(new DesktopWindow(handle, Rectangle.FromLTRB(bounds.Left, bounds.Top, bounds.Right, bounds.Bottom),
@@ -138,6 +178,10 @@ internal static class NativeMethods
 
     internal readonly record struct DesktopWindow(IntPtr Handle, Rectangle Bounds, DesktopSurfaceKind Kind);
 
+    private static bool TryGetFrameBounds(IntPtr handle, out WindowBounds bounds) =>
+        DwmGetWindowAttribute(handle, ExtendedFrameBounds, out bounds, Marshal.SizeOf<WindowBounds>()) == 0 ||
+        GetWindowRect(handle, out bounds);
+
     [StructLayout(LayoutKind.Sequential)]
     internal struct WindowBounds
     {
@@ -148,6 +192,7 @@ internal static class NativeMethods
 
         public readonly int Width => Right - Left;
         public readonly int Height => Bottom - Top;
+        public readonly Rectangle ToRectangle() => Rectangle.FromLTRB(Left, Top, Right, Bottom);
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -188,6 +233,16 @@ internal static class NativeMethods
 
     [DllImport("user32.dll")]
     private static extern IntPtr MonitorFromPoint(Point point, uint flags);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromWindow(IntPtr handle, uint flags);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsZoomed(IntPtr handle);
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

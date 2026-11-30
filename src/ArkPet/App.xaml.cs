@@ -31,6 +31,8 @@ public partial class App : Application
     private readonly List<VoiceFavorite> _recentVoices = [];
     internal DesktopScenario Scenario { get; private set; }
     internal PetSettings Settings => _settings;
+    internal PetSettingsStore PersonalBackupStore => _settingsStore;
+    internal string? PersonalRestoreStatus { get; set; }
     internal IReadOnlyList<CharacterPack> InstalledPacks => _installedPacks;
     internal IEnumerable<PetEntry> Pets => _pets.OrderBy(pet => pet.Slot);
     internal IReadOnlyList<VoiceFavorite> RecentVoices => _recentVoices;
@@ -49,8 +51,24 @@ public partial class App : Application
             return;
         }
 
-        _settings = _settingsStore.Load();
         CancellationToken token = _startup.Token;
+        PersonalBackupStartup profile;
+        try
+        {
+            profile = await Task.Run(() => PersonalBackups.LoadAtStartupAsync(_settingsStore, token), token);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            return;
+        }
+        if (_exiting)
+        {
+            return;
+        }
+        _settings = profile.Settings;
+        PersonalRestoreStatus = profile.Status;
+        ObserveWindowsAppearance();
+        Microsoft.Win32.SystemEvents.SessionSwitch += DesktopSessionChanged;
         (_artwork, _installedPacks) = await Task.Run(() =>
         {
             ProjectStorage.MigrateInstalledResources();
@@ -76,7 +94,7 @@ public partial class App : Application
         var primary = RegisterPet(session, 0);
         _primary = primary;
         MainWindow = primary.Window;
-        await RestoreDesktopAsync(primary, token);
+        bool rotated = await RestoreDesktopAsync(primary, token);
         if (_exiting)
         {
             return;
@@ -84,8 +102,9 @@ public partial class App : Application
 
         _assetStatus = setupStatus;
         _tray = new TrayIcon(primary.Window, ExitApplication, OpenSettings, OpenMainInterface, WardrobeCommand(primary),
-            () => AddPet(primary), GetTrayPets, _artwork?.AppIcon);
+            () => AddPet(primary), GetTrayPets, _artwork?.AppIcon, DropTreat);
         _desktopReady = true;
+        ConfigureDesktopAutomation();
         SavePendingDesktop();
         if (setupStatus is not null)
         {
@@ -94,6 +113,10 @@ public partial class App : Application
         if (!primary.Window.HasOutfit && _installedPacks.Length > 0)
         {
             OpenWardrobe(primary);
+        }
+        if (rotated)
+        {
+            ShowStartupFortune();
         }
         await CheckStartupUpdateAsync(token);
     }
@@ -230,8 +253,9 @@ public partial class App : Application
         var window = new PetWindow(slot, _artwork?.VoiceRoot) { Icon = _artwork?.AppIcon };
         var pet = new PetEntry(slot, window, session);
         _pets.Add(pet);
+        window.SetWindowsDarkTheme(_windowsDarkTheme);
         window.ApplySettings(_settings);
-        window.SetScenario(Scenario);
+        window.SetScenario(EffectiveScenario, _effectiveAvoidance.PassThrough);
         window.DesktopStateChanged += (_, _) =>
         {
             _mainInterface?.Refresh();
@@ -241,6 +265,7 @@ public partial class App : Application
         window.VoicePlayed += RecordVoice;
         window.DragCompleted += (_, _) => TryPetInteraction(pet);
         window.AddSettingsCommand(OpenSettings);
+        window.AddTreatCommands(DropTreat);
         window.AddPetCommands(() => AddPet(pet), slot == 0 ? null : () => RemovePet(pet));
         if (_installedPacks.Length > 0)
         {
@@ -335,6 +360,7 @@ public partial class App : Application
         pet.Displayed = outfit;
         if (_desktopReady)
         {
+            pet.UnavailableStartupOutfit = null;
             RecordManualRotation(pet, new OutfitKey(pack.Id, outfit.Definition.Id));
             ScheduleDesktopSave();
         }
@@ -390,6 +416,7 @@ public partial class App : Application
             Icon = _artwork?.AppIcon ?? _primary?.Window.Icon
         };
         _settingsWindow = settingsWindow;
+        settingsWindow.ConnectPersonalBackup(this);
         settingsWindow.SettingsSelected += settings => UpdateSettings(settings with
         {
             VoiceFavorites = _settings.VoiceFavorites,
@@ -399,7 +426,10 @@ public partial class App : Application
             DesktopConfigurations = _settings.DesktopConfigurations,
             DailyRotationEnabled = _settings.DailyRotationEnabled,
             RotationCandidates = _settings.RotationCandidates,
-            DailyOutfit = _settings.DailyOutfit
+            DailyOutfit = _settings.DailyOutfit,
+            FortuneAutoDisplay = _settings.FortuneAutoDisplay,
+            DailyFortune = _settings.DailyFortune,
+            LastAppliedRestoreId = _settings.LastAppliedRestoreId
         }, applyToPets: true);
         settingsWindow.VoiceAssetsChanged += () => _mainInterface?.RefreshVoiceAssets();
         settingsWindow.AssetStatusChanged += message =>
@@ -443,11 +473,10 @@ public partial class App : Application
     internal void SetScenario(DesktopScenario scenario)
     {
         Scenario = scenario;
-        foreach (PetEntry pet in _pets)
+        if (!ApplyDesktopAvoidance())
         {
-            pet.Window.SetScenario(scenario);
+            _mainInterface?.Refresh();
         }
-        _mainInterface?.Refresh();
     }
 
     internal void RecordVoice(string characterId, PetVoicePlayer.VoiceLine line)
@@ -473,6 +502,8 @@ public partial class App : Application
 
     internal void UpdateSettings(PetSettings settings, bool applyToPets = false)
     {
+        bool automationChanged = _settings.FullScreenAvoidance != settings.FullScreenAvoidance ||
+            _settings.MicrophoneAvoidance != settings.MicrophoneAvoidance || _settings.MusicRhythmEnabled != settings.MusicRhythmEnabled;
         _settings = settings;
         foreach (PetEntry pet in _pets)
         {
@@ -486,6 +517,10 @@ public partial class App : Application
             }
         }
 
+        if (automationChanged)
+        {
+            ConfigureDesktopAutomation();
+        }
         SaveSettings();
         if (applyToPets)
         {
@@ -535,7 +570,11 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         _exiting = true;
+        Microsoft.Win32.SystemEvents.UserPreferenceChanged -= WindowsAppearanceChanged;
+        Microsoft.Win32.SystemEvents.SessionSwitch -= DesktopSessionChanged;
+        StopDesktopAutomation();
         _desktopSave?.Stop();
+        RemoveTreat();
         _startup.Cancel();
         _startup.Dispose();
         foreach (PetEntry pet in _pets)
@@ -554,6 +593,7 @@ public partial class App : Application
         internal PetWindow Window { get; } = window;
         internal PetSession Session { get; } = session;
         internal LoadedOutfit? Displayed { get; set; }
+        internal OutfitKey? UnavailableStartupOutfit { get; set; }
         internal WardrobeWindow? Wardrobe { get; set; }
     }
 }

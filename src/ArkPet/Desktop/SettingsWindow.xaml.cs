@@ -43,18 +43,42 @@ internal partial class SettingsWindow : Window
         IdleLoopsInput.Text = settings.IdleLoopsPerAction.ToString(CultureInfo.InvariantCulture);
         InteractionModeCheckBox.IsChecked = settings.InteractionEnabled;
         FreeModeCheckBox.IsChecked = settings.FreeModeEnabled;
+        CrossDisplayPortalsCheckBox.IsChecked = settings.CrossDisplayPortalsEnabled;
         PhysicsModeCheckBox.IsChecked = settings.PhysicsModeEnabled;
+        AutoYieldCheckBox.IsChecked = settings.AutoYieldEnabled;
+        CursorCompanionOptions.ItemsSource = new CursorCompanionOption[]
+        {
+            new(0, "關閉"), new(2, "2 分鐘"), new(5, "5 分鐘"), new(10, "10 分鐘")
+        };
+        CursorCompanionOptions.SelectedValue = settings.CursorCompanionMinutes is 2 or 5 or 10
+            ? settings.CursorCompanionMinutes : 0;
+        InitializeAutomationSettings(settings);
         HardwareAccelerationCheckBox.IsChecked = settings.HardwareAccelerationEnabled;
         WalkingSpeedOptions.ItemsSource = PetSettings.WalkingSpeeds.ToArray();
         WalkingSpeedOptions.SelectedItem = settings.WalkingSpeedPercent;
         VoiceOptions.SelectedValue = settings.VoiceLanguage;
         SubtitleOptions.SelectedValue = settings.SubtitleLanguage;
         VoiceVolume.Value = settings.VoiceVolumePercent;
+        SubtitleThemes.SelectedValue = settings.SubtitleTheme;
+        SubtitleFonts.ItemsSource = SubtitleBubble.FontNames
+            .Select(name => new SubtitleFontOption(name, name))
+            .Prepend(new SubtitleFontOption(string.Empty, "系統預設"))
+            .ToArray();
+        SubtitleFonts.SelectedValue = settings.SubtitleFontFamily;
+        if (SubtitleFonts.SelectedIndex < 0)
+        {
+            SubtitleFonts.SelectedIndex = 0;
+        }
+        SubtitleSizeOption.Value = settings.SubtitleSize;
+        SubtitlePositions.SelectedValue = settings.SubtitlePosition;
+        ShowSubtitleSample(settings);
         string[] effectLevels = ["關閉", "低", "中", "高"];
         OutlineOptions.ItemsSource = effectLevels;
         ShadowOptions.ItemsSource = effectLevels;
         OutlineOptions.SelectedIndex = settings.OutlineLevel;
         ShadowOptions.SelectedIndex = settings.ShadowLevel;
+        FollowWindowsAppearanceCheckBox.IsChecked = settings.FollowWindowsAppearance;
+        OutlineOptions.IsEnabled = ShadowOptions.IsEnabled = !settings.FollowWindowsAppearance;
         ReadStartup();
         CurrentVersionText.Text = $"程式 {ReleaseUpdater.CurrentVersion.ToString(3)}";
         RefreshAssetVersion();
@@ -78,13 +102,21 @@ internal partial class SettingsWindow : Window
         FrameRateOptions.SelectionChanged += ApplySelections;
         InteractionModeCheckBox.Click += ApplySelections;
         FreeModeCheckBox.Click += ApplySelections;
+        CrossDisplayPortalsCheckBox.Click += ApplySelections;
         PhysicsModeCheckBox.Click += ApplySelections;
+        AutoYieldCheckBox.Click += ApplySelections;
+        CursorCompanionOptions.SelectionChanged += ApplySelections;
         HardwareAccelerationCheckBox.Click += ApplySelections;
         WalkingSpeedOptions.SelectionChanged += ApplySelections;
         VoiceOptions.SelectionChanged += ApplySelections;
         SubtitleOptions.SelectionChanged += ApplySelections;
+        SubtitleThemes.SelectionChanged += ApplySelections;
+        SubtitleFonts.SelectionChanged += ApplySelections;
+        SubtitleSizeOption.ValueChanged += ApplySelections;
+        SubtitlePositions.SelectionChanged += ApplySelections;
         OutlineOptions.SelectionChanged += ApplySelections;
         ShadowOptions.SelectionChanged += ApplySelections;
+        FollowWindowsAppearanceCheckBox.Click += ApplySelections;
         VoiceVolume.ValueChanged += ApplySelections;
         IdleLoopsInput.LostKeyboardFocus += (_, _) => CommitIdleLoops();
         Closing += (_, _) => CommitIdleLoops();
@@ -128,23 +160,48 @@ internal partial class SettingsWindow : Window
             WalkingSpeedOptions.SelectedItem is int walkingSpeed &&
             VoiceOptions.SelectedValue is string voice && SubtitleOptions.SelectedValue is string subtitle)
         {
-            Apply(_settings with
+            var settings = _settings with
             {
                 SizePercent = size,
                 AnimationFps = frameRate,
                 InteractionEnabled = InteractionModeCheckBox.IsChecked == true,
                 FreeModeEnabled = FreeModeCheckBox.IsChecked == true,
+                CrossDisplayPortalsEnabled = CrossDisplayPortalsCheckBox.IsChecked == true,
                 PhysicsModeEnabled = PhysicsModeCheckBox.IsChecked == true,
+                AutoYieldEnabled = AutoYieldCheckBox.IsChecked == true,
+                CursorCompanionMinutes = CursorCompanionOptions.SelectedValue is int minutes ? minutes : 0,
                 HardwareAccelerationEnabled = HardwareAccelerationCheckBox.IsChecked == true,
                 WalkingSpeedPercent = walkingSpeed,
                 OutlineLevel = OutlineOptions.SelectedIndex,
                 ShadowLevel = ShadowOptions.SelectedIndex,
+                FollowWindowsAppearance = FollowWindowsAppearanceCheckBox.IsChecked == true,
                 VoiceVolumePercent = (int)VoiceVolume.Value,
                 VoiceLanguage = voice,
-                SubtitleLanguage = subtitle
-            });
+                SubtitleLanguage = subtitle,
+                SubtitleTheme = SubtitleThemes.SelectedValue as string ?? PetSettings.ClassicSubtitleTheme,
+                SubtitleFontFamily = SubtitleFonts.SelectedValue as string ?? string.Empty,
+                SubtitleSize = (int)SubtitleSizeOption.Value,
+                SubtitlePosition = SubtitlePositions.SelectedValue as string ?? PetSettings.OverheadSubtitlePosition
+            };
+            ShowSubtitleSample(settings);
+            OutlineOptions.IsEnabled = ShadowOptions.IsEnabled = !settings.FollowWindowsAppearance;
+            Apply(settings);
         }
     }
+
+    private void ShowSubtitleSample(PetSettings settings)
+    {
+        SubtitleSample.ApplyAppearance(settings.SubtitleTheme, settings.SubtitleFontFamily, settings.SubtitleSize, settings.SubtitleLanguage);
+        SubtitleSample.Text = settings.SubtitleLanguage == PetSettings.Japanese
+            ? "ドクター、今日もよろしくお願いします。"
+            : "博士，今天也一起努力吧。";
+        SubtitleSample.VerticalAlignment = settings.SubtitlePosition == PetSettings.BottomSubtitlePosition
+            ? VerticalAlignment.Bottom
+            : VerticalAlignment.Top;
+    }
+
+    private sealed record SubtitleFontOption(string Name, string Label);
+    private sealed record CursorCompanionOption(int Minutes, string Label);
 
     private void ReadStartup()
     {

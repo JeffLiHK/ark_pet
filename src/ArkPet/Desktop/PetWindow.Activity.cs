@@ -17,8 +17,9 @@ public partial class PetWindow
 {
     private bool _pairReaction;
     internal bool AllowPetInteraction { get; private set; }
-    internal bool CanInteractWithPet => AllowPetInteraction && Settings.InteractionEnabled && IsVisible &&
-        HasOutfit && _press is null && !ContextMenu.IsOpen && !_player.IsReacting && !_voice.IsPlaying;
+    internal bool CanInteractWithPet => AllowPetInteraction && EffectiveInteractionEnabled && IsVisible &&
+        HasOutfit && !IsPinned && !HasScreenEdgeActivity && _press is null && !ContextMenu.IsOpen &&
+        !_player.IsReacting && !_voice.IsPlaying;
     internal System.Windows.Point? DesktopFeet
     {
         get
@@ -76,6 +77,7 @@ public partial class PetWindow
 
     internal void SetActivityArea(ActivityArea area)
     {
+        EndScreenEdgeActivity(restore: true);
         Activity = area;
         PauseRoaming();
         DesktopStateChanged?.Invoke(this, EventArgs.Empty);
@@ -89,6 +91,12 @@ public partial class PetWindow
         }
 
         new WindowInteropHelper(this).EnsureHandle();
+        EndScreenEdgeActivity(restore: false);
+        if (ClearWindowPin() is not null)
+        {
+            RefreshRoaming();
+        }
+        ApplyPetVisibility();
         RecoverPlacement();
         Rectangle area = GetActivityArea(out _);
         if (NativeMethods.GetWindowRect(_handle, out WindowBounds bounds))
@@ -101,11 +109,21 @@ public partial class PetWindow
 
     internal DesktopPosition? CaptureDesktopPosition()
     {
+        if (_windowPin is { } pin)
+        {
+            return pin.OriginalPosition;
+        }
+        if (_screenEdgeActivity is { } edge)
+        {
+            return edge.SavedPosition;
+        }
+
         if (!NativeMethods.GetWindowRect(_handle, out WindowBounds bounds))
         {
             return null;
         }
-        PointF feet = GetFeet(bounds);
+        PointF feet = _yieldPosition is { } original
+            ? new PointF((float)original.Feet.X, (float)original.Feet.Y) : GetFeet(bounds);
         Screen screen = Screen.FromPoint(Point.Round(feet));
         Rectangle work = WorkingArea(screen);
         return new DesktopPosition(screen.DeviceName,
@@ -115,6 +133,12 @@ public partial class PetWindow
 
     internal void RestoreDesktopPosition(DesktopPosition position)
     {
+        EndScreenEdgeActivity(restore: false);
+        if (ClearWindowPin() is not null)
+        {
+            RefreshRoaming();
+        }
+        EndAutoYield(restore: false);
         Screen screen = Screen.AllScreens.FirstOrDefault(display => display.DeviceName == position.Display)
             ?? Screen.PrimaryScreen ?? Screen.FromPoint(Point.Empty);
         Rectangle work = WorkingArea(screen);

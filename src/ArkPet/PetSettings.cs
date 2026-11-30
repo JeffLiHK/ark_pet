@@ -19,6 +19,15 @@ internal sealed record PetSettings
     internal const string Mandarin = "zh-CN";
     internal const string TraditionalChinese = "zh-TW";
     internal const string SubtitlesOff = "off";
+    internal const string ClassicSubtitleTheme = "classic";
+    internal const string RhodesSubtitleTheme = "rhodes";
+    internal const string ComicSubtitleTheme = "comic";
+    internal const string MinimalSubtitleTheme = "minimal";
+    internal const string OverheadSubtitlePosition = "overhead";
+    internal const string BottomSubtitlePosition = "bottom";
+    internal const int DefaultSubtitleSize = 14;
+    internal const int MinSubtitleSize = 12;
+    internal const int MaxSubtitleSize = 24;
     internal static ReadOnlySpan<int> Sizes => [25, 50, 75, DefaultSize, 125, 150, 175, 200, 225, 250, 275, 300];
     internal static ReadOnlySpan<int> FrameRates => [DefaultAnimationFps, 60];
     internal static ReadOnlySpan<int> WalkingSpeeds => [50, 75, DefaultWalkingSpeedPercent, 125, 150];
@@ -29,14 +38,25 @@ internal sealed record PetSettings
     public int IdleLoopsPerAction { get; init; } = DefaultIdleLoopsPerAction;
     public bool InteractionEnabled { get; init; } = true;
     public bool FreeModeEnabled { get; init; }
+    public bool CrossDisplayPortalsEnabled { get; init; }
     public bool PhysicsModeEnabled { get; init; }
+    public bool AutoYieldEnabled { get; init; }
+    public int CursorCompanionMinutes { get; init; }
+    public Desktop.AvoidanceAction FullScreenAvoidance { get; init; }
+    public Desktop.AvoidanceAction MicrophoneAvoidance { get; init; }
+    public bool MusicRhythmEnabled { get; init; }
     public bool HardwareAccelerationEnabled { get; init; } = true;
     public int WalkingSpeedPercent { get; init; } = DefaultWalkingSpeedPercent;
     public int OutlineLevel { get; init; }
     public int ShadowLevel { get; init; }
+    public bool FollowWindowsAppearance { get; init; }
     public int VoiceVolumePercent { get; init; } = 100;
     public string VoiceLanguage { get; init; } = Japanese;
     public string SubtitleLanguage { get; init; } = TraditionalChinese;
+    public string SubtitleTheme { get; init; } = ClassicSubtitleTheme;
+    public string SubtitleFontFamily { get; init; } = string.Empty;
+    public int SubtitleSize { get; init; } = DefaultSubtitleSize;
+    public string SubtitlePosition { get; init; } = OverheadSubtitlePosition;
 
     public VoiceFavorite[] VoiceFavorites { get; init; } = [];
     public bool PreferFavoriteVoices { get; init; }
@@ -47,6 +67,10 @@ internal sealed record PetSettings
     public bool DailyRotationEnabled { get; init; }
     public OutfitKey[] RotationCandidates { get; init; } = [];
     public DailyOutfit? DailyOutfit { get; init; }
+    public bool FortuneAutoDisplay { get; init; }
+    public DailyFortune? DailyFortune { get; init; }
+
+    public Guid? LastAppliedRestoreId { get; init; }
 
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? OtherSettings { get; init; }
@@ -67,45 +91,7 @@ internal sealed class PetSettingsStore(string filePath)
             PetSettings? settings = JsonSerializer.Deserialize<PetSettings>(stream, JsonOptions);
             if (settings is { SchemaVersion: 1 })
             {
-                return settings with
-                {
-                    VoiceFavorites = settings.VoiceFavorites is { } favorites
-                        ? Array.FindAll(favorites, favorite => favorite is { CharacterId.Length: > 0, LineId.Length: > 0 })
-                        : [],
-                    DesktopLayout = settings.DesktopLayout is { } layout
-                        ? Array.FindAll(layout, IsSavedPet)
-                        : [],
-                    DesktopConfigurations = (settings.DesktopConfigurations ?? [])
-                        .Where(configuration => configuration is { Pets: { Length: > 0 } } &&
-                            !string.IsNullOrWhiteSpace(configuration.Name) &&
-                            configuration.Name.Trim().Length <= DesktopConfiguration.MaxNameLength &&
-                            configuration.Pets.All(IsSavedPet) && configuration.Pets.Any(pet => pet.Slot == 0) &&
-                            configuration.Pets.DistinctBy(pet => pet.Slot).Count() == configuration.Pets.Length)
-                        .Select(configuration => configuration with { Name = configuration.Name.Trim() })
-                        .DistinctBy(configuration => configuration.Name, StringComparer.OrdinalIgnoreCase).ToArray(),
-                    RotationCandidates = settings.RotationCandidates is { } candidates
-                        ? Array.FindAll(candidates, outfit => outfit is { CharacterId.Length: > 0, OutfitId.Length: > 0 })
-                        : [],
-                    DailyOutfit = settings.DailyOutfit is { Outfit.CharacterId.Length: > 0, Outfit.OutfitId.Length: > 0 }
-                        ? settings.DailyOutfit : null,
-                    SizePercent = PetSettings.Sizes.Contains(settings.SizePercent) ? settings.SizePercent : PetSettings.DefaultSize,
-                    AnimationFps = PetSettings.FrameRates.Contains(settings.AnimationFps) ? settings.AnimationFps : PetSettings.DefaultAnimationFps,
-                    WalkingSpeedPercent = PetSettings.WalkingSpeeds.Contains(settings.WalkingSpeedPercent)
-                        ? settings.WalkingSpeedPercent
-                        : PetSettings.DefaultWalkingSpeedPercent,
-                    OutlineLevel = Math.Clamp(settings.OutlineLevel, 0, 3),
-                    ShadowLevel = Math.Clamp(settings.ShadowLevel, 0, 3),
-                    VoiceVolumePercent = Math.Clamp(settings.VoiceVolumePercent, 0, 100),
-                    IdleLoopsPerAction = settings.IdleLoopsPerAction is >= PetSettings.MinIdleLoopsPerAction and <= PetSettings.MaxIdleLoopsPerAction
-                        ? settings.IdleLoopsPerAction
-                        : PetSettings.DefaultIdleLoopsPerAction,
-                    VoiceLanguage = settings.VoiceLanguage is PetSettings.Japanese or PetSettings.Mandarin
-                        ? settings.VoiceLanguage
-                        : PetSettings.Japanese,
-                    SubtitleLanguage = settings.SubtitleLanguage is PetSettings.TraditionalChinese or PetSettings.Japanese or PetSettings.SubtitlesOff
-                        ? settings.SubtitleLanguage
-                        : PetSettings.TraditionalChinese
-                };
+                return Normalize(settings);
             }
 
             _preserveOriginal = true;
@@ -121,10 +107,71 @@ internal sealed class PetSettingsStore(string filePath)
         return new PetSettings();
     }
 
+    internal static PetSettings Normalize(PetSettings settings)
+    {
+        return settings with
+        {
+            VoiceFavorites = settings.VoiceFavorites is { } favorites
+                ? Array.FindAll(favorites, favorite => favorite is { CharacterId.Length: > 0, LineId.Length: > 0 })
+                : [],
+            DesktopLayout = settings.DesktopLayout is { } layout
+                ? Array.FindAll(layout, IsSavedPet)
+                : [],
+            DesktopConfigurations = (settings.DesktopConfigurations ?? [])
+                .Where(configuration => configuration is { Pets: { Length: > 0 } } &&
+                    !string.IsNullOrWhiteSpace(configuration.Name) &&
+                    configuration.Name.Trim().Length <= DesktopConfiguration.MaxNameLength &&
+                    configuration.Pets.All(IsSavedPet) && configuration.Pets.Any(pet => pet.Slot == 0) &&
+                    configuration.Pets.DistinctBy(pet => pet.Slot).Count() == configuration.Pets.Length)
+                .Select(configuration => configuration with { Name = configuration.Name.Trim() })
+                .DistinctBy(configuration => configuration.Name, StringComparer.OrdinalIgnoreCase).ToArray(),
+            RotationCandidates = settings.RotationCandidates is { } candidates
+                ? Array.FindAll(candidates, outfit => outfit is { CharacterId.Length: > 0, OutfitId.Length: > 0 })
+                : [],
+            DailyOutfit = settings.DailyOutfit is { Outfit.CharacterId.Length: > 0, Outfit.OutfitId.Length: > 0 }
+                ? settings.DailyOutfit : null,
+            SizePercent = PetSettings.Sizes.Contains(settings.SizePercent) ? settings.SizePercent : PetSettings.DefaultSize,
+            AnimationFps = PetSettings.FrameRates.Contains(settings.AnimationFps) ? settings.AnimationFps : PetSettings.DefaultAnimationFps,
+            FullScreenAvoidance = Enum.IsDefined(settings.FullScreenAvoidance) ? settings.FullScreenAvoidance : Desktop.AvoidanceAction.Off,
+            MicrophoneAvoidance = Enum.IsDefined(settings.MicrophoneAvoidance) ? settings.MicrophoneAvoidance : Desktop.AvoidanceAction.Off,
+            CursorCompanionMinutes = settings.CursorCompanionMinutes is 2 or 5 or 10 ? settings.CursorCompanionMinutes : 0,
+            WalkingSpeedPercent = PetSettings.WalkingSpeeds.Contains(settings.WalkingSpeedPercent)
+                ? settings.WalkingSpeedPercent
+                : PetSettings.DefaultWalkingSpeedPercent,
+            OutlineLevel = Math.Clamp(settings.OutlineLevel, 0, 3),
+            ShadowLevel = Math.Clamp(settings.ShadowLevel, 0, 3),
+            VoiceVolumePercent = Math.Clamp(settings.VoiceVolumePercent, 0, 100),
+            IdleLoopsPerAction = settings.IdleLoopsPerAction is >= PetSettings.MinIdleLoopsPerAction and <= PetSettings.MaxIdleLoopsPerAction
+                ? settings.IdleLoopsPerAction
+                : PetSettings.DefaultIdleLoopsPerAction,
+            VoiceLanguage = settings.VoiceLanguage is PetSettings.Japanese or PetSettings.Mandarin
+                ? settings.VoiceLanguage
+                : PetSettings.Japanese,
+            SubtitleLanguage = settings.SubtitleLanguage is PetSettings.TraditionalChinese or PetSettings.Japanese or PetSettings.SubtitlesOff
+                ? settings.SubtitleLanguage
+                : PetSettings.TraditionalChinese,
+            SubtitleTheme = settings.SubtitleTheme is PetSettings.ClassicSubtitleTheme or PetSettings.RhodesSubtitleTheme or
+                PetSettings.ComicSubtitleTheme or PetSettings.MinimalSubtitleTheme
+                ? settings.SubtitleTheme
+                : PetSettings.ClassicSubtitleTheme,
+            SubtitleFontFamily = settings.SubtitleFontFamily is { Length: <= 128 } fontFamily
+                ? fontFamily.Trim()
+                : string.Empty,
+            SubtitleSize = settings.SubtitleSize is >= PetSettings.MinSubtitleSize and <= PetSettings.MaxSubtitleSize
+                ? settings.SubtitleSize
+                : PetSettings.DefaultSubtitleSize,
+            SubtitlePosition = settings.SubtitlePosition == PetSettings.BottomSubtitlePosition
+                ? PetSettings.BottomSubtitlePosition
+                : PetSettings.OverheadSubtitlePosition
+        };
+    }
+
     private static bool IsSavedPet(SavedPet pet) =>
         pet is { Slot: >= 0, Outfit.CharacterId.Length: > 0, Outfit.OutfitId.Length: > 0 };
 
-    internal bool TrySave(PetSettings settings)
+    internal string PendingRestorePath => filePath + ".pending-restore";
+
+    internal bool TrySave(PetSettings settings, bool preservePrevious = false)
     {
         string temporaryPath = $"{filePath}.{Guid.NewGuid():N}.tmp";
         try
@@ -133,11 +180,15 @@ internal sealed class PetSettingsStore(string filePath)
             using (FileStream stream = File.Open(temporaryPath, FileMode.CreateNew, FileAccess.Write))
             {
                 JsonSerializer.Serialize(stream, settings, JsonOptions);
+                if (preservePrevious)
+                {
+                    stream.Flush(flushToDisk: true);
+                }
             }
 
             if (File.Exists(filePath))
             {
-                string? backup = _preserveOriginal ? $"{filePath}.{Guid.NewGuid():N}.bak" : null;
+                string? backup = (_preserveOriginal || preservePrevious) ? $"{filePath}.{Guid.NewGuid():N}.bak" : null;
                 File.Replace(temporaryPath, filePath, backup);
             }
             else

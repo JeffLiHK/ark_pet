@@ -1,11 +1,16 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using ArkPet.Windows.Media;
@@ -16,11 +21,18 @@ namespace ArkPet.Windows.Desktop;
 
 internal partial class MainInterfaceWindow
 {
-    private const int PhotoWidth = 960;
-    private const int PhotoHeight = 540;
-    private static readonly Rect PhotoBounds = new(0, 0, PhotoWidth, PhotoHeight);
     private readonly ObservableCollection<PhotoPet> _photoPets = [];
-    private bool _exportingPhoto;
+    private readonly Dictionary<PhotoFormat, Task<string?>> _photoChecks = [];
+    private CancellationTokenSource? _photoExportCancellation;
+    private bool _photoReady;
+
+    private PhotoFormat SelectedPhotoFormat => PhotoFormatPicker.SelectedIndex switch
+    {
+        1 => PhotoFormat.Gif,
+        2 => PhotoFormat.WebM,
+        3 => PhotoFormat.Mp4,
+        _ => PhotoFormat.Png
+    };
 
     private void RefreshPhotoPage()
     {
@@ -42,126 +54,189 @@ internal partial class MainInterfaceWindow
             _photoPets[index].RefreshOutfit();
         }
         RefreshPhotoPreview();
+        if (!_photoReady)
+        {
+            _photoReady = true;
+            PhotoFormatChanged(PhotoFormatPicker, null);
+        }
     }
 
     private void PhotoPetChanged(object? sender, PropertyChangedEventArgs e)
     {
-        PhotoStatus.Text = string.Empty;
+        if (_photoExportCancellation is null)
+        {
+            PhotoStatus.Text = string.Empty;
+        }
         RefreshPhotoPreview();
     }
 
     private void RefreshPhotoPreview()
     {
-        PhotoPreview.Source = new DrawingImage(DrawPhoto());
-        ExportPhoto.IsEnabled = !_exportingPhoto && _photoPets.Any(pet => pet.Included && pet.SelectedPose is not null);
-        if (_photoPets.Count == 0)
+        Color? background = SelectedPhotoFormat == PhotoFormat.Mp4 && TryGetPhotoBackground(out Color color)
+            ? color
+            : null;
+        PhotoPreview.Source = new DrawingImage(CapturePhoto().Draw(background: background));
+        if (_photoExportCancellation is null)
         {
-            PhotoStatus.Text = "選擇已建置的造型後，即可安排合照。";
+            if (_photoPets.Count == 0)
+            {
+                PhotoStatus.Text = "選擇已建置的造型後，即可安排合照。";
+            }
+            else if (!_photoPets.Any(pet => pet.Included && pet.SelectedPose is not null))
+            {
+                PhotoStatus.Text = "請至少勾選一隻小人。";
+            }
         }
-        else if (!ExportPhoto.IsEnabled && !_exportingPhoto)
-        {
-            PhotoStatus.Text = "請至少勾選一隻小人。";
-        }
+        UpdatePhotoExportState();
     }
 
-    private DrawingGroup DrawPhoto()
+    private PhotoComposition CapturePhoto()
     {
-        var drawing = new DrawingGroup { ClipGeometry = new RectangleGeometry(PhotoBounds) };
-        using DrawingContext context = drawing.Open();
-        context.DrawRectangle(Brushes.Transparent, null, PhotoBounds);
-        foreach (PhotoPet pet in _photoPets.Where(pet => pet.Included && pet.SelectedPose is not null))
+        var layers = new List<PhotoLayer>(_photoPets.Count);
+        foreach (PhotoPet pet in _photoPets)
         {
-            BitmapSource frame = pet.Frame!;
-            LoadedOutfit outfit = pet.Pet.Session.Outfit!;
-            double size = outfit.RestingBounds is { IsEmpty: false, Height: > 0 } bounds
-                ? Math.Min(300, 140 / bounds.Height)
-                : 215;
-            double x = pet.X * PhotoWidth / 100;
-            double y = pet.Y * PhotoHeight / 100;
-            context.PushTransform(new ScaleTransform(pet.Flipped ? -1 : 1, 1, x, y));
-            context.DrawImage(frame, new Rect(x - outfit.Anchor.X * size, y - outfit.Anchor.Y * size, size, size));
-            context.Pop();
+            if (pet.Included && pet.SelectedPose is { } pose && pet.Outfit is { } outfit)
+            {
+                layers.Add(PhotoLayer.Create(pet.Frame!, pose.Clip, outfit.RestingBounds, outfit.Anchor,
+                    pet.X, pet.Y, pet.Flipped, ReferenceEquals(pose.Clip, outfit.Touch)));
+            }
         }
-        return drawing;
+        return new PhotoComposition(layers.ToArray());
     }
 
-    private BitmapSource CreatePhotoBitmap()
+    private async void PhotoFormatChanged(object sender, SelectionChangedEventArgs? e)
     {
-        var visual = new DrawingVisual();
-        using (DrawingContext context = visual.RenderOpen())
-        {
-            context.DrawDrawing(DrawPhoto());
-        }
-        var bitmap = new RenderTargetBitmap(PhotoWidth, PhotoHeight, 96, 96, PixelFormats.Pbgra32);
-        bitmap.Render(visual);
-        bitmap.Freeze();
-        return bitmap;
-    }
-
-    private async void ExportPhotoClick(object sender, RoutedEventArgs e)
-    {
-        if (_exportingPhoto || !ExportPhoto.IsEnabled)
+        if (!_photoReady)
         {
             return;
         }
 
+        PhotoFormat format = SelectedPhotoFormat;
+        PhotoDurationOptions.Visibility = format == PhotoFormat.Png ? Visibility.Collapsed : Visibility.Visible;
+        PhotoBackgroundOptions.Visibility = format == PhotoFormat.Mp4 ? Visibility.Visible : Visibility.Collapsed;
+        if (format != PhotoFormat.Png && !_photoChecks.ContainsKey(format))
+        {
+            _photoChecks[format] = PhotoExport.CheckAvailabilityAsync(format);
+        }
+        RefreshPhotoPreview();
+        if (_photoChecks.TryGetValue(format, out Task<string?>? check))
+        {
+            await check;
+            if (!_closed && SelectedPhotoFormat == format)
+            {
+                UpdatePhotoExportState();
+            }
+        }
+    }
+
+    private void PhotoBackgroundChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_photoReady)
+        {
+            RefreshPhotoPreview();
+        }
+    }
+
+    private bool TryGetPhotoBackground(out Color color)
+    {
+        string text = PhotoBackground.Text.Trim();
+        if (text.Length == 7 && text[0] == '#' &&
+            int.TryParse(text.AsSpan(1), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out int rgb))
+        {
+            color = Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
+            return true;
+        }
+        color = Colors.White;
+        return false;
+    }
+
+    private void UpdatePhotoExportState()
+    {
+        PhotoFormat format = SelectedPhotoFormat;
+        string? reason = null;
+        if (format != PhotoFormat.Png)
+        {
+            reason = _photoChecks.TryGetValue(format, out Task<string?>? check) && check.IsCompletedSuccessfully
+                ? check.Result
+                : $"正在檢查 {format} 編碼器…";
+            if (reason is null && format == PhotoFormat.Mp4 && !TryGetPhotoBackground(out _))
+            {
+                reason = "請輸入 #RRGGBB 格式的純色背景。";
+            }
+        }
+        PhotoFormatStatus.Text = reason ?? string.Empty;
+        PhotoFormatStatus.Visibility = reason is null ? Visibility.Collapsed : Visibility.Visible;
+        ExportPhoto.IsEnabled = reason is null && _photoExportCancellation is null &&
+            _photoPets.Any(pet => pet.Included && pet.SelectedPose is not null);
+        CancelPhotoExport.Visibility = _photoExportCancellation is null ? Visibility.Collapsed : Visibility.Visible;
+        PhotoExportProgress.Visibility = CancelPhotoExport.Visibility;
+    }
+
+    private async void ExportPhotoClick(object sender, RoutedEventArgs e)
+    {
+        if (!ExportPhoto.IsEnabled)
+        {
+            return;
+        }
+
+        PhotoFormat format = SelectedPhotoFormat;
+        string extension = PhotoExport.Extension(format);
+        PhotoComposition composition = CapturePhoto();
+        int seconds = 3 + PhotoDuration.SelectedIndex;
+        TryGetPhotoBackground(out Color background);
         var dialog = new SaveFileDialog
         {
             Title = "儲存桌面合照",
-            Filter = "PNG 圖片 (*.png)|*.png",
-            DefaultExt = ".png",
+            Filter = $"{format} (*.{extension})|*.{extension}",
+            DefaultExt = $".{extension}",
             AddExtension = true,
-            FileName = $"ArkPet-{DateTime.Today:yyyy-MM-dd}.png"
+            FileName = $"ArkPet-{DateTime.Today:yyyy-MM-dd}.{extension}"
         };
         if (dialog.ShowDialog(this) != true)
         {
             return;
         }
 
-        _exportingPhoto = true;
-        ExportPhoto.IsEnabled = false;
+        using var cancellation = new CancellationTokenSource();
+        void CancelOnClose(object? sender, EventArgs e) => cancellation.Cancel();
+        _photoExportCancellation = cancellation;
+        Closed += CancelOnClose;
+        PhotoExportProgress.Value = 0;
+        CancelPhotoExport.IsEnabled = true;
+        UpdatePhotoExportState();
         PhotoStatus.Text = "正在儲存合照…";
+        var progress = new Progress<int>(percent => PhotoExportProgress.Value = percent);
         try
         {
-            BitmapSource bitmap = CreatePhotoBitmap();
-            await Task.Run(() => WritePhoto(dialog.FileName, bitmap));
+            await PhotoExport.ExportAsync(dialog.FileName, composition, format, seconds, background, progress,
+                cancellation.Token);
             PhotoStatus.Text = $"已儲存 {Path.GetFileName(dialog.FileName)}。";
         }
-        catch (Exception error) when (CharacterPack.IsAssetError(error) ||
-            error is System.Runtime.InteropServices.COMException)
+        catch (OperationCanceledException)
         {
-            PhotoStatus.Text = "無法儲存合照。請確認儲存位置可寫入後重試。";
+            PhotoStatus.Text = "已取消合照匯出。";
+        }
+        catch (Exception error) when (PhotoExport.IsExportError(error))
+        {
+            Trace.TraceWarning("ArkPet photo export: {0}", error);
+            PhotoStatus.Text = $"無法儲存 {format} 合照。請確認儲存位置可寫入且有足夠空間後重試。";
         }
         finally
         {
-            _exportingPhoto = false;
-            RefreshPhotoPreview();
+            Closed -= CancelOnClose;
+            _photoExportCancellation = null;
+            if (!_closed)
+            {
+                UpdatePhotoExportState();
+            }
         }
     }
 
-    private static void WritePhoto(string path, BitmapSource bitmap)
+    private void CancelPhotoExportClick(object sender, RoutedEventArgs e)
     {
-        string temporary = $"{path}.{Guid.NewGuid():N}.tmp";
-        try
-        {
-            using (FileStream stream = File.Open(temporary, FileMode.CreateNew, FileAccess.Write))
-            {
-                var encoder = new PngBitmapEncoder();
-                encoder.Frames.Add(BitmapFrame.Create(bitmap));
-                encoder.Save(stream);
-            }
-            File.Move(temporary, path, overwrite: true);
-        }
-        finally
-        {
-            try
-            {
-                File.Delete(temporary);
-            }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-            {
-            }
-        }
+        _photoExportCancellation?.Cancel();
+        CancelPhotoExport.IsEnabled = false;
+        PhotoStatus.Text = "正在取消合照匯出…";
     }
 
     private sealed class PhotoPet(PetEntry pet, int index) : INotifyPropertyChanged
@@ -181,6 +256,7 @@ internal partial class MainInterfaceWindow
         public bool Flipped { get => _flipped; set => Set(ref _flipped, value); }
         public double X { get => _x; set => Set(ref _x, value); }
         public double Y { get => _y; set => Set(ref _y, value); }
+        internal LoadedOutfit? Outfit => _outfit;
         internal BitmapSource? Frame { get; private set; }
         public Pose? SelectedPose
         {

@@ -5,6 +5,7 @@ using System.Windows.Media;
 using ArkPet.Windows.Media;
 using Point = System.Drawing.Point;
 using Rectangle = System.Drawing.Rectangle;
+using Screen = System.Windows.Forms.Screen;
 using WindowBounds = ArkPet.Windows.Desktop.NativeMethods.WindowBounds;
 
 namespace ArkPet.Windows.Desktop;
@@ -33,7 +34,7 @@ public partial class PetWindow
 
     private void RefreshRoaming()
     {
-        if (IsVisible && (Settings.PhysicsModeEnabled || CanChooseRoamingAction))
+        if (IsVisible && !IsPinned && (Settings.PhysicsModeEnabled || CanChooseRoamingAction || _goalWalk is not null))
         {
             if (!_roaming)
             {
@@ -51,6 +52,8 @@ public partial class PetWindow
 
     private void StopRoaming()
     {
+        EndScreenEdgeActivity(restore: true);
+        CancelGoalWalk();
         if (_roaming)
         {
             CompositionTarget.Rendering -= UpdateRoaming;
@@ -108,6 +111,11 @@ public partial class PetWindow
             : 0;
         _lastRoamingFrame = (frame.RenderingTime, now);
 
+        if (UpdateScreenEdgeActivity(now))
+        {
+            return;
+        }
+
         if (Settings.PhysicsModeEnabled && _press is null && !ContextMenu.IsOpen && !_voice.IsPlaying)
         {
             DesktopSurface? previousSupport = _support;
@@ -122,13 +130,15 @@ public partial class PetWindow
             }
         }
 
-        if (!CanChooseRoamingAction || (_pairReaction && _player.IsReacting))
+        if (UpdateGoalWalk(elapsed, now) || IsYielding || _patrolPosition || _idleCompanionRest ||
+            !CanChooseRoamingAction || (_pairReaction && _player.IsReacting))
         {
             return;
         }
         _pairReaction = false;
 
-        if (!SystemParameters.ClientAreaAnimation || _press is not null || IsMouseOver ||
+        bool animate = SystemParameters.ClientAreaAnimation;
+        if (!animate || _press is not null || IsMouseOver ||
             ContextMenu.IsOpen || _player.IsReacting || _voice.IsPlaying)
         {
             if (_walk is not null || (!Settings.PhysicsModeEnabled && _player.IsRestingPose))
@@ -136,6 +146,10 @@ public partial class PetWindow
                 PauseRoaming();
             }
 
+            if (!animate && now >= _restUntil)
+            {
+                TryPeekAtForegroundWindow(now);
+            }
             return;
         }
 
@@ -143,7 +157,10 @@ public partial class PetWindow
         {
             if (now >= _restUntil)
             {
-                ChooseRoamingAction(now);
+                if (!TryPeekAtForegroundWindow(now))
+                {
+                    ChooseRoamingAction(now);
+                }
             }
 
             return;
@@ -186,7 +203,10 @@ public partial class PetWindow
 
         if (progress == 1)
         {
-            ChooseRoamingAction(now);
+            if (walk.EdgeDirection == 0 || !TryUseScreenEdge(walk.EdgeDirection, walk.Display, now))
+            {
+                ChooseRoamingAction(now);
+            }
         }
     }
 
@@ -203,6 +223,7 @@ public partial class PetWindow
 
         var work = GetActivityArea(out _);
         var feet = GetFeet(bounds);
+        Screen screen = Screen.FromPoint(Point.Round(feet));
         if (!ContainsFeet(work, feet))
         {
             PauseRoaming();
@@ -227,22 +248,36 @@ public partial class PetWindow
         }
 
         feet = GetFeet(bounds);
+        var artwork = GetArtworkRect(bounds);
+        int edgeDirection = requestedX == work.Left && work.Left == screen.Bounds.Left ? -1
+            : requestedX == work.Right && work.Right == screen.Bounds.Right ? 1 : 0;
+        if (edgeDirection != 0)
+        {
+            double left = work.Left + Math.Max(1, feet.X - artwork.Left);
+            double right = work.Right - Math.Max(1, artwork.Right - feet.X);
+            requestedX = edgeDirection < 0 ? Math.Min(left, work.Right) : Math.Max(right, work.Left);
+        }
         double targetY = Math.Clamp(feet.Y + (Random.Shared.NextDouble() - 0.5) * distance, work.Top, work.Bottom);
         int dx = (int)Math.Truncate(requestedX - feet.X);
         int dy = Settings.PhysicsModeEnabled ? 0 : (int)Math.Truncate(targetY - feet.Y);
         double length = Math.Sqrt((double)dx * dx + (double)dy * dy);
         if (speed <= 0 || length == 0)
         {
+            if (speed > 0 && edgeDirection != 0 && TryUseScreenEdge(edgeDirection, screen.DeviceName, Stopwatch.GetTimestamp()))
+            {
+                return;
+            }
             PauseRoaming();
             return;
         }
 
         _walk = new Walk(new Point(bounds.Left, bounds.Top), new Point(bounds.Left + dx, bounds.Top + dy),
-            length, dpiScale, speedMultiplier, work);
+            length, dpiScale, speedMultiplier, work, edgeDirection, screen.DeviceName);
         _player.SetRoamingAction(RoamingAction.Walk);
     }
 
-    private sealed record Walk(Point Start, Point End, double Length, double DpiScale, double SpeedMultiplier, Rectangle Area)
+    private sealed record Walk(Point Start, Point End, double Length, double DpiScale, double SpeedMultiplier,
+        Rectangle Area, int EdgeDirection, string Display)
     {
         internal double Distance { get; set; }
         internal Point LastPosition { get; set; } = Start;

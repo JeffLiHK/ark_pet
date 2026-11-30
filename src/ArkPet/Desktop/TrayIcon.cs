@@ -16,7 +16,7 @@ internal sealed class TrayIcon : IDisposable
     private Icon? _characterImage;
 
     public TrayIcon(PetWindow pet, Action exit, Action openSettings, Action openMain, Action? openWardrobe,
-        Action addPet, Func<IEnumerable<TrayPet>> getPets, BitmapSource? appIcon)
+        Action addPet, Func<IEnumerable<TrayPet>> getPets, BitmapSource? appIcon, Action<TreatKind> dropTreat)
     {
         if (appIcon is null)
         {
@@ -65,8 +65,12 @@ internal sealed class TrayIcon : IDisposable
         var settingsItem = new ToolStripMenuItem("設定…");
         settingsItem.Click += (_, _) => openSettings();
 
+        var foodItem = new ToolStripMenuItem("丟出小點心");
+        foodItem.DropDownItems.Add("源石", null, (_, _) => dropTreat(TreatKind.Originium));
+        foodItem.DropDownItems.Add("理智液", null, (_, _) => dropTreat(TreatKind.Sanity));
+        foodItem.DropDownItems.Add("點心", null, (_, _) => dropTreat(TreatKind.Snack));
         _menu.Items.AddRange([settingsItem, resetItem, topmostItem, new ToolStripSeparator(),
-            addPetItem, petsItem, new ToolStripSeparator(), exitItem]);
+            addPetItem, petsItem, foodItem, new ToolStripSeparator(), exitItem]);
         _menu.Opening += (_, _) =>
         {
             visibilityItem.Text = pet.WantsVisible ? "隱藏小人" : "顯示小人";

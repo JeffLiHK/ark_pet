@@ -49,6 +49,7 @@ internal partial class MainInterfaceWindow : Window
         Closed += (_, _) =>
         {
             _closed = true;
+            _layoutSharingOperation?.Cancel();
             _voiceRequest++;
             _voice.Stop();
             CompositionTarget.Rendering -= RenderPose;
@@ -154,6 +155,8 @@ internal partial class MainInterfaceWindow : Window
         if (pet is not null)
         {
             PetInteractionEnabled.IsChecked = pet.Window.AllowPetInteraction;
+            FollowLeaderOption.Visibility = ShowWhen(pet.Slot != 0);
+            FollowLeaderOption.IsChecked = pet.Window.FollowLeader;
             RefreshActivity(pet.Window);
         }
     }
@@ -271,13 +274,23 @@ internal partial class MainInterfaceWindow : Window
     private void PetInteractionClick(object sender, RoutedEventArgs e) =>
         SelectedPet?.Window.SetPetInteraction(PetInteractionEnabled.IsChecked == true);
 
+    private void FollowLeaderClick(object sender, RoutedEventArgs e)
+    {
+        if (SelectedPet is { Slot: > 0 } pet)
+        {
+            pet.Window.SetFollowLeader(FollowLeaderOption.IsChecked == true);
+        }
+    }
+
     private void RefreshLayoutPage()
     {
         SavedConfigurations.ItemsSource = _app.Settings.DesktopConfigurations;
         NoConfigurations.Visibility = ShowWhen(_app.Settings.DesktopConfigurations.Length == 0);
-        SaveConfigurationControls.IsEnabled = SavedConfigurations.IsEnabled = !_app.ApplyingDesktopConfiguration;
+        SaveConfigurationControls.IsEnabled = !_app.ApplyingDesktopConfiguration;
+        RefreshLayoutSharingControls();
         RememberLayout.IsChecked = _app.Settings.RememberDesktopLayout;
         RotationEnabled.IsChecked = _app.Settings.DailyRotationEnabled;
+        FortuneAutoDisplay.IsChecked = _app.Settings.FortuneAutoDisplay;
         RotationEnabled.IsEnabled = _app.InstalledPacks.Count > 0 || _app.Settings.DailyRotationEnabled;
         LayoutNotices.ItemsSource = _app.LayoutNotices;
         if (RotationCharacterPicker.ItemsSource is null)
@@ -334,6 +347,10 @@ internal partial class MainInterfaceWindow : Window
         RotationStatusText.Text = _app.InstalledPacks.Count == 0 ? "請先在資源管理安裝角色資源。"
             : _app.Settings.DailyRotationEnabled && count == 0 ? "請選擇至少一套輪值造型。"
             : _app.RotationStatus;
+        if (TodayFortuneText.Visibility == Visibility.Visible)
+        {
+            RefreshTodayFortune();
+        }
     }
 
     private void RefreshRotationOutfits()
@@ -359,6 +376,21 @@ internal partial class MainInterfaceWindow : Window
         _app.SetRotationEnabled(RotationEnabled.IsChecked == true);
         RefreshRotationStatus();
     }
+
+    private void FortuneAutoDisplayClick(object sender, RoutedEventArgs e) =>
+        _app.SetFortuneAutoDisplay(FortuneAutoDisplay.IsChecked == true);
+
+    private void ViewTodayFortuneClick(object sender, RoutedEventArgs e)
+    {
+        RefreshTodayFortune();
+        TodayFortuneText.Visibility = Visibility.Visible;
+    }
+
+    private void RefreshTodayFortune() =>
+        TodayFortuneText.Text = _app.GetTodayFortune() ??
+            (_app.Settings.DailyRotationEnabled
+                ? "今日輪值成功載入後，即可查看運勢。"
+                : "請先啟用今日輪值，運勢會在成功載入輪值後抽出。");
 
     private void RotationCharacterChanged(object sender, SelectionChangedEventArgs e) => RefreshRotationOutfits();
 
@@ -463,6 +495,9 @@ internal partial class MainInterfaceWindow : Window
         var pin = AddMenuItem(menu, "置頂", () => pet.Window.Topmost = !pet.Window.Topmost);
         pin.IsCheckable = true;
         pin.IsChecked = pet.Window.Topmost;
+        var pinTarget = new MenuItem { Header = "釘選至視窗", IsEnabled = pet.Window.HasOutfit };
+        pet.Window.ConfigurePinMenu(pinTarget);
+        menu.Items.Add(pinTarget);
         AddMenuItem(menu, "移回初始位置", () => pet.Window.ShowPet(resetPosition: true), pet.Window.HasOutfit);
         if (pet.Slot != 0)
         {
@@ -540,6 +575,8 @@ internal partial class MainInterfaceWindow : Window
     }
 
     internal void StopVoice() => _voice.Stop();
+
+    internal bool IsVoicePlaying => _voice.IsPlaying;
 
     internal async void RefreshVoiceAssets()
     {

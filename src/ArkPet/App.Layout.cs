@@ -21,7 +21,7 @@ public partial class App
     internal bool CanSaveDesktopConfiguration => _desktopReady && !ApplyingDesktopConfiguration &&
         _primary is not null && _pets.All(pet => pet.Session.Outfit is not null && pet.Session.PendingSelection is null);
 
-    private async Task RestoreDesktopAsync(PetEntry primary, CancellationToken token)
+    private async Task<bool> RestoreDesktopAsync(PetEntry primary, CancellationToken token)
     {
         SavedPet[] saved = _settings.RememberDesktopLayout ? _settings.DesktopLayout : [];
         SavedPet? main = saved.FirstOrDefault(pet => pet.Slot == 0);
@@ -37,7 +37,7 @@ public partial class App
         }
         if (token.IsCancellationRequested)
         {
-            return;
+            return false;
         }
 
         RestorePetPosition(primary, main);
@@ -45,7 +45,7 @@ public partial class App
         {
             if (token.IsCancellationRequested)
             {
-                return;
+                return false;
             }
             PetEntry pet = RegisterPet(new PetSession(), entry.Slot);
             await RestoreOutfitAsync(pet, entry, token);
@@ -54,6 +54,7 @@ public partial class App
                 RestorePetPosition(pet, entry);
             }
         }
+        return rotated;
     }
 
     private async Task<bool> TryDailyRotationAsync(PetSession session, DateOnly today, CancellationToken token)
@@ -67,7 +68,7 @@ public partial class App
         {
             if (await TryLoadOutfitAsync(session, selected.Outfit, token))
             {
-                RotationStatus = $"今日使用「{session.Outfit!.Definition.DisplayName}」。";
+                CompleteDailyRotation(session, selected);
                 return true;
             }
             // A missing same-day choice can be replaced by another installed candidate.
@@ -79,14 +80,52 @@ public partial class App
         {
             if (await TryLoadOutfitAsync(session, candidate, token))
             {
-                _settings = _settings with { DailyOutfit = new DailyOutfit(today, candidate) };
-                SaveSettings();
-                RotationStatus = $"今日使用「{session.Outfit!.Definition.DisplayName}」。";
+                CompleteDailyRotation(session, new DailyOutfit(today, candidate));
                 return true;
             }
         }
         RotationStatus = "輪值候選目前沒有可用造型，請調整候選清單。";
         return false;
+    }
+
+    private void CompleteDailyRotation(PetSession session, DailyOutfit selected)
+    {
+        CharacterPack pack = session.Pack!;
+        DailyFortune fortune = DailyFortunes.GetOrDraw(_settings.DailyFortune, selected.Date, pack.Id, pack.DisplayName);
+        if (_settings.DailyOutfit != selected || _settings.DailyFortune != fortune)
+        {
+            _settings = _settings with { DailyOutfit = selected, DailyFortune = fortune };
+            SaveSettings();
+        }
+        RotationStatus = $"今日使用「{session.Outfit!.Definition.DisplayName}」。";
+    }
+
+    internal string? GetTodayFortune() =>
+        DailyFortunes.Format(_settings.DailyFortune, DateOnly.FromDateTime(DateTime.Today));
+
+    internal void SetFortuneAutoDisplay(bool enabled)
+    {
+        _settings = _settings with { FortuneAutoDisplay = enabled };
+        SaveSettings();
+    }
+
+    private void ShowStartupFortune()
+    {
+        if (_tray is null || !_settings.FortuneAutoDisplay ||
+            _settings.DailyFortune is not { AutomaticallyShown: false } fortune || GetTodayFortune() is not { } message)
+        {
+            return;
+        }
+
+        PetSettings settings = _settings with { DailyFortune = fortune with { AutomaticallyShown = true } };
+        if (!_settingsStore.TrySave(settings))
+        {
+            _tray.ShowSettingsSaveError();
+            return;
+        }
+
+        _settings = settings;
+        _tray.ShowSetupStatus($"今日羅德島運勢\n{message}");
     }
 
     private async Task RestoreOutfitAsync(PetEntry pet, SavedPet saved, CancellationToken token)
@@ -96,6 +135,10 @@ public partial class App
             return;
         }
 
+        if (_settings.LastAppliedRestoreId is not null && !token.IsCancellationRequested)
+        {
+            pet.UnavailableStartupOutfit = saved.Outfit;
+        }
         foreach (CharacterPack preferred in FindPacks(saved.Outfit.CharacterId))
         {
             if (await TryLoadOutfitAsync(pet.Session, new OutfitKey(preferred.Id, preferred.DefaultOutfit.Id), token))
@@ -175,6 +218,7 @@ public partial class App
             pet.Window.Topmost = saved.Topmost;
             pet.Window.SetFlipped(saved.Flipped);
             pet.Window.SetPetInteraction(saved.AllowPetInteraction);
+            pet.Window.SetFollowLeader(pet.Slot != 0 && saved.FollowLeader);
             ActivityArea activity = saved.Activity ?? new ActivityArea();
             pet.Window.SetActivityArea(Enum.IsDefined(activity.Scope) && Enum.IsDefined(activity.Corner)
                 ? activity : new ActivityArea());
@@ -189,12 +233,18 @@ public partial class App
 
     internal string? SaveDesktopConfiguration(string name)
     {
-        name = name.Trim();
         if (!CanSaveDesktopConfiguration)
         {
             return "請先為所有小人選擇造型並等候載入完成。";
         }
-        if (name.Length is 0 or > DesktopConfiguration.MaxNameLength)
+
+        return SaveDesktopConfiguration(new DesktopConfiguration(name, CaptureDesktopLayout()));
+    }
+
+    internal string? ValidateDesktopConfigurationName(string name)
+    {
+        name = name.Trim();
+        if (name.Length is 0 or > DesktopConfiguration.MaxNameLength || name.Any(char.IsControl))
         {
             return $"請輸入 1 至 {DesktopConfiguration.MaxNameLength} 字元的配置名稱。";
         }
@@ -203,10 +253,19 @@ public partial class App
         {
             return "已有同名配置，請使用另一個名稱。";
         }
+        return null;
+    }
+
+    internal string? SaveDesktopConfiguration(DesktopConfiguration configuration)
+    {
+        if (ValidateDesktopConfigurationName(configuration.Name) is { } error)
+        {
+            return error;
+        }
 
         PetSettings settings = _settings with
         {
-            DesktopConfigurations = [.. _settings.DesktopConfigurations, new DesktopConfiguration(name, CaptureDesktopLayout())]
+            DesktopConfigurations = [.. _settings.DesktopConfigurations, configuration with { Name = configuration.Name.Trim() }]
         };
         if (!_settingsStore.TrySave(settings))
         {
@@ -217,15 +276,17 @@ public partial class App
         return null;
     }
 
-    internal async Task<string?> ApplyDesktopConfigurationAsync(DesktopConfiguration configuration)
+    internal async Task<string?> ApplyDesktopConfigurationAsync(DesktopConfiguration configuration,
+        CancellationToken cancellationToken = default)
     {
         if (!_desktopReady || _primary is null || ApplyingDesktopConfiguration)
         {
             return "桌面小人正在載入，請稍後再試。";
         }
 
+        using var operation = CancellationTokenSource.CreateLinkedTokenSource(_startup.Token, cancellationToken);
+        CancellationToken token = operation.Token;
         ApplyingDesktopConfiguration = true;
-        CancellationToken token = _startup.Token;
         var outfits = new Dictionary<OutfitKey, (CharacterPack Pack, LoadedOutfit Outfit)>();
         try
         {
@@ -235,10 +296,12 @@ public partial class App
                 using var session = new PetSession();
                 if (!await TryLoadOutfitAsync(session, key, token))
                 {
+                    cancellationToken.ThrowIfCancellationRequested();
                     return token.IsCancellationRequested ? null : $"無法載入「{key.CharacterId} / {key.OutfitId}」，請確認角色資源。桌面維持原配置。";
                 }
                 outfits.Add(key, (session.Pack!, session.Outfit!));
             }
+            cancellationToken.ThrowIfCancellationRequested();
             if (token.IsCancellationRequested || _exiting)
             {
                 return null;
@@ -259,6 +322,7 @@ public partial class App
                     pet.Window.SetVisibilityPreference(false);
                 }
                 var (pack, outfit) = outfits[saved.Outfit];
+                pet.UnavailableStartupOutfit = null;
                 pet.Session.RestoreDecodedOutfit(pack, outfit);
                 RestorePetPosition(pet, saved);
             }
@@ -351,10 +415,10 @@ public partial class App
             SavedPet? previous = previousLayout?.FirstOrDefault(saved => saved.Slot == pet.Slot);
             if (pet.Session is { Pack: { } pack, Outfit: { } outfit })
             {
-                layout.Add(new SavedPet(pet.Slot, new OutfitKey(pack.Id, outfit.Definition.Id),
+                layout.Add(new SavedPet(pet.Slot, pet.UnavailableStartupOutfit ?? new OutfitKey(pack.Id, outfit.Definition.Id),
                     pet.Window.CaptureDesktopPosition() ?? previous?.Position,
                     pet.Window.Topmost, pet.Window.WantsVisible, pet.Window.Activity, pet.Window.AllowPetInteraction,
-                    pet.Window.IsFlipped));
+                    pet.Window.SavedFacing, pet.Window.FollowLeader));
             }
             else if (previous is not null)
             {
@@ -364,7 +428,8 @@ public partial class App
                     Topmost = pet.Window.Topmost,
                     Activity = pet.Window.Activity,
                     AllowPetInteraction = pet.Window.AllowPetInteraction,
-                    Flipped = pet.Window.IsFlipped
+                    Flipped = pet.Window.SavedFacing,
+                    FollowLeader = pet.Window.FollowLeader
                 });
             }
         }

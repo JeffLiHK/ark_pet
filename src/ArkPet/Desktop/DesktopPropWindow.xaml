@@ -1,0 +1,27 @@
+<Window x:Class="ArkPet.Windows.Desktop.DesktopPropWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="34" Height="32" WindowStyle="None" ResizeMode="NoResize" AllowsTransparency="True"
+        Background="Transparent" ShowInTaskbar="False" ShowActivated="False" Topmost="True"
+        Focusable="False" IsHitTestVisible="False">
+    <Grid>
+        <Ellipse Width="28" Height="5" Fill="#66000000" VerticalAlignment="Bottom" />
+        <Grid x:Name="Originium" Visibility="Collapsed">
+            <Path Fill="#7D3323" Stroke="#FFF5A247" StrokeThickness="1.5"
+                  Data="M 17,2 L 29,15 20,29 7,23 5,13 Z" />
+            <Path Stroke="#FFFBD28D" StrokeThickness="1.5" Data="M 17,3 L 17,20 29,15 M 5,13 L 17,20 20,29" />
+        </Grid>
+        <Grid x:Name="Sanity" Visibility="Collapsed">
+            <Rectangle Width="21" Height="19" RadiusX="5" RadiusY="5" Fill="#FF94E4D4"
+                       Stroke="#FF216A68" StrokeThickness="2" VerticalAlignment="Bottom" Margin="0,0,0,3" />
+            <Rectangle Width="12" Height="6" RadiusX="1" RadiusY="1" Fill="#FF345759"
+                       VerticalAlignment="Top" Margin="0,5,0,0" />
+            <Path Stroke="#FFF1FEEC" StrokeThickness="3" Data="M 12,18 L 21,18 M 16.5,13.5 L 16.5,22.5" />
+        </Grid>
+        <Grid x:Name="Snack" Visibility="Collapsed">
+            <Ellipse Width="24" Height="18" Fill="#FFF5BF80" Stroke="#FF6C3D32" StrokeThickness="2"
+                     VerticalAlignment="Bottom" Margin="0,0,0,4" />
+            <Path Stroke="#FFE7885D" StrokeThickness="2" Data="M 10,21 Q 17,8 23,21" />
+        </Grid>
+    </Grid>
+</Window>

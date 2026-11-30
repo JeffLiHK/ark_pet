@@ -287,6 +287,7 @@
                                     <StackPanel>
                                         <TextBlock Text="小人互動" Style="{StaticResource Label}" />
                                         <CheckBox x:Name="PetInteractionEnabled" Content="允許小人互動" Click="PetInteractionClick" />
+                                        <CheckBox x:Name="FollowLeaderOption" Content="跟隨隊長" Click="FollowLeaderClick" />
                                     </StackPanel>
                                 </Border>
                             </StackPanel>
@@ -341,13 +342,38 @@
                                                 </Grid.ColumnDefinitions>
                                                 <TextBlock Text="{Binding Name}" TextWrapping="Wrap" VerticalAlignment="Center"
                                                            Margin="0,0,8,4" />
-                                                <Button Grid.Column="1" Content="套用" Click="ApplyConfigurationClick"
-                                                        AutomationProperties.Name="{Binding Name, StringFormat=套用 {0}}"
-                                                        Style="{StaticResource PrimaryButton}" />
+                                                <WrapPanel Grid.Column="1">
+                                                    <Button Content="匯出" Click="ExportConfigurationClick"
+                                                            AutomationProperties.Name="{Binding Name, StringFormat=匯出 {0}}" />
+                                                    <Button Content="套用" Click="ApplyConfigurationClick"
+                                                            AutomationProperties.Name="{Binding Name, StringFormat=套用 {0}}"
+                                                            Style="{StaticResource PrimaryButton}" />
+                                                </WrapPanel>
                                             </Grid>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
+                                <WrapPanel Margin="0,8,0,0">
+                                    <Button x:Name="ImportLayoutButton" Content="匯入配置…" Click="ImportConfigurationClick" />
+                                    <Button x:Name="CancelLayoutSharing" Content="取消" Visibility="Collapsed"
+                                            Click="CancelLayoutSharingClick" />
+                                </WrapPanel>
+                                <StackPanel x:Name="SharedLayoutPreview" Visibility="Collapsed">
+                                    <TextBlock x:Name="SharedLayoutSummary" Style="{StaticResource Label}" TextWrapping="Wrap" />
+                                    <TextBlock x:Name="SharedLayoutMissingOutfits" Foreground="{StaticResource Warning}" TextWrapping="Wrap" />
+                                    <TextBlock x:Name="SharedLayoutScreenMapping" Foreground="{StaticResource Muted}" TextWrapping="Wrap" />
+                                    <TextBlock Text="匯入配置名稱" Style="{StaticResource Label}" Margin="0,8,0,0" />
+                                    <TextBox x:Name="SharedLayoutName" AutomationProperties.Name="匯入配置名稱" MaxLength="40"
+                                             MinHeight="32" VerticalContentAlignment="Center" Margin="0,0,0,4"
+                                             FocusVisualStyle="{StaticResource FocusRing}" />
+                                    <WrapPanel>
+                                        <Button Content="儲存配置" Click="SaveImportedConfigurationClick" />
+                                        <Button Content="確認套用" Click="ApplyImportedConfigurationClick"
+                                                Style="{StaticResource PrimaryButton}" />
+                                    </WrapPanel>
+                                </StackPanel>
+                                <TextBlock x:Name="LayoutSharingStatus" Foreground="{StaticResource Accent}" TextWrapping="Wrap"
+                                           AutomationProperties.LiveSetting="Polite" />
                             </StackPanel>
                         </Border>
                         <Border Style="{StaticResource Panel}">
@@ -369,6 +395,9 @@
                                 <TextBlock Text="今日輪值" Style="{StaticResource Label}" />
                                 <CheckBox x:Name="RotationEnabled" Content="每天首次啟動時替主要小人選一套造型" Click="RotationEnabledClick" />
                                 <TextBlock x:Name="RotationStatusText" Foreground="{StaticResource Warning}" TextWrapping="Wrap" Margin="0,0,0,6" />
+                                <CheckBox x:Name="FortuneAutoDisplay" Content="今日輪值成功後自動顯示一次運勢" Click="FortuneAutoDisplayClick" />
+                                <Button Content="查看今日運勢" Click="ViewTodayFortuneClick" HorizontalAlignment="Left" />
+                                <TextBlock x:Name="TodayFortuneText" Visibility="Collapsed" TextWrapping="Wrap" Margin="0,0,0,6" />
                                 <TextBlock x:Name="RotationCount" Foreground="{StaticResource Muted}" Margin="0,0,0,6" />
                                 <ComboBox x:Name="RotationCharacterPicker" DisplayMemberPath="Name" SelectionChanged="RotationCharacterChanged"
                                           AutomationProperties.Name="輪值角色" />
@@ -394,16 +423,44 @@
                 </ScrollViewer>
                 <ScrollViewer x:Name="PhotoPage" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
                     <StackPanel>
+                        <TextBlock Text="桌面合照" Style="{StaticResource Heading}" Margin="0,0,12,8" />
                         <WrapPanel>
-                            <TextBlock Text="桌面合照" Style="{StaticResource Heading}" Margin="0,0,12,8" />
-                            <Button x:Name="ExportPhoto" Content="匯出透明 PNG" Click="ExportPhotoClick"
+                            <TextBlock Text="格式" Style="{StaticResource Label}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <ComboBox x:Name="PhotoFormatPicker" SelectedIndex="0" SelectionChanged="PhotoFormatChanged"
+                                      AutomationProperties.Name="合照匯出格式">
+                                <ComboBoxItem Content="PNG 透明圖片" />
+                                <ComboBoxItem Content="GIF 透明動畫 · 15 FPS" />
+                                <ComboBoxItem Content="WebM 透明動畫 · 30 FPS" />
+                                <ComboBoxItem Content="MP4 純色背景 · 30 FPS" />
+                            </ComboBox>
+                            <StackPanel x:Name="PhotoDurationOptions" Orientation="Horizontal" Visibility="Collapsed">
+                                <TextBlock Text="長度" Style="{StaticResource Label}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                <ComboBox x:Name="PhotoDuration" SelectedIndex="0" AutomationProperties.Name="動畫長度">
+                                    <ComboBoxItem Content="3 秒" />
+                                    <ComboBoxItem Content="4 秒" />
+                                    <ComboBoxItem Content="5 秒" />
+                                </ComboBox>
+                            </StackPanel>
+                            <StackPanel x:Name="PhotoBackgroundOptions" Orientation="Horizontal" Visibility="Collapsed">
+                                <TextBlock Text="純色背景" Style="{StaticResource Label}" VerticalAlignment="Center"
+                                           Margin="0,0,6,0" />
+                                <TextBox x:Name="PhotoBackground" Text="#FFFFFF" Width="92" TextChanged="PhotoBackgroundChanged"
+                                         AutomationProperties.Name="MP4 背景色（#RRGGBB）" />
+                            </StackPanel>
+                            <Button x:Name="ExportPhoto" Content="匯出合照" Click="ExportPhotoClick"
                                     Style="{StaticResource PrimaryButton}" />
+                            <Button x:Name="CancelPhotoExport" Content="取消匯出" Click="CancelPhotoExportClick"
+                                    Visibility="Collapsed" />
                         </WrapPanel>
+                        <TextBlock x:Name="PhotoFormatStatus" Foreground="{StaticResource Muted}" TextWrapping="Wrap"
+                                   Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" />
                         <Viewbox Stretch="Uniform" StretchDirection="DownOnly" MaxHeight="365">
                             <Grid Width="960" Height="540" Background="{StaticResource PhotoCheckerboard}">
-                                <Image x:Name="PhotoPreview" Stretch="Fill" AutomationProperties.Name="透明背景合照預覽" />
+                                <Image x:Name="PhotoPreview" Stretch="Fill" AutomationProperties.Name="合照預覽" />
                             </Grid>
                         </Viewbox>
+                        <ProgressBar x:Name="PhotoExportProgress" Height="6" Maximum="100" Visibility="Collapsed"
+                                     Margin="0,6,0,0" AutomationProperties.Name="合照匯出進度" />
                         <TextBlock x:Name="PhotoStatus" Foreground="{StaticResource Muted}" TextWrapping="Wrap"
                                    Margin="0,9,0,8" AutomationProperties.LiveSetting="Polite" />
                         <ItemsControl x:Name="PhotoPets">
