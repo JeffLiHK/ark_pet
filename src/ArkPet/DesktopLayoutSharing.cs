@@ -15,7 +15,7 @@ internal sealed record SharedDesktopLayout([property: JsonRequired] int SchemaVe
 
 internal sealed record SharedPet([property: JsonRequired] int Slot, [property: JsonRequired] OutfitKey Outfit,
     SharedPosition? Position, [property: JsonRequired] bool Topmost, [property: JsonRequired] bool Visible,
-    [property: JsonRequired] SharedActivity Activity, bool AllowPetInteraction = false, bool Flipped = false,
+    [property: JsonRequired] SharedActivity Activity, bool AllowPetInteraction = true, bool Flipped = false,
     bool FollowLeader = false);
 
 internal sealed record SharedPosition([property: JsonRequired] int Display,

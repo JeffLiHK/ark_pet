@@ -20,7 +20,7 @@ public partial class PetWindow
     private long? _lastBattleTimestamp;
     private TimeSpan? _nextCursorBattle;
     internal event EventHandler? BattleEasterEggChanged;
-    internal bool AllowPetInteraction { get; private set; }
+    internal bool AllowPetInteraction { get; private set; } = true;
     internal bool BattleEasterEggEnabled { get; private set; }
     internal bool HasBattleAnimation => _player.HasBattleAnimation;
     internal bool CanInteractWithPet => AllowPetInteraction && EffectiveInteractionEnabled && IsVisible &&
