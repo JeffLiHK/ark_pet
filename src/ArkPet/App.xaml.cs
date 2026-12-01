@@ -24,6 +24,7 @@ public partial class App : Application
     private PetSettings _settings = new();
     private CharacterPack[] _installedPacks = [];
     private AssetSnapshot? _artwork;
+    private PortalArtwork? _portalArtwork;
     private SettingsWindow? _settingsWindow;
     private bool _exiting;
     private MainInterfaceWindow? _mainInterface;
@@ -89,6 +90,13 @@ public partial class App : Application
         {
             setupStatus = await InitializeArtworkAsync(token);
         }
+        if (_exiting)
+        {
+            return;
+        }
+
+        AssetInstallation? installation = _artwork?.Installation;
+        _portalArtwork = await Task.Run(() => PortalArtwork.Load(installation));
         if (_exiting)
         {
             return;
@@ -255,7 +263,7 @@ public partial class App : Application
 
     private PetEntry RegisterPet(PetSession session, int slot)
     {
-        var window = new PetWindow(slot, _artwork?.VoiceRoot) { Icon = _artwork?.AppIcon };
+        var window = new PetWindow(slot, _artwork?.VoiceRoot, _portalArtwork) { Icon = _artwork?.AppIcon };
         var pet = new PetEntry(slot, window, session);
         _pets.Add(pet);
         window.SetWindowsDarkTheme(_windowsDarkTheme);

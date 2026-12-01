@@ -1,0 +1,18 @@
+<UserControl x:Class="ArkPet.Windows.Desktop.PortalEffect"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             IsHitTestVisible="False" Focusable="False">
+    <UserControl.Resources>
+        <SolidColorBrush x:Key="BlueEdge" Color="#8EDBFF" />
+        <SolidColorBrush x:Key="RedEdge" Color="#FFA3A5" />
+    </UserControl.Resources>
+    <Viewbox>
+        <Grid Width="128" Height="128" RenderOptions.BitmapScalingMode="HighQuality">
+            <Path x:Name="FallbackFrame" Visibility="Collapsed" StrokeThickness="2.5" StrokeLineJoin="Round"
+                  Data="M10,42 L46,14 118,30 82,57 Z M10,42 V104 L82,121 118,93 V30
+                        M82,57 V121 M46,14 V77 L118,93 M10,104 L46,77" />
+            <Image x:Name="Light" Width="62" Height="78" Margin="0,18,0,0" Opacity="0.58" Stretch="Fill" />
+            <Image x:Name="Model" Stretch="Uniform" />
+        </Grid>
+    </Viewbox>
+</UserControl>

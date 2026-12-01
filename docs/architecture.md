@@ -89,6 +89,18 @@ flowchart LR
 - **同時操作。** 資料夾與換裝請求共用單一載入流程，帶有請求序號，UI 只套用最新的使用者請求。選回目前穿著的時裝時取消待處理的選擇。跨 DPI 重解碼優先讓手動選擇完成，之後再按顯示尺寸調整目前造型，只在角色、造型和目標尺寸仍相符時更新影格。關閉衣櫃或隱藏小人時，已發出的換裝可以完成。結束程式時取消載入。
 - **擴充。** 同一幹員新增時裝時，先加資料夾和清單項目。等單一角色的框架驗收後，角色選單可列出多個遵循同一格式的資料夾，以角色 ID 和造型 ID 記住選擇。新動作有實際需求時，再加入可選片段和對應的觸發條件。
 
+### 跨螢幕傳送門素材
+
+在專案根目錄執行以下指令，從《明日方舟》Android 客戶端的地圖特效包讀取紅、藍門共用的立體網格、兩色警示貼圖和光帶。匯入工具會核對原始資源包的 SHA-256，用桌面視角渲染透明的門框 PNG，並匯出兩張光帶貼圖。[客戶端資源清單](https://ak.hycdn.cn/assetbundle/official/Android/assets/26-11-13-06-37-23-89286612/hot_update_list.json)
+
+```powershell
+python -m venv local-data/tools/portal-import
+& local-data/tools/portal-import/Scripts/python.exe -m pip install UnityPy==1.25.0
+& local-data/tools/portal-import/Scripts/python.exe scripts/ImportPortalAssets.py
+```
+
+四張 PNG 存在 `local-data/release-images/portals`。重新啟動開發版即可載入。正式版也可在執行檔旁的 `local-data/release-images/portals` 放入四張 PNG。美術資源打包腳本會將該資料夾的圖片收錄到 `images/portals`。程式啟動時優先使用本機的一整組貼圖，其次讀取已安裝的資源包。素材缺失或無法解碼時會使用內建門效。
+
 ## 設定與錯誤處理
 
 `local-data/settings.json` 由 `System.Text.Json` 寫入，第一版的預設內容如下。

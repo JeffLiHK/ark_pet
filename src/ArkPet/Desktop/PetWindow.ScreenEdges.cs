@@ -2,8 +2,8 @@ using System;
 using System.Diagnostics;
 using System.Linq;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
-using System.Windows.Threading;
 using ArkPet.Windows.Media;
 using Point = System.Drawing.Point;
 using PointF = System.Drawing.PointF;
@@ -17,7 +17,6 @@ namespace ArkPet.Windows.Desktop;
 public partial class PetWindow
 {
     private const double PeekDuration = 3;
-    private const double PortalPhaseDuration = 0.25;
     private ScreenEdgeActivity? _screenEdgeActivity;
     private long _nextPeekAt = Stopwatch.GetTimestamp() + 60 * Stopwatch.Frequency;
     private long _nextPortalAt;
@@ -52,11 +51,14 @@ public partial class PetWindow
 
             Screen destination = displays[index];
             _nextPortalAt = now + 5 * Stopwatch.Frequency;
-            _screenEdgeActivity = new PortalTrip(now, source.DeviceName, source.Bounds, feet, CaptureDesktopPosition(),
+            var trip = new PortalTrip(now, source.DeviceName, source.Bounds, feet, CaptureDesktopPosition(),
                 direction, destination.DeviceName, destination.Bounds, WorkingArea(source));
+            _screenEdgeActivity = trip;
             PauseRoaming();
             _player.SetRoamingAction(RoamingAction.Idle);
-            UpdatePortalEffect((PortalTrip)_screenEdgeActivity, now);
+            PortalDoor.SetArtwork(_portalArtwork, arriving: false);
+            PlacePortalDoor(trip.SourceBounds);
+            UpdatePortalEffect(trip, now);
             return true;
         }
 
@@ -186,7 +188,12 @@ public partial class PetWindow
         }
         if (activity is PortalTrip trip)
         {
-            return FindDisplay(trip.Destination) is { } destination && destination.Bounds == trip.DestinationBounds;
+            if (FindDisplay(trip.Destination) is not { } destination || destination.Bounds != trip.DestinationBounds)
+            {
+                return false;
+            }
+            PlacePortalDoor(trip.ArrivalStarted is null ? source.Bounds : destination.Bounds);
+            return true;
         }
         return activity is not EdgePeek { Window: { } target } peek ||
             !peek.TargetDestroyed && NativeMethods.GetForegroundSnapshot() == target;
@@ -227,36 +234,53 @@ public partial class PetWindow
 
     private void UpdatePortalEffect(PortalTrip trip, long now)
     {
-        double elapsed = Stopwatch.GetElapsedTime(trip.Started, now).TotalSeconds;
-        bool arriving = elapsed >= PortalPhaseDuration;
-        if (arriving && !trip.Arriving)
+        double elapsed = Stopwatch.GetElapsedTime(trip.ArrivalStarted ?? trip.Started, now).TotalSeconds;
+        if (elapsed >= PortalEffect.PhaseSeconds)
         {
+            if (trip.ArrivalStarted is not null)
+            {
+                EndScreenEdgeActivity(restore: false);
+                return;
+            }
+
+            PortalDoor.Opacity = 0;
+            ArtworkCanvas.Opacity = 0;
             if (!MoveToPortalDestination(trip))
             {
                 EndScreenEdgeActivity(restore: true);
                 return;
             }
-            trip.Arriving = true;
+
             trip.ArrivalStarted = now;
-            PortalDoor.Stroke = PortalArrivalBrush;
-            PortalDoor.Fill = PortalArrivalFill;
+            PortalDoor.SetArtwork(_portalArtwork, arriving: true);
+            PlacePortalDoor(trip.DestinationBounds);
+            elapsed = 0;
         }
-        double phase = arriving ? Stopwatch.GetElapsedTime(trip.ArrivalStarted, now).TotalSeconds : elapsed;
-        if (phase >= PortalPhaseDuration)
+
+        (PortalDoor.Opacity, ArtworkCanvas.Opacity) = PortalEffect.Sample(elapsed, trip.ArrivalStarted is not null);
+    }
+
+    private void PlacePortalDoor(Rectangle display)
+    {
+        if (!NativeMethods.GetWindowRect(_handle, out WindowBounds bounds))
         {
-            EndScreenEdgeActivity(restore: false);
             return;
         }
 
-        double progress = Math.Clamp(phase / PortalPhaseDuration, 0, 1);
-        PortalDoor.Opacity = 0.35 + 0.65 * Math.Sin(Math.PI * progress);
-        PortalDoorScale.ScaleX = 0.35 + 0.65 * Math.Sin(Math.PI * progress);
-        ArtworkCanvas.Opacity = arriving ? progress : 1 - progress;
-        if (!arriving)
+        Rectangle viewport = Rectangle.Intersect(display, Rectangle.FromLTRB(bounds.Left, bounds.Top, bounds.Right, bounds.Bottom));
+        Rect placement = ScreenEdgeGeometry.PlacePortal(GetArtworkRect(bounds), viewport);
+        if (placement.IsEmpty)
         {
-            PortalDoor.Stroke = PortalDepartureBrush;
-            PortalDoor.Fill = PortalDepartureFill;
+            PortalDoor.Visibility = Visibility.Collapsed;
+            return;
         }
+
+        double dpi = Math.Max(1, NativeMethods.GetDpiForWindow(_handle)) / 96.0;
+        Canvas.SetLeft(PortalDoor, (placement.Left - bounds.Left) / dpi);
+        Canvas.SetTop(PortalDoor, (placement.Top - bounds.Top) / dpi);
+        PortalDoor.Width = placement.Width / dpi;
+        PortalDoor.Height = placement.Height / dpi;
+        PortalDoor.Visibility = Visibility.Visible;
     }
 
     private bool MoveToPortalDestination(PortalTrip trip)
@@ -294,6 +318,14 @@ public partial class PetWindow
         return true;
     }
 
+    private void CancelPortalTrip()
+    {
+        if (_screenEdgeActivity is PortalTrip)
+        {
+            EndScreenEdgeActivity(restore: false);
+        }
+    }
+
     private void EndScreenEdgeActivity(bool restore)
     {
         if (_screenEdgeActivity is not { } activity)
@@ -303,6 +335,7 @@ public partial class PetWindow
         _screenEdgeActivity = null;
         PetContent.Clip = null;
         PortalDoor.Opacity = 0;
+        PortalDoor.Visibility = Visibility.Collapsed;
         ArtworkCanvas.Opacity = 1;
         if (activity is EdgePeek peek)
         {
@@ -330,18 +363,6 @@ public partial class PetWindow
 
     private static Screen? FindDisplay(string name) => Screen.AllScreens.FirstOrDefault(screen => screen.DeviceName == name);
 
-    private static readonly Brush PortalDepartureBrush = FrozenBrush(Color.FromRgb(109, 207, 255));
-    private static readonly Brush PortalDepartureFill = FrozenBrush(Color.FromArgb(80, 42, 115, 222));
-    private static readonly Brush PortalArrivalBrush = FrozenBrush(Color.FromRgb(255, 118, 108));
-    private static readonly Brush PortalArrivalFill = FrozenBrush(Color.FromArgb(80, 229, 55, 61));
-
-    private static Brush FrozenBrush(Color color)
-    {
-        var brush = new SolidColorBrush(color);
-        brush.Freeze();
-        return brush;
-    }
-
     private abstract record ScreenEdgeActivity(long Started, string Source, Rectangle SourceBounds, PointF Origin,
         DesktopPosition? SavedPosition)
     {
@@ -361,7 +382,6 @@ public partial class PetWindow
         DesktopPosition? SavedPosition, int Direction, string Destination, Rectangle DestinationBounds, Rectangle SourceWork)
         : ScreenEdgeActivity(Started, Source, SourceBounds, Origin, SavedPosition)
     {
-        internal bool Arriving { get; set; }
-        internal long ArrivalStarted { get; set; }
+        internal long? ArrivalStarted { get; set; }
     }
 }

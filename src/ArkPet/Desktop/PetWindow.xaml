@@ -29,15 +29,9 @@
         </ContextMenu>
     </Window.ContextMenu>
     <Grid x:Name="PetContent">
-        <Rectangle x:Name="PortalDoor" Opacity="0" IsHitTestVisible="False" StrokeThickness="3"
-                   HorizontalAlignment="Center" VerticalAlignment="Center"
-                   Width="{Binding ActualWidth, ElementName=ArtworkCanvas}"
-                   Height="{Binding ActualHeight, ElementName=ArtworkCanvas}"
-                   RadiusX="26" RadiusY="26" RenderTransformOrigin="0.5,0.5">
-            <Rectangle.RenderTransform>
-                <ScaleTransform x:Name="PortalDoorScale" ScaleX="0.35" ScaleY="0.72" />
-            </Rectangle.RenderTransform>
-        </Rectangle>
+        <Canvas IsHitTestVisible="False">
+            <local:PortalEffect x:Name="PortalDoor" Visibility="Collapsed" Opacity="0" />
+        </Canvas>
         <Grid x:Name="ArtworkCanvas">
             <Grid x:Name="ShadowLayer">
                 <Grid x:Name="OutlineLayer" RenderTransformOrigin="0.5,0.5">

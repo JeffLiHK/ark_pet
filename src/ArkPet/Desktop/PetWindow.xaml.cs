@@ -29,6 +29,7 @@ public partial class PetWindow : Window
     private readonly FramePlayer _player;
     private readonly PetVoicePlayer _voice;
     private readonly int _placementSlot;
+    private readonly PortalArtwork? _portalArtwork;
     private string? _voiceCharacterId;
     private HwndSource? _source;
     private IntPtr _handle;
@@ -60,14 +61,16 @@ public partial class PetWindow : Window
     {
     }
 
-    internal PetWindow(int placementSlot, string? voiceRoot = null)
+    internal PetWindow(int placementSlot, string? voiceRoot = null, PortalArtwork? portalArtwork = null)
     {
         _placementSlot = placementSlot;
+        _portalArtwork = portalArtwork;
         InitializeComponent();
         _player = new FramePlayer(CharacterImage, Breeze);
         _voice = new PetVoicePlayer(SetVoiceSubtitle, voiceRoot);
         ContextMenu.Opened += (_, _) =>
         {
+            CancelPortalTrip();
             PauseRoaming();
             ClearMusicRhythm();
         };
@@ -658,6 +661,7 @@ public partial class PetWindow : Window
             return;
         }
 
+        CancelPortalTrip();
         _player.CancelBattle();
         uint dpi = NativeMethods.GetDpiForWindow(_handle);
         int primaryButton = NativeMethods.GetSystemMetrics(NativeMethods.SwapButton) == 0

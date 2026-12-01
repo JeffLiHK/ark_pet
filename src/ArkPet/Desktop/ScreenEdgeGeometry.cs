@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
+using Rect = System.Windows.Rect;
 
 namespace ArkPet.Windows.Desktop;
 
@@ -33,4 +34,18 @@ internal static class ScreenEdgeGeometry
 
     internal static double PeekLeft(int edge, int visibleSide, double artworkWidth, double reveal) =>
         visibleSide < 0 ? edge - artworkWidth * reveal : edge - artworkWidth * (1 - reveal);
+
+    internal static Rect PlacePortal(Rect artwork, Rectangle viewport)
+    {
+        double size = Math.Min(Math.Max(artwork.Height * 1.25, artwork.Width * 1.15),
+            Math.Min(viewport.Width, viewport.Height));
+        if (size <= 0)
+        {
+            return Rect.Empty;
+        }
+
+        double left = Math.Clamp(artwork.Left + (artwork.Width - size) / 2, viewport.Left, viewport.Right - size);
+        double top = Math.Clamp(artwork.Bottom - size * 0.87, viewport.Top, viewport.Bottom - size);
+        return new Rect(left, top, size, size);
+    }
 }
