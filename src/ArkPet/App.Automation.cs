@@ -117,7 +117,7 @@ public partial class App
                 NativeMethods.GetAsyncKeyState(NativeMethods.RightButton) < 0;
             foreach (PetEntry pet in _pets)
             {
-                pet.Window.UpdateAutoYield(new System.Windows.Point(cursor.X, cursor.Y), pressed, timestamp);
+                pet.Window.UpdateAutoYield(cursor, pressed, timestamp);
             }
         }
         if (_settings.FreeModeEnabled)
