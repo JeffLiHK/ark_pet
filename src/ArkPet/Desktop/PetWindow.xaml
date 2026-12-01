@@ -56,5 +56,9 @@
                AllowsTransparency="True" IsHitTestVisible="False" Opened="ConfigureVoiceBubble">
             <local:SubtitleBubble x:Name="VoiceSubtitle" Language="zh-TW" />
         </Popup>
+        <Popup x:Name="MusicPopup" Placement="Custom" PlacementTarget="{Binding ElementName=ArtworkCanvas}"
+               AllowsTransparency="True" IsHitTestVisible="False" Opened="ConfigureMusicPopup">
+            <local:MusicRhythmEffect x:Name="MusicEffect" />
+        </Popup>
     </Grid>
 </Window>

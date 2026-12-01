@@ -19,8 +19,6 @@ public partial class App
     private DesktopAudioMonitor? _desktopAudio;
     private DispatcherTimer? _desktopAutomation;
     private TimeSpan _nextAvoidancePoll;
-    private TimeSpan _nextMusicNote;
-    private bool _musicShowing;
 
     internal DesktopScenario EffectiveScenario => _effectiveAvoidance.Scenario;
 
@@ -100,8 +98,8 @@ public partial class App
             ApplyDesktopAvoidance();
         }
 
-        if (_settings.MusicRhythmEnabled && EffectiveScenario == DesktopScenario.Daily &&
-            SystemParameters.ClientAreaAnimation && _pets.Any(pet => pet.Window.IsVisible) &&
+        if (_settings.MusicRhythmEnabled && !_sessionLocked && EffectiveScenario == DesktopScenario.Daily &&
+            _pets.Any(pet => pet.Window.IsVisible) &&
             !_pets.Any(pet => pet.Window.IsVoicePlaying) && _mainInterface?.IsVoicePlaying != true)
         {
             UpdateRhythm(now);
@@ -158,27 +156,22 @@ public partial class App
 
     private void UpdateRhythm(TimeSpan now)
     {
+        bool wasActive = _rhythm.Active;
         bool beat = _rhythm.Observe(_desktopAudio?.PlaybackPeak ?? 0, now);
-        if (!_rhythm.Active)
+        if (_rhythm.Active)
         {
-            if (_musicShowing)
+            bool animate = SystemParameters.ClientAreaAnimation;
+            double level = _rhythm.VisualLevel;
+            foreach (PetEntry pet in _pets)
             {
-                ResetRhythm();
+                pet.Window.UpdateMusicRhythm(level, beat, animate, now);
             }
-            return;
         }
-
-        bool showNote = !_musicShowing || now >= _nextMusicNote;
-        _musicShowing = true;
-        if (showNote)
-        {
-            _nextMusicNote = now + TimeSpan.FromMilliseconds(1200);
-        }
-        if (showNote || beat)
+        else if (wasActive)
         {
             foreach (PetEntry pet in _pets)
             {
-                pet.Window.ShowMusicRhythm(showNote, beat);
+                pet.Window.FadeMusicRhythm();
             }
         }
     }
@@ -186,12 +179,6 @@ public partial class App
     private void ResetRhythm()
     {
         _rhythm.Reset();
-        if (!_musicShowing)
-        {
-            return;
-        }
-
-        _musicShowing = false;
         foreach (PetEntry pet in _pets)
         {
             pet.Window.ClearMusicRhythm();

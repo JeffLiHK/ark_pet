@@ -1,5 +1,7 @@
 using System;
 using System.Windows;
+using System.Windows.Controls.Primitives;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 
@@ -7,35 +9,139 @@ namespace ArkPet.Windows.Desktop;
 
 public partial class PetWindow
 {
-    private long _musicBubbleToken;
+    private static readonly DoubleAnimationUsingKeyFrames MusicNod = CreateMusicNod();
+    private static readonly TimeSpan SparkleInterval = TimeSpan.FromMilliseconds(420);
+    private TimeSpan _nextMusicSparkle;
+    private bool _musicFadingOut;
+
     internal bool IsVoicePlaying => _voice.IsPlaying;
 
-    internal void ShowMusicRhythm(bool showNote, bool beat)
+    internal void UpdateMusicRhythm(double level, bool beat, bool animate, TimeSpan now)
     {
-        if (!IsVisible || !HasOutfit || _scenario != DesktopScenario.Daily || _press is not null)
+        if (!IsVisible || !HasOutfit || _scenario != DesktopScenario.Daily || _press is not null ||
+            HasScreenEdgeActivity || ContextMenu.IsOpen || _activityBubbleText is not null)
+        {
+            ClearMusicRhythm();
+            return;
+        }
+
+        bool opening = !MusicPopup.IsOpen;
+        MusicEffect.Observe(level, animate);
+        if (opening || _musicFadingOut)
+        {
+            _musicFadingOut = false;
+            MusicPopup.IsOpen = true;
+            MusicEffect.BeginAnimation(OpacityProperty, CreateMusicFade(1));
+        }
+
+        if (!animate)
+        {
+            ResetMusicNod();
+            return;
+        }
+
+        if ((opening || beat) && now >= _nextMusicSparkle)
+        {
+            _nextMusicSparkle = now + SparkleInterval;
+            MusicEffect.Burst();
+        }
+        if (beat && !IsStacked)
+        {
+            MusicOffset.BeginAnimation(TranslateTransform.YProperty, MusicNod);
+        }
+    }
+
+    internal void FadeMusicRhythm()
+    {
+        if (!MusicPopup.IsOpen || _musicFadingOut)
         {
             return;
         }
 
-        if (showNote)
+        _musicFadingOut = true;
+        var fade = CreateMusicFade(0);
+        fade.Completed += (_, _) =>
         {
-            _musicBubbleToken = ShowActivityBubble("♪", TimeSpan.FromMilliseconds(800));
-        }
-        if (beat)
-        {
-            var pulse = new DoubleAnimation(-2, 0, new Duration(TimeSpan.FromMilliseconds(220)))
+            if (_musicFadingOut)
             {
-                FillBehavior = FillBehavior.Stop,
-                DecelerationRatio = 0.5
-            };
-            MusicOffset.BeginAnimation(TranslateTransform.YProperty, pulse);
-        }
+                ClearMusicRhythm();
+            }
+        };
+        MusicEffect.BeginAnimation(OpacityProperty, fade);
     }
 
     internal void ClearMusicRhythm()
     {
-        ClearActivityBubble(_musicBubbleToken);
-        _musicBubbleToken = 0;
-        MusicOffset.BeginAnimation(TranslateTransform.YProperty, null);
+        if (!MusicPopup.IsOpen)
+        {
+            return;
+        }
+
+        _musicFadingOut = false;
+        _nextMusicSparkle = TimeSpan.Zero;
+        MusicPopup.IsOpen = false;
+        MusicEffect.BeginAnimation(OpacityProperty, null);
+        MusicEffect.Reset();
+        ResetMusicNod();
     }
+
+    private void ResetMusicNod()
+    {
+        if (MusicOffset.HasAnimatedProperties)
+        {
+            MusicOffset.BeginAnimation(TranslateTransform.YProperty, null);
+        }
+    }
+
+    private void RepositionMusicPopup()
+    {
+        if (MusicPopup.IsOpen)
+        {
+            // Changing an offset tells WPF to run the custom placement again as the pet moves.
+            MusicPopup.HorizontalOffset = 1;
+            MusicPopup.HorizontalOffset = 0;
+        }
+    }
+
+    private void ConfigureMusicPopup(object? sender, EventArgs e)
+    {
+        if (PresentationSource.FromVisual(MusicEffect) is HwndSource source)
+        {
+            NativeMethods.SetPassivePopup(source.Handle, Topmost);
+        }
+    }
+
+    private CustomPopupPlacement[] PlaceMusicPopup(Size effectSize, Size targetSize, Point offset)
+    {
+        const double gap = 5;
+        double artworkLeft = IsFlipped ? 1 - _artworkBounds.Right : _artworkBounds.Left;
+        double center = (artworkLeft + _artworkBounds.Width / 2) * targetSize.Width;
+        double head = _artworkBounds.Top * targetSize.Height;
+        double sideY = head + 24 - effectSize.Height;
+        return
+        [
+            new(new Point(center - effectSize.Width / 2, head - effectSize.Height - gap), PopupPrimaryAxis.Horizontal),
+            new(new Point((artworkLeft + _artworkBounds.Width) * targetSize.Width + gap, sideY), PopupPrimaryAxis.Vertical),
+            new(new Point(artworkLeft * targetSize.Width - effectSize.Width - gap, sideY), PopupPrimaryAxis.Vertical)
+        ];
+    }
+
+    private static DoubleAnimationUsingKeyFrames CreateMusicFade(double opacity) => new()
+    {
+        KeyFrames = { MusicKeyFrame(opacity, 200) }
+    };
+
+    private static DoubleAnimationUsingKeyFrames CreateMusicNod()
+    {
+        var nod = new DoubleAnimationUsingKeyFrames
+        {
+            FillBehavior = FillBehavior.Stop,
+            KeyFrames = { MusicKeyFrame(-2, 65), MusicKeyFrame(0, 220) }
+        };
+        nod.Freeze();
+        return nod;
+    }
+
+    private static SplineDoubleKeyFrame MusicKeyFrame(double value, int milliseconds) =>
+        new(value, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(milliseconds)), new KeySpline(0.23, 1, 0.32, 1));
 }

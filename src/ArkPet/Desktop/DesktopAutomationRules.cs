@@ -59,12 +59,14 @@ internal sealed class AudioRhythmFilter
 {
     private const float AudiblePeak = 0.025f;
     private const float QuietPeak = 0.012f;
+    private const float FullVisualPeak = 0.6f;
     private TimeSpan? _audibleSince;
     private TimeSpan _lastAudible;
     private TimeSpan _lastBeat;
     private float _level;
     private float _average;
     internal bool Active { get; private set; }
+    internal double VisualLevel => Math.Sqrt(Math.Clamp((_level - QuietPeak) / (FullVisualPeak - QuietPeak), 0, 1));
 
     internal bool Observe(float peak, TimeSpan now)
     {
@@ -76,7 +78,7 @@ internal sealed class AudioRhythmFilter
             _lastAudible = now;
             Active |= now - _audibleSince.Value >= TimeSpan.FromMilliseconds(350);
         }
-        else if (!Active || now - _lastAudible >= TimeSpan.FromMilliseconds(1600))
+        else if (!Active || now - _lastAudible >= TimeSpan.FromMilliseconds(900))
         {
             Active = false;
             _audibleSince = null;

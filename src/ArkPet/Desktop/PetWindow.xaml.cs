@@ -66,11 +66,16 @@ public partial class PetWindow : Window
         InitializeComponent();
         _player = new FramePlayer(CharacterImage, Breeze);
         _voice = new PetVoicePlayer(SetVoiceSubtitle, voiceRoot);
-        ContextMenu.Opened += (_, _) => PauseRoaming();
+        ContextMenu.Opened += (_, _) =>
+        {
+            PauseRoaming();
+            ClearMusicRhythm();
+        };
         ConfigurePinMenu(PinWindowItem);
         VoiceBubble.CustomPopupPlacementCallback = PlaceVoiceBubble;
-        LocationChanged += (_, _) => RepositionVoiceBubble();
-        SizeChanged += (_, _) => RepositionVoiceBubble();
+        MusicPopup.CustomPopupPlacementCallback = PlaceMusicPopup;
+        LocationChanged += (_, _) => RepositionOverlays();
+        SizeChanged += (_, _) => RepositionOverlays();
 
         IsVisibleChanged += UpdateVisibility;
 
@@ -222,6 +227,7 @@ public partial class PetWindow : Window
         CancelGoalWalk();
         WakeIdleCompanion();
         ClearActivityBubble(_activityBubbleToken);
+        ClearMusicRhythm();
         ScaleAnchor previousAnchor = GetResizeAnchor();
         ResetPhysicsPosition();
         _scaleAnchor = outfit.Anchor;
@@ -278,6 +284,7 @@ public partial class PetWindow : Window
         PauseRoaming();
         FacingTransform.ScaleX = flipped ? -1 : 1;
         ApplyPinnedPlacement();
+        RepositionMusicPopup();
         DesktopStateChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -306,6 +313,7 @@ public partial class PetWindow : Window
         _scenario = scenario;
         if (scenario != DesktopScenario.Daily)
         {
+            ClearMusicRhythm();
             _player.CancelBattle();
             EndDesktopActivity();
             BreakStack();
@@ -414,6 +422,7 @@ public partial class PetWindow : Window
         StopRoaming();
         _voice.Stop();
         ClearActivityBubble(_activityBubbleToken);
+        ClearMusicRhythm();
         _player.Stop();
         SystemEvents.DisplaySettingsChanged -= DisplaySettingsChanged;
         _source?.RemoveHook(WindowMessage);
@@ -431,6 +440,10 @@ public partial class PetWindow : Window
             if (VoiceBubble?.IsOpen == true)
             {
                 ConfigureVoiceBubble(this, EventArgs.Empty);
+            }
+            if (MusicPopup?.IsOpen == true)
+            {
+                ConfigureMusicPopup(this, EventArgs.Empty);
             }
         }
     }
@@ -501,8 +514,14 @@ public partial class PetWindow : Window
                 _placementCheckPending = true;
             }
             DesktopStateChanged?.Invoke(this, EventArgs.Empty);
-            RepositionVoiceBubble();
+            RepositionOverlays();
         });
+    }
+
+    private void RepositionOverlays()
+    {
+        RepositionVoiceBubble();
+        RepositionMusicPopup();
     }
 
     private void RecoverPlacement()
@@ -646,6 +665,7 @@ public partial class PetWindow : Window
             NativeMethods.GetSystemMetricsForDpi(NativeMethods.DragWidth, dpi),
             NativeMethods.GetSystemMetricsForDpi(NativeMethods.DragHeight, dpi));
         _press = press;
+        ClearMusicRhythm();
         WakeIdleCompanion();
         PauseRoaming();
 
@@ -783,6 +803,7 @@ public partial class PetWindow : Window
             StopGesture();
             _voice.Stop();
             ClearActivityBubble(_activityBubbleToken);
+            ClearMusicRhythm();
             _player.Stop();
         }
 

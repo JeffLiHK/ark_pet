@@ -289,7 +289,7 @@
                     <TextBlock Text="只檢查麥克風是否正被使用，錄音等程式也可能觸發。" Style="{StaticResource Hint}" />
                     <CheckBox x:Name="MusicRhythmCheckBox" Content="隨系統音訊律動"
                               Foreground="{StaticResource TextBrush}" Margin="0,14,0,0" />
-                    <TextBlock Text="持續播放的音樂、影片或語音可讓小人顯示音符。" Style="{StaticResource Hint}" />
+                    <TextBlock Text="播放音樂、影片或語音時，小人頭上的彩色音波會隨音量起伏，聲音較強時會迸出星光。" Style="{StaticResource Hint}" />
                     <CheckBox x:Name="HardwareAccelerationCheckBox" Content="模型建構硬件加速"
                               Foreground="{StaticResource TextBrush}" Margin="0,14,0,0" />
                     <TextBlock Text="建構新影格時優先使用 GPU，無法使用時會切換至軟件渲染。" Style="{StaticResource Hint}" />
