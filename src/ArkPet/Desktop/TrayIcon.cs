@@ -19,6 +19,11 @@ internal sealed class TrayIcon : IDisposable
         Action addPet, Func<IEnumerable<TrayPet>> getPets, BitmapSource? appIcon, Action<TreatKind> dropTreat,
         Action<TreatKind> chase, Action stopChase, Func<bool> isChasing)
     {
+        if (!SystemInformation.HighContrast)
+        {
+            _menu.Renderer = new TrayMenuRenderer();
+        }
+
         if (appIcon is null)
         {
             var iconUri = new Uri("/ArkPet;component/Media/ArkPet.ico", UriKind.Relative);
@@ -55,7 +60,6 @@ internal sealed class TrayIcon : IDisposable
         var petsItem = new ToolStripMenuItem("管理小人");
 
         _menu.Items.Add(new ToolStripMenuItem("開啟主介面", null, (_, _) => openMain()));
-        _menu.Items.Add(visibilityItem);
         if (openWardrobe is not null)
         {
             var wardrobeItem = new ToolStripMenuItem("衣櫃…");
@@ -74,8 +78,8 @@ internal sealed class TrayIcon : IDisposable
         chaseItem.DropDownItems.Add("源石", null, (_, _) => chase(TreatKind.Originium));
         chaseItem.DropDownItems.Add("理智液", null, (_, _) => chase(TreatKind.Sanity));
         var stopChaseItem = new ToolStripMenuItem("結束追逐", null, (_, _) => stopChase());
-        _menu.Items.AddRange([settingsItem, resetItem, topmostItem, new ToolStripSeparator(),
-            addPetItem, petsItem, foodItem, chaseItem, stopChaseItem, new ToolStripSeparator(), exitItem]);
+        _menu.Items.AddRange([settingsItem, new ToolStripSeparator(), visibilityItem, topmostItem, resetItem,
+            new ToolStripSeparator(), addPetItem, petsItem, foodItem, chaseItem, stopChaseItem, new ToolStripSeparator(), exitItem]);
         _menu.Opening += (_, _) =>
         {
             visibilityItem.Text = pet.WantsVisible ? "隱藏小人" : "顯示小人";
@@ -159,5 +163,50 @@ internal sealed class TrayIcon : IDisposable
         _menu.Dispose();
         _characterImage?.Dispose();
         _fallbackImage.Dispose();
+    }
+
+    private sealed class TrayMenuRenderer() : ToolStripProfessionalRenderer(new TrayMenuColors())
+    {
+        private readonly Color _text = MenuColor("UiText");
+        private readonly Color _secondaryText = MenuColor("UiMuted");
+
+        protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
+        {
+            e.TextColor = e.Item.Enabled ? _text : _secondaryText;
+            base.OnRenderItemText(e);
+        }
+
+        protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e)
+        {
+            e.ArrowColor = _secondaryText;
+            base.OnRenderArrow(e);
+        }
+    }
+
+    private sealed class TrayMenuColors : ProfessionalColorTable
+    {
+        private readonly Color _panel = MenuColor("UiRail");
+        private readonly Color _line = MenuColor("UiLine");
+        private readonly Color _selection = MenuColor("UiSelection");
+        private readonly Color _accent = MenuColor("UiAccent");
+
+        public override Color ToolStripDropDownBackground => _panel;
+        public override Color ImageMarginGradientBegin => _panel;
+        public override Color ImageMarginGradientMiddle => _panel;
+        public override Color ImageMarginGradientEnd => _panel;
+        public override Color MenuBorder => _line;
+        public override Color MenuItemBorder => _line;
+        public override Color MenuItemSelected => _selection;
+        public override Color SeparatorDark => _line;
+        public override Color SeparatorLight => _panel;
+        public override Color CheckBackground => _accent;
+        public override Color CheckSelectedBackground => _accent;
+        public override Color CheckPressedBackground => _accent;
+    }
+
+    private static Color MenuColor(string key)
+    {
+        var brush = (System.Windows.Media.SolidColorBrush)System.Windows.Application.Current.FindResource(key);
+        return Color.FromArgb(brush.Color.R, brush.Color.G, brush.Color.B);
     }
 }

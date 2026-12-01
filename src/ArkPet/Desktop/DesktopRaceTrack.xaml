@@ -13,22 +13,22 @@
             </ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>
                 <DataTemplate>
-                    <Border BorderBrush="#B246A38A" BorderThickness="0,0,0,2">
-                        <TextBlock Text="{Binding}" Margin="8,4" VerticalAlignment="Bottom" Foreground="#E4FBF3"
-                                   FontSize="13" FontWeight="SemiBold">
-                            <TextBlock.Effect>
-                                <DropShadowEffect BlurRadius="5" ShadowDepth="1" />
-                            </TextBlock.Effect>
-                        </TextBlock>
+                    <Border BorderBrush="#C19CEBD6" BorderThickness="0,0,0,1">
+                        <Border Margin="7,4" Padding="7,4" CornerRadius="5" Background="#E6131E28"
+                                HorizontalAlignment="Left" VerticalAlignment="Bottom">
+                            <TextBlock Text="{Binding}" Foreground="{StaticResource UiText}" FontSize="13" FontWeight="SemiBold"
+                                       FontFamily="{StaticResource UiFont}" />
+                        </Border>
                     </Border>
                 </DataTemplate>
             </ItemsControl.ItemTemplate>
         </ItemsControl>
-        <Border Width="2" HorizontalAlignment="Left" Background="#C53DDAB1" />
-        <Border Width="3" HorizontalAlignment="Right" Background="#EFFFCC67" />
-        <Border HorizontalAlignment="Center" VerticalAlignment="Top" Background="#DA162E29"
-                CornerRadius="6" Padding="14,6">
-            <TextBlock x:Name="Countdown" Foreground="#F0FFF8" FontSize="18" FontWeight="SemiBold" />
+        <Border Width="2" HorizontalAlignment="Left" Background="{StaticResource UiAccent}" />
+        <Border Width="3" HorizontalAlignment="Right" Background="{StaticResource UiWarning}" />
+        <Border HorizontalAlignment="Center" VerticalAlignment="Top" Background="#F2131E28"
+                BorderBrush="{StaticResource UiAccent}" BorderThickness="1" CornerRadius="8" Padding="15,7">
+            <TextBlock x:Name="Countdown" Foreground="{StaticResource UiText}" FontFamily="{StaticResource UiFont}"
+                       FontSize="18" FontWeight="SemiBold" />
         </Border>
     </Grid>
 </Window>

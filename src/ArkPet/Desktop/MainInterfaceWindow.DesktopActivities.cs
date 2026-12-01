@@ -94,16 +94,18 @@ internal partial class MainInterfaceWindow
         }
     }
 
-    private void DesktopGamesExpanded(object sender, RoutedEventArgs e)
+    private void OpenDesktopGames()
     {
         if (_app.IsChasing)
         {
             SetChaseStatus("逗貓棒追逐中，按 Esc 或再次點選以結束。");
         }
-        RefreshRaceClick(sender, e);
+        RefreshRaceScreens();
     }
 
-    private void RefreshRaceClick(object sender, RoutedEventArgs e)
+    private void RefreshRaceClick(object sender, RoutedEventArgs e) => RefreshRaceScreens();
+
+    private void RefreshRaceScreens()
     {
         string? previous = (RaceScreen.SelectedItem as DesktopScreenChoice)?.Screen.DeviceName;
         DesktopScreenChoice[] choices = DesktopScreens();
@@ -170,7 +172,9 @@ internal partial class MainInterfaceWindow
         var selected = rows.Where(row => row.Selected).Select(row => row.Pet).ToArray();
         int capacity = rows.Length == 0 ? 0 : _app.RaceCapacity(choice.Screen, _raceDisplayScale, selected.Length == 0
             ? rows.Select(row => row.Pet) : selected);
-        RaceCapacityText.Text = $"跑道容量 {capacity} · 已選 {selected.Length} · 至少兩隻";
+        RaceCapacityText.Text = rows.Length == 0
+            ? "這個螢幕目前沒有可參賽的小人。"
+            : $"跑道容量 {capacity} · 已選 {selected.Length} · 至少兩隻";
         RaceStart.IsEnabled = selected.Length >= 2 && selected.Length <= capacity && !_app.IsRacing;
     }
 

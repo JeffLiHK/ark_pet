@@ -5,8 +5,9 @@ using System.Diagnostics;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Interop;
+using System.Windows.Input;
 using System.Windows.Media;
 using ArkPet.Windows.Media;
 using static ArkPet.Windows.App;
@@ -16,7 +17,7 @@ namespace ArkPet.Windows.Desktop;
 
 internal partial class MainInterfaceWindow : Window
 {
-    private enum Page { Pets, Voices, Layout, Photo }
+    private enum Page { Pets, Voices, Layout, Photo, Games }
     private readonly App _app;
     private readonly PetVoicePlayer _voice;
     private readonly ObservableCollection<PetCard> _cards = [];
@@ -45,7 +46,7 @@ internal partial class MainInterfaceWindow : Window
         _voice.LinePlayed += app.RecordVoice;
         PetList.ItemsSource = _cards;
         PhotoPets.ItemsSource = _photoPets;
-        SourceInitialized += (_, _) => FitWorkingArea();
+        SourceInitialized += (_, _) => WindowPlacement.CenterInWorkingArea(this);
         Activated += (_, _) => RefreshVoiceAssets();
         Closed += (_, _) =>
         {
@@ -59,19 +60,6 @@ internal partial class MainInterfaceWindow : Window
         };
         StyleSelected(PetsPageButton, true);
         Refresh();
-    }
-
-    private void FitWorkingArea()
-    {
-        var screen = Screen.FromPoint(System.Windows.Forms.Cursor.Position);
-        var work = screen.WorkingArea;
-        IntPtr handle = new WindowInteropHelper(this).Handle;
-        NativeMethods.MoveWindow(handle, work.Left, work.Top);
-        double dpi = NativeMethods.GetDpiForWindow(handle) / 96d;
-        Width = Math.Min(Width, work.Width / dpi);
-        Height = Math.Min(Height, work.Height / dpi);
-        NativeMethods.MoveWindow(handle, work.Left + Math.Max(0, (work.Width - (int)(Width * dpi)) / 2),
-            work.Top + Math.Max(0, (work.Height - (int)(Height * dpi)) / 2));
     }
 
     internal void Refresh()
@@ -138,7 +126,6 @@ internal partial class MainInterfaceWindow : Window
     {
         PetEntry? pet = SelectedPet;
         AddButton.IsEnabled = pet?.Window.HasOutfit == true;
-        PetHeading.Text = (PetList.SelectedItem as PetCard)?.Name ?? string.Empty;
         var outfit = pet?.Session.Outfit;
         EmptyOutfit.Visibility = ShowWhen(outfit is null);
         OutfitDetails.Visibility = ShowWhen(outfit is not null);
@@ -205,31 +192,36 @@ internal partial class MainInterfaceWindow : Window
 
     private void ReturnToActivityArea(object sender, RoutedEventArgs e) => SelectedPet?.Window.ReturnToActivityArea();
 
-    private void ResizeLayout(object sender, SizeChangedEventArgs e) => UpdateLayoutMode();
+    private void ResizeLayout(object sender, SizeChangedEventArgs e) => UpdateLayoutMode(e.NewSize.Width);
 
-    private void UpdateLayoutMode()
+    private void UpdateLayoutMode() => UpdateLayoutMode(ActualWidth > 0 ? ActualWidth : Width);
+
+    private void UpdateLayoutMode(double width)
     {
         if (DetailsScroll is null)
         {
             return;
         }
 
-        _narrow = ActualWidth < 900;
-        bool stackedHeader = ActualWidth < 600;
+        _narrow = width < 940;
+        bool stackedHeader = width < 660;
         Grid.SetColumn(ScenarioNavigation, stackedHeader ? 0 : 1);
         Grid.SetRow(ScenarioNavigation, stackedHeader ? 1 : 0);
         Grid.SetColumnSpan(ScenarioNavigation, stackedHeader ? 3 : 1);
-        RailColumn.Width = new GridLength(_narrow ? 0 : 156);
-        Grid.SetColumn(Rail, 0);
+        ScenarioNavigation.Margin = stackedHeader ? new Thickness(0, 9, 0, 0) : new Thickness(0);
+        RailColumn.Width = new GridLength(_narrow ? 0 : 176);
         Grid.SetColumnSpan(Rail, _narrow ? 2 : 1);
         Grid.SetRowSpan(Rail, _narrow ? 1 : 2);
         Rail.BorderThickness = _narrow ? new Thickness(0, 0, 0, 1) : new Thickness(0, 0, 1, 0);
+        Rail.Padding = _narrow ? new Thickness(12, 4, 12, 6) : new Thickness(12, 18, 12, 18);
+        PageNavigationScroll.VerticalScrollBarVisibility = _narrow ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
         PageNavigation.Orientation = _narrow ? Orientation.Horizontal : Orientation.Vertical;
         Grid.SetColumn(Pages, _narrow ? 0 : 1);
         Grid.SetColumnSpan(Pages, _narrow ? 2 : 1);
         Grid.SetRow(Pages, _narrow ? 1 : 0);
         Grid.SetRowSpan(Pages, _narrow ? 1 : 2);
-        ListColumn.Width = _narrow ? new GridLength(0) : new GridLength(308);
+        Pages.Margin = _narrow ? new Thickness(16, 14, 13, 12) : new Thickness(23, 20, 20, 14);
+        ListColumn.Width = new GridLength(_narrow ? 0 : 326);
         Grid.SetColumn(PetListPanel, _narrow ? 1 : 0);
         DetailsScroll.Margin = _narrow ? new Thickness(0) : new Thickness(16, 0, 0, 0);
         PetListPanel.Visibility = ShowWhen(!_narrow || !_showDetails || _app.InstalledPacks.Count == 0);
@@ -240,31 +232,28 @@ internal partial class MainInterfaceWindow : Window
 
     private static Visibility ShowWhen(bool value) => value ? Visibility.Visible : Visibility.Collapsed;
 
-    private static void StyleSelected(Button button, bool selected)
-    {
-        button.Background = Brush(selected ? "#233D39" : "#222B33");
-        button.Foreground = Brush(selected ? "#72DDC3" : "#F2F5F7");
-        button.BorderBrush = Brush(selected ? "#72DDC3" : "#465963");
-        button.FontWeight = selected ? FontWeights.Bold : FontWeights.Normal;
-        System.Windows.Automation.AutomationProperties.SetItemStatus(button, selected ? "已選取" : string.Empty);
-    }
-
-    private static Brush Brush(string color) => (Brush)new BrushConverter().ConvertFromInvariantString(color)!;
+    private static void StyleSelected(Button button, bool selected) =>
+        AutomationProperties.SetItemStatus(button, selected ? "已選取" : string.Empty);
 
     private void SwitchScenario(object sender, RoutedEventArgs e) =>
         _app.SetScenario(Enum.Parse<DesktopScenario>((string)((Button)sender).Tag));
 
-    private void SwitchPage(object sender, RoutedEventArgs e)
+    private void SwitchPage(object sender, RoutedEventArgs e) =>
+        NavigateTo(Enum.Parse<Page>((string)((Button)sender).Tag));
+
+    private void NavigateTo(Page page)
     {
-        _page = Enum.Parse<Page>((string)((Button)sender).Tag);
+        _page = page;
         PetsPage.Visibility = ShowWhen(_page == Page.Pets);
         VoicesPage.Visibility = ShowWhen(_page == Page.Voices);
         LayoutPage.Visibility = ShowWhen(_page == Page.Layout);
         PhotoPage.Visibility = ShowWhen(_page == Page.Photo);
+        GamesPage.Visibility = ShowWhen(_page == Page.Games);
         StyleSelected(PetsPageButton, _page == Page.Pets);
         StyleSelected(VoicesPageButton, _page == Page.Voices);
         StyleSelected(LayoutPageButton, _page == Page.Layout);
         StyleSelected(PhotoPageButton, _page == Page.Photo);
+        StyleSelected(GamesPageButton, _page == Page.Games);
         UpdatePreviewAnimation();
         RefreshVoiceAssets();
         if (_page == Page.Layout)
@@ -274,6 +263,10 @@ internal partial class MainInterfaceWindow : Window
         if (_page == Page.Photo)
         {
             RefreshPhotoPage();
+        }
+        if (_page == Page.Games)
+        {
+            OpenDesktopGames();
         }
     }
 
@@ -436,15 +429,35 @@ internal partial class MainInterfaceWindow : Window
     {
         if (PetFrom(sender) is { } pet)
         {
-            SelectPet(pet);
-            _showDetails = true;
-            UpdateLayoutMode();
-            if (_narrow)
-            {
-                DetailsScroll.ScrollToTop();
-                BackButton.Focus();
-                RefreshVoiceAssets();
-            }
+            ShowPetDetails(pet);
+        }
+    }
+
+    internal void OpenPetDetails(PetEntry pet)
+    {
+        NavigateTo(Page.Pets);
+        ShowPetDetails(pet);
+    }
+
+    private void OpenSelectedPetWithKeyboard(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && e.OriginalSource is ListBoxItem or ListBox && SelectedPet is { } pet)
+        {
+            e.Handled = true;
+            ShowPetDetails(pet);
+        }
+    }
+
+    private void ShowPetDetails(PetEntry pet)
+    {
+        SelectPet(pet);
+        _showDetails = true;
+        UpdateLayoutMode();
+        DetailsScroll.ScrollToTop();
+        if (_narrow)
+        {
+            BackButton.Focus();
+            RefreshVoiceAssets();
         }
     }
 
@@ -607,6 +620,7 @@ internal partial class MainInterfaceWindow : Window
         _voice.SetVolume(_app.Settings.VoiceVolumePercent);
         _voices = [];
         PreviewVoicePicker.ItemsSource = null;
+        PreviewVoicePicker.IsEnabled = false;
         PreviewVoiceStatus.Text = character is null ? string.Empty : "正在讀取語音…";
         RefreshVoiceHistory();
         var available = await _voice.GetAvailableAsync();
@@ -618,6 +632,7 @@ internal partial class MainInterfaceWindow : Window
         _voices = available.OrderBy(line => line.Id, StringComparer.Ordinal)
             .Select(line => new VoiceChoice(line)).ToArray();
         PreviewVoicePicker.ItemsSource = _voices;
+        PreviewVoicePicker.IsEnabled = _voices.Length > 0;
         PreviewVoicePicker.SelectedItem = _voices.FirstOrDefault(item => item.Line.Id == previous) ?? _voices.FirstOrDefault();
         PreviewVoiceStatus.Text = _voices.Length == 0 ? "此角色目前未安裝所選語言的配音。" : string.Empty;
         RefreshVoiceHistory();
@@ -762,10 +777,13 @@ internal partial class MainInterfaceWindow : Window
         private bool _wantsVisible;
         public event PropertyChangedEventHandler? PropertyChanged;
         internal PetEntry Pet { get; } = pet;
-        public string Name => $"小人 {Pet.Slot + 1} · {Pet.Session.Pack?.DisplayName ?? "尚未選擇角色"}";
+        public string SlotLabel => $"小人 {Pet.Slot + 1}";
+        public string CharacterName => Pet.Session.Pack?.DisplayName ?? "尚未選擇角色";
+        public string Name => $"{SlotLabel} · {CharacterName}";
         public string OutfitName => Pet.Session.Outfit?.Definition.DisplayName ?? "尚未選取造型";
         public bool HasOutfit => Pet.Window.HasOutfit;
-        public string Status => Pet.Window.ScenarioHidden ? "情境已隱藏" : Pet.Window.WantsVisible && HasOutfit ? "顯示中" : "已隱藏";
+        public bool IsShown => !Pet.Window.ScenarioHidden && Pet.Window.WantsVisible && HasOutfit;
+        public string Status => Pet.Window.ScenarioHidden ? "情境已隱藏" : IsShown ? "顯示中" : "已隱藏";
         public string VisibilityAction => Pet.Window.WantsVisible ? "隱藏" : "顯示";
         public ImageSource? Portrait { get; private set; } = pet.Window.Icon;
 
@@ -775,13 +793,13 @@ internal partial class MainInterfaceWindow : Window
             {
                 _outfit = Pet.Session.Outfit;
                 LoadPortrait();
-                Notify(nameof(Name), nameof(OutfitName), nameof(HasOutfit));
+                Notify(nameof(Name), nameof(CharacterName), nameof(OutfitName), nameof(HasOutfit));
             }
             if (_status != Status || _wantsVisible != Pet.Window.WantsVisible)
             {
                 _status = Status;
                 _wantsVisible = Pet.Window.WantsVisible;
-                Notify(nameof(Status), nameof(VisibilityAction));
+                Notify(nameof(Status), nameof(IsShown), nameof(VisibilityAction));
             }
         }
 

@@ -34,8 +34,15 @@ internal partial class WardrobeWindow : Window
     private OutfitChoice[] _outfits = [];
     private Button? _lastCharacterButton;
     private OutfitChoice? _modelSelection;
+    private double _characterScrollOffset;
+    private bool _resettingFilters;
     private bool _managingModel;
     private bool _charactersLoaded;
+
+    public static readonly DependencyProperty GalleryColumnsProperty = DependencyProperty.Register(
+        nameof(GalleryColumns), typeof(int), typeof(WardrobeWindow), new PropertyMetadata(1));
+
+    public int GalleryColumns => (int)GetValue(GalleryColumnsProperty);
 
     internal WardrobeWindow(PetSession? session, IReadOnlyList<CharacterPack> installedPacks,
         Func<bool> hardwareAccelerationEnabled, Random? blindBoxRandom = null)
@@ -69,6 +76,8 @@ internal partial class WardrobeWindow : Window
         else
         {
             Title = "ArkPet 模型影格";
+            PageHeading.Text = "模型影格";
+            SourceInitialized += (_, _) => WindowPlacement.CenterInWorkingArea(this);
         }
         Loaded += LoadCharacters;
     }
@@ -177,7 +186,7 @@ internal partial class WardrobeWindow : Window
 
     private void FilterCharacters(object sender, RoutedEventArgs e)
     {
-        if (Characters?.ItemsSource is { } items)
+        if (!_resettingFilters && Characters?.ItemsSource is { } items)
         {
             _blindBoxRequest?.Cancel();
             BlindBoxStatus.Text = string.Empty;
@@ -191,11 +200,43 @@ internal partial class WardrobeWindow : Window
     private bool MatchesStyle(CharacterPack pack, OutfitDefinition outfit) =>
         WardrobeStyles.Matches(pack.Id, outfit.Id, StyleFilter.SelectedValue as string ?? string.Empty);
 
+    private void ResizeGallery(object sender, SizeChangedEventArgs e) =>
+        SetValue(GalleryColumnsProperty, Math.Clamp((int)((e.NewSize.Width - 12) / 216), 1, 5));
+
+    private void ClearSearch(object sender, RoutedEventArgs e)
+    {
+        CharacterSearch.Clear();
+        CharacterSearch.Focus();
+    }
+
+    private void ResetFilters(object sender, RoutedEventArgs e)
+    {
+        _resettingFilters = true;
+        try
+        {
+            CharacterSearch.Clear();
+            ProfessionFilter.SelectedIndex = 0;
+            if (StyleFilter.Items.Count > 0)
+            {
+                StyleFilter.SelectedIndex = 0;
+            }
+        }
+        finally
+        {
+            _resettingFilters = false;
+        }
+        FilterCharacters(sender, e);
+        CharacterSearch.Focus();
+    }
+
     private void UpdateCharacterStatus()
     {
+        int count = Characters.Items.Count;
+        GalleryCount.Text = _charactersLoaded || count > 0 ? $"{count} 位角色" : string.Empty;
+        ResetFiltersButton.IsEnabled = CharacterSearch.Text.Length > 0 || ProfessionFilter.SelectedIndex > 0 || StyleFilter.SelectedIndex > 0;
         CharacterListStatus.Text = !_charactersLoaded ? "讀取角色素材…" :
-            _characters.Count == 0 ? "找不到可載入的角色素材" : "沒有符合篩選條件的角色";
-        CharacterListStatus.Visibility = Characters.Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            _characters.Count == 0 ? "找不到可載入的角色素材。" : "沒有符合條件的角色。可重設篩選後再搜尋。";
+        EmptyGallery.Visibility = count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private static CharacterChoice? FindCharacter(IEnumerable<CharacterPack> candidates, CancellationToken token)
@@ -228,12 +269,14 @@ internal partial class WardrobeWindow : Window
         }
 
         _lastCharacterButton = button;
+        _characterScrollOffset = CardsScroll.VerticalOffset;
         bool loadImages = character.Outfits is null;
         character.Outfits ??= character.Pack.Outfits.Select(outfit => new OutfitChoice(character.Pack, outfit)).ToArray();
         _outfits = character.Outfits.Where(choice => MatchesStyle(choice.Pack, choice.Outfit)).ToArray();
         Outfits.ItemsSource = _outfits;
         RefreshChoices(this, EventArgs.Empty);
         PageHeading.Text = character.DisplayName + "的造型";
+        CharacterFilters.Visibility = Visibility.Collapsed;
         CharacterPage.Visibility = Visibility.Collapsed;
         Outfits.Visibility = Visibility.Visible;
         BackButton.Visibility = Visibility.Visible;
@@ -271,18 +314,24 @@ internal partial class WardrobeWindow : Window
         }
     }
 
-    private void ShowCharacters(object sender, RoutedEventArgs e)
+    private void ShowCharacters(object sender, RoutedEventArgs e) => ShowCharacterGallery(restoreFocus: true);
+
+    private void ShowCharacterGallery(bool restoreFocus)
     {
-        PageHeading.Text = "選擇角色";
+        PageHeading.Text = _session is null ? "模型影格" : "衣櫃";
         BackButton.Visibility = Visibility.Collapsed;
         Outfits.Visibility = Visibility.Collapsed;
+        CharacterFilters.Visibility = Visibility.Visible;
         CharacterPage.Visibility = Visibility.Visible;
         Outfits.ItemsSource = null;
         _outfits = [];
         _modelSelection = null;
         ModelActions.Visibility = Visibility.Collapsed;
-        _lastCharacterButton?.Focus();
-        _lastCharacterButton?.BringIntoView();
+        CardsScroll.ScrollToVerticalOffset(_characterScrollOffset);
+        if (restoreFocus)
+        {
+            _lastCharacterButton?.Focus();
+        }
     }
 
     private static BitmapSource? LoadChibi(CharacterPack pack, OutfitDefinition outfit) =>
@@ -577,12 +626,22 @@ internal partial class WardrobeWindow : Window
         ModelStatus.Text = $"{names} · {(built ? "影格已建置" : "尚未建置")}";
     }
 
-    private void CloseOnEscape(object sender, KeyEventArgs e)
+    private void HandleShortcut(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Escape)
+        if (e.Key == Key.Escape && !StyleFilter.IsDropDownOpen)
         {
             e.Handled = true;
             Close();
+        }
+        else if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control && !StyleFilter.IsDropDownOpen)
+        {
+            e.Handled = true;
+            if (CharacterPage.Visibility != Visibility.Visible)
+            {
+                ShowCharacterGallery(restoreFocus: false);
+            }
+            CharacterSearch.Focus();
+            CharacterSearch.SelectAll();
         }
     }
 

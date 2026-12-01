@@ -5,9 +5,11 @@
              Focusable="False" IsHitTestVisible="False" MaxWidth="320" ClipToBounds="True">
     <UserControl.Resources>
         <Style x:Key="BubbleFrame" TargetType="Border">
-            <Setter Property="Padding" Value="12,8" />
-            <Setter Property="Background" Value="#F2262530" />
-            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Padding" Value="13,8" />
+            <Setter Property="Background" Value="#F213202A" />
+            <Setter Property="BorderBrush" Value="#779CEBD6" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="9" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding Theme, RelativeSource={RelativeSource AncestorType=local:SubtitleBubble}}" Value="rhodes">
                     <Setter Property="Background" Value="#F2152128" />
@@ -24,12 +26,13 @@
                 <DataTrigger Binding="{Binding Theme, RelativeSource={RelativeSource AncestorType=local:SubtitleBubble}}" Value="minimal">
                     <Setter Property="Background" Value="#B0000000" />
                     <Setter Property="Padding" Value="9,4" />
+                    <Setter Property="BorderThickness" Value="0" />
                     <Setter Property="CornerRadius" Value="2" />
                 </DataTrigger>
             </Style.Triggers>
         </Style>
         <Style x:Key="BubbleText" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="White" />
+            <Setter Property="Foreground" Value="{StaticResource UiText}" />
             <Setter Property="TextWrapping" Value="Wrap" />
             <Setter Property="TextAlignment" Value="Center" />
             <Style.Triggers>

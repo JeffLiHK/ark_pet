@@ -1,174 +1,179 @@
 <Window x:Class="ArkPet.Windows.Wardrobe.WardrobeWindow" x:ClassModifier="internal"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="ArkPet 衣櫃" Width="470" Height="588" MinWidth="290" MinHeight="240"
-        Background="#131B20" Foreground="#F5F5EE" FontFamily="Microsoft JhengHei UI, Segoe UI" FontSize="14"
-        UseLayoutRounding="True" PreviewKeyDown="CloseOnEscape">
+        Title="ArkPet 衣櫃" Width="768" Height="704" MinWidth="365" MinHeight="420"
+        Background="{StaticResource UiBackground}" Foreground="{StaticResource UiText}"
+        FontFamily="{StaticResource UiFont}" FontSize="14" UseLayoutRounding="True" PreviewKeyDown="HandleShortcut">
     <Window.Resources>
         <ItemsPanelTemplate x:Key="CardPanel">
-            <WrapPanel />
+            <UniformGrid Columns="{Binding GalleryColumns, RelativeSource={RelativeSource AncestorType=Window}}" />
         </ItemsPanelTemplate>
-        <Style x:Key="CardButton" TargetType="Button">
-            <Setter Property="Foreground" Value="#F5F5EE" />
-            <Setter Property="Background" Value="#263137" />
-            <Setter Property="BorderBrush" Value="#495A60" />
-            <Setter Property="BorderThickness" Value="2" />
-            <Setter Property="Padding" Value="3" />
-            <Setter Property="Margin" Value="0,0,12,12" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}"
-                                CornerRadius="9" SnapsToDevicePixels="True">
-                            <ContentPresenter />
-                        </Border>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
+        <Style x:Key="CardButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Background" Value="{StaticResource UiSurface}" />
+            <Setter Property="BorderBrush" Value="{StaticResource UiLine}" />
+            <Setter Property="Margin" Value="0,0,10,10" />
+            <Setter Property="Padding" Value="7" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="BorderBrush" Value="#93AAA7" />
-                </Trigger>
                 <DataTrigger Binding="{Binding IsCurrent}" Value="True">
-                    <Setter Property="BorderBrush" Value="#7EDEC3" />
+                    <Setter Property="BorderBrush" Value="{StaticResource UiAccent}" />
+                    <Setter Property="Background" Value="{StaticResource UiSelection}" />
                 </DataTrigger>
-                <Trigger Property="IsKeyboardFocused" Value="True">
-                    <Setter Property="BorderBrush" Value="#FFF2C2" />
-                </Trigger>
             </Style.Triggers>
         </Style>
-        <Style x:Key="BackButtonStyle" TargetType="Button" BasedOn="{StaticResource CardButton}">
-            <Setter Property="Margin" Value="0" />
-            <Setter Property="Padding" Value="10,5" />
-            <Setter Property="BorderThickness" Value="1" />
-        </Style>
         <Style x:Key="ProfessionFilterItem" TargetType="ListBoxItem">
-            <Setter Property="Background" Value="#263137" />
-            <Setter Property="BorderBrush" Value="#495A60" />
-            <Setter Property="Foreground" Value="#F5F5EE" />
+            <Setter Property="Foreground" Value="{StaticResource UiMuted}" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource UiFocusRing}" />
             <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Margin" Value="0,0,2,0" />
-            <Setter Property="MinHeight" Value="32" />
+            <Setter Property="Margin" Value="0,0,5,5" />
+            <Setter Property="MinHeight" Value="34" />
+            <Setter Property="MinWidth" Value="34" />
             <Setter Property="ToolTip" Value="{Binding Name}" />
             <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ListBoxItem">
-                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="1" CornerRadius="4">
+                        <Border x:Name="Chip" Background="{StaticResource UiSurface}" BorderBrush="{StaticResource UiControlLine}"
+                                BorderThickness="1" CornerRadius="6" Padding="7,5">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Chip" Property="Background" Value="{StaticResource UiRaised}" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Chip" Property="Background" Value="{StaticResource UiSelection}" />
+                                <Setter TargetName="Chip" Property="BorderBrush" Value="{StaticResource UiAccent}" />
+                                <Setter Property="Foreground" Value="{StaticResource UiAccent}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
-            <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="BorderBrush" Value="#93AAA7" />
-                </Trigger>
-                <Trigger Property="IsSelected" Value="True">
-                    <Setter Property="Background" Value="#35534E" />
-                    <Setter Property="BorderBrush" Value="#7EDEC3" />
-                </Trigger>
-                <Trigger Property="IsKeyboardFocused" Value="True">
-                    <Setter Property="BorderBrush" Value="#FFF2C2" />
-                </Trigger>
-            </Style.Triggers>
         </Style>
-        <RadialGradientBrush x:Key="PreviewBackground" Center="0.5,0.43" RadiusX="0.72" RadiusY="0.72">
-            <GradientStop Color="#63847C" Offset="0" />
-            <GradientStop Color="#293F40" Offset="1" />
-        </RadialGradientBrush>
-        <LinearGradientBrush x:Key="PortraitBackground" StartPoint="0,0" EndPoint="1,1">
-            <GradientStop Color="#455A59" Offset="0" />
-            <GradientStop Color="#253236" Offset="1" />
-        </LinearGradientBrush>
-        <LinearGradientBrush x:Key="PortraitCaptionShade" StartPoint="0,0" EndPoint="0,1">
-            <GradientStop Color="#0011191D" Offset="0" />
-            <GradientStop Color="#C511191D" Offset="0.67" />
-            <GradientStop Color="#F411191D" Offset="1" />
-        </LinearGradientBrush>
-        <Style x:Key="ImageStatus" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="#E2EAE6" />
-            <Setter Property="FontSize" Value="13" />
+        <Style x:Key="ImageStatus" TargetType="TextBlock" BasedOn="{StaticResource UiCaption}">
             <Setter Property="HorizontalAlignment" Value="Center" />
             <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="TextAlignment" Value="Center" />
         </Style>
-        <Style x:Key="SelectionStatus" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="#D6E4DF" />
-            <Setter Property="FontSize" Value="13" />
+        <Style x:Key="CardStatus" TargetType="TextBlock" BasedOn="{StaticResource UiCaption}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsCurrent}" Value="True">
-                    <Setter Property="Foreground" Value="#9BEBCE" />
+                    <Setter Property="Foreground" Value="{StaticResource UiAccent}" />
+                    <Setter Property="FontWeight" Value="SemiBold" />
                 </DataTrigger>
                 <DataTrigger Binding="{Binding HasError}" Value="True">
-                    <Setter Property="Foreground" Value="#FFD2A1" />
-                </DataTrigger>
-                <DataTrigger Binding="{Binding Status}" Value="">
-                    <Setter Property="Visibility" Value="Collapsed" />
+                    <Setter Property="Foreground" Value="{StaticResource UiWarning}" />
                 </DataTrigger>
             </Style.Triggers>
         </Style>
+        <DataTemplate x:Key="CardCaption">
+            <StackPanel Margin="6,10,6,6">
+                <TextBlock Text="{Binding DisplayName}" Style="{StaticResource UiSectionTitle}" Margin="0,0,0,2" />
+                <TextBlock Text="{Binding Status}" Style="{StaticResource CardStatus}" />
+            </StackPanel>
+        </DataTemplate>
     </Window.Resources>
-    <Grid Margin="22,16,16,6">
+    <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-        <Border BorderBrush="#405350" BorderThickness="0,0,0,1" Padding="0,0,6,11" Margin="0,0,0,14">
-            <DockPanel LastChildFill="True">
-                <Button x:Name="BackButton" DockPanel.Dock="Right" Style="{StaticResource BackButtonStyle}"
-                        Content="‹  角色列表" Click="ShowCharacters" Visibility="Collapsed" VerticalAlignment="Center"
-                        AutomationProperties.Name="返回角色列表" />
-                <TextBlock x:Name="PageHeading" Text="選擇角色" FontSize="23" FontWeight="SemiBold"
-                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-            </DockPanel>
+
+        <Border Background="{StaticResource UiRail}" BorderBrush="{StaticResource UiLine}" BorderThickness="0,0,0,1"
+                Padding="19,15,19,11">
+            <StackPanel>
+                <DockPanel>
+                    <Button x:Name="BackButton" DockPanel.Dock="Right" Click="ShowCharacters" Visibility="Collapsed"
+                            Style="{StaticResource UiQuietButton}" AutomationProperties.Name="返回角色列表" Margin="10,0,0,0">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Data="{StaticResource IconBack}" Style="{StaticResource UiIcon}" Margin="0,0,6,0" />
+                            <TextBlock Text="角色列表" />
+                        </StackPanel>
+                    </Button>
+                    <TextBlock x:Name="PageHeading" Text="衣櫃" Style="{StaticResource UiPageTitle}" Margin="0" VerticalAlignment="Center" />
+                </DockPanel>
+                <StackPanel x:Name="CharacterFilters" Margin="0,12,0,0">
+                    <Grid>
+                        <TextBox x:Name="CharacterSearch" Padding="35,6,39,6" MinHeight="39" TextChanged="FilterCharacters"
+                                 AutomationProperties.Name="搜尋角色名稱" ToolTip="搜尋角色名稱（Ctrl+F）" />
+                        <Path Data="{StaticResource IconSearch}" Style="{StaticResource UiIcon}" Stroke="{StaticResource UiMuted}"
+                              Margin="11,0,0,0" HorizontalAlignment="Left" IsHitTestVisible="False" />
+                        <TextBlock Text="搜尋角色名稱" Foreground="{StaticResource UiMuted}" Margin="35,0,0,0"
+                                   VerticalAlignment="Center" IsHitTestVisible="False">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Text, ElementName=CharacterSearch}" Value="">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <Button Click="ClearSearch" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,4,0"
+                                MinHeight="30" Width="30" Padding="0" AutomationProperties.Name="清除搜尋文字" ToolTip="清除搜尋文字">
+                            <Path Data="{StaticResource IconClose}" Style="{StaticResource UiIcon}" Width="12" Height="12" />
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource UiQuietButton}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Text, ElementName=CharacterSearch}" Value="">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                    </Grid>
+                    <StackPanel Margin="0,10,0,0">
+                        <ListBox x:Name="ProfessionFilter" Padding="0" Background="Transparent" BorderThickness="0" HorizontalAlignment="Left"
+                                 SelectedValuePath="Id" SelectionChanged="FilterCharacters" AutomationProperties.Name="職業篩選"
+                                 ItemContainerStyle="{StaticResource ProfessionFilterItem}" Margin="0,0,8,0"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled">
+                            <ListBox.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel />
+                                </ItemsPanelTemplate>
+                            </ListBox.ItemsPanel>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid>
+                                        <Image x:Name="ProfessionIcon" Source="{Binding Icon}" Width="18" Height="18" />
+                                        <TextBlock x:Name="AllLabel" Text="{Binding Name}" FontSize="13" Visibility="Collapsed"
+                                                   VerticalAlignment="Center" HorizontalAlignment="Center" />
+                                    </Grid>
+                                    <DataTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding Id}" Value="">
+                                            <Setter TargetName="ProfessionIcon" Property="Visibility" Value="Collapsed" />
+                                            <Setter TargetName="AllLabel" Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </DataTemplate.Triggers>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <WrapPanel Margin="0,3,0,0">
+                            <DockPanel x:Name="StyleFilterPanel" Margin="0,0,8,0" Visibility="Collapsed">
+                                <Label x:Name="StyleLabel" Content="風格" Target="{Binding ElementName=StyleFilter}"
+                                       Foreground="{StaticResource UiMuted}" Padding="0,0,8,0" VerticalAlignment="Center" />
+                                <ComboBox x:Name="StyleFilter" DisplayMemberPath="Name" SelectedValuePath="Id"
+                                          SelectionChanged="FilterCharacters" Width="124" MinHeight="34"
+                                          AutomationProperties.LabeledBy="{Binding ElementName=StyleLabel}" />
+                            </DockPanel>
+                            <Button x:Name="ResetFiltersButton" Content="重設篩選" Click="ResetFilters"
+                                    Style="{StaticResource UiQuietButton}" MinHeight="28" Padding="8,3" IsEnabled="False" />
+                            <TextBlock x:Name="GalleryCount" Style="{StaticResource UiCaption}" Margin="9,0,0,0" VerticalAlignment="Center" />
+                        </WrapPanel>
+                    </StackPanel>
+                </StackPanel>
+            </StackPanel>
         </Border>
-        <ScrollViewer x:Name="CardsScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto"
-                      HorizontalScrollBarVisibility="Disabled">
+
+        <ScrollViewer x:Name="CardsScroll" Grid.Row="1" Margin="19,12,8,4" VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled" SizeChanged="ResizeGallery">
             <Grid>
                 <StackPanel x:Name="CharacterPage">
-                    <Label x:Name="SearchLabel" Content="搜尋角色名稱" Target="{Binding ElementName=CharacterSearch}"
-                           Foreground="#D6E4DF" Padding="0,0,0,4" />
-                    <TextBox x:Name="CharacterSearch" Margin="0,0,12,6" Padding="7,4"
-                             Background="#263137" Foreground="#F5F5EE" BorderBrush="#495A60"
-                             CaretBrush="#F5F5EE" TextChanged="FilterCharacters"
-                             AutomationProperties.LabeledBy="{Binding ElementName=SearchLabel}" />
-                    <ListBox x:Name="ProfessionFilter" Margin="0,0,10,12" Padding="0" Background="Transparent"
-                             BorderThickness="0" SelectedValuePath="Id" SelectionChanged="FilterCharacters"
-                             AutomationProperties.Name="職業篩選" ItemContainerStyle="{StaticResource ProfessionFilterItem}"
-                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                             ScrollViewer.VerticalScrollBarVisibility="Disabled">
-                        <ListBox.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <UniformGrid Rows="1" />
-                            </ItemsPanelTemplate>
-                        </ListBox.ItemsPanel>
-                        <ListBox.ItemTemplate>
-                            <DataTemplate>
-                                <Grid>
-                                    <Image x:Name="ProfessionIcon" Source="{Binding Icon}" Width="20" Height="20" />
-                                    <TextBlock x:Name="AllLabel" Text="{Binding Name}" FontSize="11" Visibility="Collapsed"
-                                               VerticalAlignment="Center" HorizontalAlignment="Center" />
-                                </Grid>
-                                <DataTemplate.Triggers>
-                                    <DataTrigger Binding="{Binding Id}" Value="">
-                                        <Setter TargetName="ProfessionIcon" Property="Visibility" Value="Collapsed" />
-                                        <Setter TargetName="AllLabel" Property="Visibility" Value="Visible" />
-                                    </DataTrigger>
-                                </DataTemplate.Triggers>
-                            </DataTemplate>
-                        </ListBox.ItemTemplate>
-                    </ListBox>
-                    <DockPanel x:Name="StyleFilterPanel" Margin="0,0,12,12" Visibility="Collapsed">
-                        <Label x:Name="StyleLabel" Content="風格" Target="{Binding ElementName=StyleFilter}"
-                               Foreground="#D6E4DF" Padding="0,0,9,0" VerticalAlignment="Center" />
-                        <ComboBox x:Name="StyleFilter" DisplayMemberPath="Name" SelectedValuePath="Id"
-                                  SelectionChanged="FilterCharacters"
-                                  AutomationProperties.LabeledBy="{Binding ElementName=StyleLabel}" />
-                    </DockPanel>
                     <ItemsControl x:Name="Characters" ItemsPanel="{StaticResource CardPanel}"
                                   KeyboardNavigation.DirectionalNavigation="Cycle">
                         <ItemsControl.ItemTemplate>
@@ -176,51 +181,50 @@
                                 <Button Style="{StaticResource CardButton}" Click="ShowOutfits"
                                         AutomationProperties.Name="{Binding AccessibleName}"
                                         AutomationProperties.HelpText="{Binding PortraitStatus}">
-                                    <StackPanel Width="170">
-                                        <Grid Height="235" Background="{StaticResource PortraitBackground}" ClipToBounds="True">
-                                            <Rectangle RenderOptions.BitmapScalingMode="HighQuality">
-                                                <Rectangle.Fill>
-                                                    <ImageBrush ImageSource="{Binding Portrait}" Stretch="UniformToFill" AlignmentY="Top" />
-                                                </Rectangle.Fill>
-                                            </Rectangle>
-                                            <TextBlock Style="{StaticResource ImageStatus}" Text="{Binding PortraitStatus}" />
-                                        </Grid>
-                                        <StackPanel Margin="10,10,10,9">
-                                            <TextBlock Text="{Binding DisplayName}" FontSize="17" FontWeight="SemiBold"
-                                                       TextWrapping="Wrap" />
-                                            <TextBlock Text="{Binding Status}" Style="{StaticResource SelectionStatus}" Margin="0,3,0,0" />
-                                        </StackPanel>
+                                    <StackPanel>
+                                        <Border Height="212" Background="{StaticResource UiArtwork}" CornerRadius="7">
+                                            <Grid Margin="5" ClipToBounds="True">
+                                                <Image Source="{Binding Portrait}" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" />
+                                                <TextBlock Style="{StaticResource ImageStatus}" Text="{Binding PortraitStatus}" />
+                                            </Grid>
+                                        </Border>
+                                        <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource CardCaption}" />
                                     </StackPanel>
                                 </Button>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                    <TextBlock x:Name="CharacterListStatus" Margin="0,5,6,10" Foreground="#D6E4DF"
-                               Text="讀取角色素材…" TextWrapping="Wrap" />
+                    <Border x:Name="EmptyGallery" Style="{StaticResource UiCard}" Margin="0,0,10,10">
+                        <TextBlock x:Name="CharacterListStatus" Style="{StaticResource UiCaption}" Text="讀取角色素材…"
+                                   AutomationProperties.LiveSetting="Polite" />
+                    </Border>
                 </StackPanel>
                 <ItemsControl x:Name="Outfits" Visibility="Collapsed" ItemsPanel="{StaticResource CardPanel}"
                               KeyboardNavigation.DirectionalNavigation="Cycle">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <Button Style="{StaticResource CardButton}" Click="ApplyOutfit" AutomationProperties.HelpText="{Binding PortraitStatus}"
+                            <Button Style="{StaticResource CardButton}" Click="ApplyOutfit"
+                                    AutomationProperties.HelpText="{Binding PortraitStatus}"
                                     AutomationProperties.Name="{Binding AccessibleName}">
-                                <StackPanel Width="170">
-                                    <Grid Width="170" Height="170" Background="{StaticResource PreviewBackground}">
-                                        <Image Source="{Binding Preview}" Stretch="Uniform" Margin="2"
-                                               RenderOptions.BitmapScalingMode="HighQuality" />
-                                        <TextBlock Style="{StaticResource ImageStatus}" Text="{Binding PreviewStatus}" />
-                                    </Grid>
-                                    <Grid Height="235" ClipToBounds="True" Background="{StaticResource PortraitBackground}">
-                                        <Image Source="{Binding Portrait}" Stretch="UniformToFill"
-                                               RenderOptions.BitmapScalingMode="HighQuality" />
-                                        <TextBlock Style="{StaticResource ImageStatus}" Text="{Binding PortraitStatus}" Margin="0,0,0,52" />
-                                        <Border Height="128" VerticalAlignment="Bottom" Background="{StaticResource PortraitCaptionShade}" />
-                                        <StackPanel VerticalAlignment="Bottom" Margin="12,0,12,30">
-                                            <TextBlock Text="{Binding DisplayName}" FontSize="18" FontWeight="SemiBold"
-                                                       TextWrapping="Wrap" />
-                                            <TextBlock Text="{Binding Status}" Style="{StaticResource SelectionStatus}" Margin="0,3,0,0" />
-                                        </StackPanel>
-                                    </Grid>
+                                <StackPanel>
+                                    <Border Height="242" Background="{StaticResource UiArtwork}" CornerRadius="7">
+                                        <Grid Margin="5" ClipToBounds="True">
+                                            <Image Source="{Binding Portrait}" Stretch="Uniform" Margin="0,0,20,2"
+                                                   RenderOptions.BitmapScalingMode="HighQuality" />
+                                            <TextBlock Style="{StaticResource ImageStatus}" Text="{Binding PortraitStatus}" />
+                                            <Border VerticalAlignment="Bottom" HorizontalAlignment="Right"
+                                                    Background="{StaticResource UiRail}" BorderBrush="{StaticResource UiControlLine}"
+                                                    CornerRadius="8" BorderThickness="1" Width="73" Height="73" Margin="2"
+                                                    ToolTip="桌面小人預覽">
+                                                <Grid>
+                                                    <Image Source="{Binding Preview}" Stretch="Uniform" Margin="4"
+                                                           RenderOptions.BitmapScalingMode="HighQuality" />
+                                                    <TextBlock Style="{StaticResource ImageStatus}" Text="{Binding PreviewStatus}" Margin="4" />
+                                                </Grid>
+                                            </Border>
+                                        </Grid>
+                                    </Border>
+                                    <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource CardCaption}" />
                                 </StackPanel>
                             </Button>
                         </DataTemplate>
@@ -228,27 +232,32 @@
                 </ItemsControl>
             </Grid>
         </ScrollViewer>
-        <StackPanel x:Name="BlindBoxActions" Grid.Row="2" Visibility="Collapsed" Margin="0,8,6,8">
-            <WrapPanel>
-                <Button x:Name="BlindBoxButton" Style="{StaticResource BackButtonStyle}"
-                        Content="盲盒換裝" Click="DrawBlindBox" IsEnabled="False" />
-                <CheckBox x:Name="IncludeUnbuiltOutfits" Content="包含未建置造型" Margin="8,0,0,0"
-                          Foreground="#D6E4DF" VerticalAlignment="Center"
-                          Checked="ChangeBlindBoxOptions" Unchecked="ChangeBlindBoxOptions" />
-            </WrapPanel>
-            <TextBlock x:Name="BlindBoxCandidateCount" Foreground="#D6E4DF" Margin="0,5,0,0" TextWrapping="Wrap" />
-            <TextBlock x:Name="BlindBoxStatus" Foreground="#D6E4DF" TextWrapping="Wrap"
-                       AutomationProperties.LiveSetting="Polite" />
-        </StackPanel>
-        <StackPanel x:Name="ModelActions" Grid.Row="2" Visibility="Collapsed" Margin="0,8,6,8">
-            <TextBlock x:Name="ModelStatus" Foreground="#D6E4DF" TextWrapping="Wrap"
-                       AutomationProperties.LiveSetting="Polite" Margin="0,0,0,8" />
-            <WrapPanel>
-                <Button x:Name="BuildModelButton" Style="{StaticResource BackButtonStyle}"
-                        Content="建置影格" Click="BuildModel" />
-                <Button x:Name="DeleteModelButton" Style="{StaticResource BackButtonStyle}"
-                        Content="刪除影格" Click="DeleteModel" Margin="8,0,0,0" />
-            </WrapPanel>
-        </StackPanel>
+
+        <Border x:Name="BlindBoxActions" Grid.Row="2" Visibility="Collapsed" Padding="19,10"
+                Background="{StaticResource UiRail}" BorderBrush="{StaticResource UiLine}" BorderThickness="0,1,0,0">
+            <StackPanel>
+                <WrapPanel>
+                    <Button x:Name="BlindBoxButton" Style="{StaticResource UiPrimaryButton}" Content="盲盒換裝"
+                            Click="DrawBlindBox" IsEnabled="False" Margin="0,0,10,4" />
+                    <CheckBox x:Name="IncludeUnbuiltOutfits" Content="包含未建置造型" Foreground="{StaticResource UiText}"
+                              VerticalAlignment="Center" Checked="ChangeBlindBoxOptions" Unchecked="ChangeBlindBoxOptions" />
+                </WrapPanel>
+                <TextBlock x:Name="BlindBoxCandidateCount" Style="{StaticResource UiCaption}" />
+                <TextBlock x:Name="BlindBoxStatus" Style="{StaticResource UiCaption}" Foreground="{StaticResource UiAccent}"
+                           AutomationProperties.LiveSetting="Polite" />
+            </StackPanel>
+        </Border>
+        <Border x:Name="ModelActions" Grid.Row="2" Visibility="Collapsed" Padding="19,10"
+                Background="{StaticResource UiRail}" BorderBrush="{StaticResource UiLine}" BorderThickness="0,1,0,0">
+            <StackPanel>
+                <TextBlock x:Name="ModelStatus" Style="{StaticResource UiCaption}" Margin="0,0,0,7"
+                           AutomationProperties.LiveSetting="Polite" />
+                <WrapPanel>
+                    <Button x:Name="BuildModelButton" Style="{StaticResource UiPrimaryButton}" Content="建置影格"
+                            Click="BuildModel" Margin="0,0,8,4" />
+                    <Button x:Name="DeleteModelButton" Style="{StaticResource UiDangerButton}" Content="刪除影格" Click="DeleteModel" />
+                </WrapPanel>
+            </StackPanel>
+        </Border>
     </Grid>
 </Window>

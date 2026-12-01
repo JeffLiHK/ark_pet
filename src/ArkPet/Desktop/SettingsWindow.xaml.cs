@@ -35,6 +35,7 @@ internal partial class SettingsWindow : Window
         _installedArtwork = artwork?.Installation;
         _stopVoice = stopVoice;
         InitializeComponent();
+        SourceInitialized += (_, _) => WindowPlacement.CenterInWorkingArea(this);
 
         SizeOptions.ItemsSource = PetSettings.Sizes.ToArray();
         SizeOptions.SelectedItem = settings.SizePercent;
@@ -124,6 +125,23 @@ internal partial class SettingsWindow : Window
 
     internal event Action<PetSettings>? SettingsSelected;
 
+    private void ResizeSettings(object sender, SizeChangedEventArgs e)
+    {
+        if (SettingsTabs is not null)
+        {
+            SettingsTabs.TabStripPlacement = e.NewSize.Width < 640 ? Dock.Top : Dock.Left;
+        }
+    }
+
+    private void SettingsCategoryChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (e.Source == sender && sender is TabControl tabs &&
+            tabs.Template?.FindName("SettingsScroll", tabs) is ScrollViewer scroll)
+        {
+            scroll.ScrollToHome();
+        }
+    }
+
     internal void BringToFront()
     {
         // Let the context menu finish closing before asking Windows to activate settings.
@@ -191,6 +209,9 @@ internal partial class SettingsWindow : Window
 
     private void ShowSubtitleSample(PetSettings settings)
     {
+        bool enabled = settings.SubtitleLanguage != PetSettings.SubtitlesOff;
+        SubtitleSample.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
+        SubtitlesOffPreview.Visibility = enabled ? Visibility.Collapsed : Visibility.Visible;
         SubtitleSample.ApplyAppearance(settings.SubtitleTheme, settings.SubtitleFontFamily, settings.SubtitleSize, settings.SubtitleLanguage);
         SubtitleSample.Text = settings.SubtitleLanguage == PetSettings.Japanese
             ? "ドクター、今日もよろしくお願いします。"
@@ -422,11 +443,12 @@ internal partial class SettingsWindow : Window
         var manager = new WardrobeWindow(null, _modelPacks, () => _settings.HardwareAccelerationEnabled)
         {
             Owner = this,
-            Icon = Icon,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner
+            Icon = Icon
         };
         manager.ShowDialog();
     }
+
+    private void OpenVoiceResources(object sender, RoutedEventArgs e) => OpenResources(download: false);
 
     private async void DownloadVoice(object sender, RoutedEventArgs e) => await ManageVoiceAsync(sender, remove: false);
     private async void DeleteVoice(object sender, RoutedEventArgs e) => await ManageVoiceAsync(sender, remove: true);

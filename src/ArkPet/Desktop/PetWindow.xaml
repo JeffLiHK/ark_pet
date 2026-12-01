@@ -8,12 +8,17 @@
         UseLayoutRounding="True" SnapsToDevicePixels="True"
         MouseLeftButtonDown="StartGesture" MouseLeftButtonUp="EndGesture">
     <Window.ContextMenu>
-        <ContextMenu>
+        <ContextMenu FontFamily="{StaticResource UiFont}" FontSize="14">
             <MenuItem x:Name="MainInterfaceItem" Header="開啟主介面" />
             <MenuItem x:Name="WardrobeItem" Header="衣櫃…" Visibility="Collapsed" />
             <MenuItem x:Name="SettingsItem" Header="設定…" />
+            <Separator />
             <MenuItem Header="轉身" Click="TurnPet" />
             <MenuItem x:Name="PinWindowItem" Header="釘選至視窗" />
+            <MenuItem Header="置頂" IsCheckable="True"
+                      IsChecked="{Binding PlacementTarget.Topmost, RelativeSource={RelativeSource AncestorType=ContextMenu}, Mode=TwoWay}" />
+            <MenuItem Header="隱藏小人" Click="HidePet" />
+            <Separator />
             <MenuItem x:Name="AddPetItem" Header="新增一隻小人" />
             <MenuItem Header="丟出小點心">
                 <MenuItem x:Name="OriginiumTreatItem" Header="源石" />
@@ -21,9 +26,6 @@
                 <MenuItem x:Name="SnackTreatItem" Header="點心" />
             </MenuItem>
             <MenuItem x:Name="RemovePetItem" Header="移除這隻小人" Visibility="Collapsed" />
-            <MenuItem Header="置頂" IsCheckable="True"
-                      IsChecked="{Binding PlacementTarget.Topmost, RelativeSource={RelativeSource AncestorType=ContextMenu}, Mode=TwoWay}" />
-            <MenuItem Header="隱藏小人" Click="HidePet" />
         </ContextMenu>
     </Window.ContextMenu>
     <Grid x:Name="PetContent">
