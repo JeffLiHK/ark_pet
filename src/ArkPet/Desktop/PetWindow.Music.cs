@@ -13,6 +13,7 @@ public partial class PetWindow
     private static readonly TimeSpan SparkleInterval = TimeSpan.FromMilliseconds(420);
     private TimeSpan _nextMusicSparkle;
     private bool _musicFadingOut;
+    private Point _placedMusicHead;
 
     internal bool IsVoicePlaying => _voice.IsPlaying;
 
@@ -32,6 +33,10 @@ public partial class PetWindow
             _musicFadingOut = false;
             MusicPopup.IsOpen = true;
             MusicEffect.BeginAnimation(OpacityProperty, CreateMusicFade(1));
+        }
+        else if (_placedMusicHead != GetMusicHead())
+        {
+            RepositionMusicPopup();
         }
 
         if (!animate)
@@ -114,9 +119,10 @@ public partial class PetWindow
     private CustomPopupPlacement[] PlaceMusicPopup(Size effectSize, Size targetSize, Point offset)
     {
         const double gap = 5;
+        _placedMusicHead = GetMusicHead();
+        double center = _placedMusicHead.X * targetSize.Width;
+        double head = _placedMusicHead.Y * targetSize.Height;
         double artworkLeft = IsFlipped ? 1 - _artworkBounds.Right : _artworkBounds.Left;
-        double center = (artworkLeft + _artworkBounds.Width / 2) * targetSize.Width;
-        double head = _artworkBounds.Top * targetSize.Height;
         double sideY = head + 24 - effectSize.Height;
         return
         [
@@ -124,6 +130,13 @@ public partial class PetWindow
             new(new Point((artworkLeft + _artworkBounds.Width) * targetSize.Width + gap, sideY), PopupPrimaryAxis.Vertical),
             new(new Point(artworkLeft * targetSize.Width - effectSize.Width - gap, sideY), PopupPrimaryAxis.Vertical)
         ];
+    }
+
+    private Point GetMusicHead()
+    {
+        Point head = _player.HeadTop ??
+            new Point(_artworkBounds.Left + _artworkBounds.Width / 2, _artworkBounds.Top);
+        return IsFlipped ? new Point(1 - head.X, head.Y) : head;
     }
 
     private static DoubleAnimationUsingKeyFrames CreateMusicFade(double opacity) => new()

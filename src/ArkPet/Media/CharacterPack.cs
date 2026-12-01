@@ -371,13 +371,15 @@ internal sealed class CharacterPack
     private FrameClip DecodeClip(ClipDefinition clip, CancellationToken cancellationToken)
     {
         var frames = new BitmapSource[clip.FrameCount];
+        System.Windows.Point? headTop = null;
         for (int index = 0; index < frames.Length; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             frames[index] = DecodeFrame(clip, index);
+            headTop ??= ArtworkBounds.HeadTop(frames[index]);
         }
 
-        return new FrameClip(clip.Fps, frames);
+        return new FrameClip(clip.Fps, frames, headTop);
     }
 
     private BitmapSource DecodeFrame(ClipDefinition clip, int index)
@@ -447,7 +449,7 @@ internal sealed record OutfitDefinition(string Id, string DisplayName, string? P
 
 internal sealed record ClipDefinition(string Directory, int Fps, int FrameCount);
 
-internal sealed record FrameClip(int Fps, BitmapSource[] Frames);
+internal sealed record FrameClip(int Fps, BitmapSource[] Frames, System.Windows.Point? HeadTop);
 
 internal sealed record LoadedOutfit(OutfitDefinition Definition, IReadOnlyList<FrameClip> IdleClips, FrameClip? Touch,
     System.Windows.Point Anchor, Rect RestingBounds, BitmapSource? Preview, FrameClip? Move = null, FrameClip? Sleep = null, BitmapSource? Icon = null,

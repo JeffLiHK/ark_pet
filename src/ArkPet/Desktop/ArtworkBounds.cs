@@ -30,7 +30,65 @@ internal static class ArtworkBounds
         return new Rect((1 - width) / 2, (1 - height) / 2, width, height);
     }
 
-    internal static Int32Rect VisiblePixels(BitmapSource frame)
+    internal static Point? HeadTop(BitmapSource frame)
+    {
+        const byte minimumAlpha = 48;
+        byte[] pixels = ReadPixels(frame);
+        int width = frame.PixelWidth;
+        Int32Rect body = VisiblePixels(pixels, width, frame.PixelHeight, minimumAlpha);
+        if (body.IsEmpty)
+        {
+            return null;
+        }
+
+        // The densest part of the upper silhouette usually contains the head.
+        // Weight nearby columns so a wing or raised tail farther away has less influence.
+        int bandTop = body.Y + body.Height / 10;
+        int bandBottom = body.Y + Math.Max(body.Height / 3, body.Height / 10 + 1);
+        var columns = new int[body.Width];
+        for (int y = bandTop; y < bandBottom; y++)
+        {
+            for (int column = 0; column < columns.Length; column++)
+            {
+                byte alpha = pixels[(y * width + body.X + column) * 4 + 3];
+                if (alpha >= minimumAlpha)
+                {
+                    columns[column] += alpha;
+                }
+            }
+        }
+
+        int radius = Math.Max(2, body.Height / 5);
+        int bestScore = 0;
+        int firstBest = 0;
+        int lastBest = columns.Length - 1;
+        for (int column = 0; column < columns.Length; column++)
+        {
+            int score = 0;
+            for (int nearby = Math.Max(0, column - radius); nearby <= Math.Min(columns.Length - 1, column + radius); nearby++)
+            {
+                score += columns[nearby] * (radius + 1 - Math.Abs(nearby - column));
+            }
+            if (score > bestScore)
+            {
+                bestScore = score;
+                firstBest = column;
+            }
+            if (score == bestScore)
+            {
+                lastBest = column;
+            }
+        }
+
+        double center = body.X + (firstBest + lastBest + 1) / 2.0;
+        Rect area = FrameArea(frame);
+        return new Point(area.X + center * area.Width / width, area.Y + body.Y * area.Height / frame.PixelHeight);
+    }
+
+    internal static Int32Rect VisiblePixels(BitmapSource frame) =>
+        VisiblePixels(ReadPixels(frame), frame.PixelWidth, frame.PixelHeight, minimumAlpha: 1);
+
+    private static byte[] ReadPixels(BitmapSource frame)
     {
         BitmapSource bitmap = frame.Format == PixelFormats.Bgra32 || frame.Format == PixelFormats.Pbgra32
             ? frame
@@ -38,16 +96,21 @@ internal static class ArtworkBounds
         int stride = bitmap.PixelWidth * 4;
         var pixels = new byte[stride * bitmap.PixelHeight];
         bitmap.CopyPixels(pixels, stride, 0);
+        return pixels;
+    }
 
-        int left = bitmap.PixelWidth;
-        int top = bitmap.PixelHeight;
+    private static Int32Rect VisiblePixels(byte[] pixels, int width, int height, byte minimumAlpha)
+    {
+        int stride = width * 4;
+        int left = width;
+        int top = height;
         int right = 0;
         int bottom = 0;
-        for (int y = 0; y < bitmap.PixelHeight; y++)
+        for (int y = 0; y < height; y++)
         {
-            for (int x = 0; x < bitmap.PixelWidth; x++)
+            for (int x = 0; x < width; x++)
             {
-                if (pixels[y * stride + x * 4 + 3] != 0)
+                if (pixels[y * stride + x * 4 + 3] >= minimumAlpha)
                 {
                     left = Math.Min(left, x);
                     top = Math.Min(top, y);

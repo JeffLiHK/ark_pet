@@ -42,6 +42,7 @@ internal sealed class FramePlayer
     }
 
     internal bool HasOutfit => _outfit is not null;
+    internal Point? HeadTop => _clip?.HeadTop ?? _outfit?.Idle.HeadTop;
     internal bool HasTouchAnimation => _outfit?.Touch is not null;
     internal bool HasBattleAnimation => _outfit is { Attack: not null } or { Skill: not null };
     internal bool IsPlayingBattle => _playingTouch && _clip is not null &&
