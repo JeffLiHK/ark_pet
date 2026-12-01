@@ -98,23 +98,24 @@ public partial class PetWindow
     internal Point? ChaseTarget(Point cursor, Point feet, double distance)
     {
         if (_desktopActivity != DesktopActivity.Chase ||
-            !Screen.FromHandle(_handle).Bounds.Contains((int)cursor.X, (int)cursor.Y))
+            !Screen.FromHandle(_handle).Bounds.Contains((int)cursor.X, (int)cursor.Y) ||
+            !NativeMethods.GetWindowRect(_handle, out Bounds bounds))
         {
             return null;
         }
-        double scale = DesktopDpiScale;
-        double y = feet.Y;
-        if (Settings.PhysicsModeEnabled)
+
+        var area = GetActivityArea(out _);
+        var artwork = GetArtworkRect(bounds);
+        double left = area.Left + feet.X - artwork.Left;
+        double right = area.Right + feet.X - artwork.Right;
+        if (left > right)
         {
-            if (Math.Abs(feet.Y - cursor.Y) > 95 * scale)
-            {
-                return null;
-            }
+            return null;
         }
-        else if (NativeMethods.GetWindowRect(_handle, out Bounds bounds))
+
+        double y = feet.Y;
+        if (!Settings.PhysicsModeEnabled)
         {
-            var area = GetActivityArea(out _);
-            var artwork = GetArtworkRect(bounds);
             double top = area.Top + feet.Y - artwork.Top;
             double bottom = area.Bottom + feet.Y - artwork.Bottom;
             if (top > bottom)
@@ -123,9 +124,9 @@ public partial class PetWindow
             }
             y = Math.Clamp(cursor.Y, top, bottom);
         }
-        double offset = distance * scale;
-        Point near = new(cursor.X + (feet.X <= cursor.X ? -offset : offset), y);
-        Point far = new(2 * cursor.X - near.X, y);
+        double offset = distance * DesktopDpiScale * (feet.X <= cursor.X ? -1 : 1);
+        Point near = new(Math.Clamp(cursor.X + offset, left, right), y);
+        Point far = new(Math.Clamp(cursor.X - offset, left, right), y);
         return CanWalkTo(near) ? near : CanWalkTo(far) ? far : null;
     }
 
