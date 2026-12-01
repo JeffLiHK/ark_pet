@@ -98,14 +98,34 @@ public partial class PetWindow
     internal Point? ChaseTarget(Point cursor, Point feet, double distance)
     {
         if (_desktopActivity != DesktopActivity.Chase ||
-            !Screen.FromHandle(_handle).Bounds.Contains((int)cursor.X, (int)cursor.Y) ||
-            Math.Abs(feet.Y - cursor.Y) > 95 * DesktopDpiScale)
+            !Screen.FromHandle(_handle).Bounds.Contains((int)cursor.X, (int)cursor.Y))
         {
             return null;
         }
-        double offset = distance * DesktopDpiScale;
-        Point near = new(cursor.X + (feet.X <= cursor.X ? -offset : offset), feet.Y);
-        Point far = new(2 * cursor.X - near.X, feet.Y);
+        double scale = DesktopDpiScale;
+        double y = feet.Y;
+        if (Settings.PhysicsModeEnabled)
+        {
+            if (Math.Abs(feet.Y - cursor.Y) > 95 * scale)
+            {
+                return null;
+            }
+        }
+        else if (NativeMethods.GetWindowRect(_handle, out Bounds bounds))
+        {
+            var area = GetActivityArea(out _);
+            var artwork = GetArtworkRect(bounds);
+            double top = area.Top + feet.Y - artwork.Top;
+            double bottom = area.Bottom + feet.Y - artwork.Bottom;
+            if (top > bottom)
+            {
+                return null;
+            }
+            y = Math.Clamp(cursor.Y, top, bottom);
+        }
+        double offset = distance * scale;
+        Point near = new(cursor.X + (feet.X <= cursor.X ? -offset : offset), y);
+        Point far = new(2 * cursor.X - near.X, y);
         return CanWalkTo(near) ? near : CanWalkTo(far) ? far : null;
     }
 

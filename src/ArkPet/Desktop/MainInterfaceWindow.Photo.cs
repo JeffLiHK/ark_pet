@@ -12,7 +12,6 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using ArkPet.Windows.Media;
 using Microsoft.Win32;
 using static ArkPet.Windows.App;
@@ -99,7 +98,7 @@ internal partial class MainInterfaceWindow
             {
                 bool sticker = PhotoTrustStickers.IsChecked == true && pet.Pet.Session.Pack is { } pack &&
                     _app.GetCompanionship(pack.Id).HasBadge;
-                layers.Add(PhotoLayer.Create(pet.Frame!, pose.Clip, outfit.RestingBounds, outfit.Anchor,
+                layers.Add(PhotoLayer.Create(pose.Clip.Frames[0], pose.Clip, outfit.RestingBounds, outfit.Anchor,
                     pet.X, pet.Y, pet.Flipped, ReferenceEquals(pose.Clip, outfit.Touch), sticker));
             }
         }
@@ -259,32 +258,7 @@ internal partial class MainInterfaceWindow
         public double X { get => _x; set => Set(ref _x, value); }
         public double Y { get => _y; set => Set(ref _y, value); }
         internal LoadedOutfit? Outfit => _outfit;
-        internal BitmapSource? Frame { get; private set; }
-        public Pose? SelectedPose
-        {
-            get => _selectedPose;
-            set
-            {
-                if (_selectedPose == value)
-                {
-                    return;
-                }
-                // Materialize one pose frame without the decoder owned by the loading thread.
-                Frame = value is { } pose ? CopyFrame(pose.Clip.Frames[0]) : null;
-                Set(ref _selectedPose, value);
-            }
-        }
-
-        private static BitmapSource CopyFrame(BitmapSource source)
-        {
-            int stride = (source.PixelWidth * source.Format.BitsPerPixel + 7) / 8;
-            byte[] pixels = new byte[stride * source.PixelHeight];
-            source.CopyPixels(pixels, stride, 0);
-            BitmapSource copy = BitmapSource.Create(source.PixelWidth, source.PixelHeight, 96, 96,
-                source.Format, source.Palette, pixels, stride);
-            copy.Freeze();
-            return copy;
-        }
+        public Pose? SelectedPose { get => _selectedPose; set => Set(ref _selectedPose, value); }
 
         internal void RefreshOutfit()
         {

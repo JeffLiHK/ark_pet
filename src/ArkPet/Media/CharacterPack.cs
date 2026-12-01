@@ -383,14 +383,13 @@ internal sealed class CharacterPack
     private BitmapSource DecodeFrame(ClipDefinition clip, int index)
     {
         using var stream = File.OpenRead(ResolveFrame(clip, index));
-        var decoder = new PngBitmapDecoder(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
-        BitmapFrame frame = decoder.Frames[0];
+        // BitmapFrameDecode still consults its decoder's dispatcher when WPF draws it on another STA.
+        BitmapSource frame = DecodeBitmap(stream, width: 0, options: BitmapCreateOptions.PreservePixelFormat);
         if (frame.PixelWidth != _canvas.Width || frame.PixelHeight != _canvas.Height)
         {
             throw new InvalidDataException("The animation frame size differs from the character canvas.");
         }
 
-        frame.Freeze();
         return frame;
     }
 
@@ -404,12 +403,13 @@ internal sealed class CharacterPack
         return DecodeBitmap(stream, Math.Max(1, (int)Math.Floor(frame.PixelWidth * scale)));
     }
 
-    private static BitmapSource DecodeBitmap(Stream stream, int width)
+    private static BitmapSource DecodeBitmap(Stream stream, int width, BitmapCreateOptions options = BitmapCreateOptions.None)
     {
         var image = new BitmapImage();
         image.BeginInit();
         image.StreamSource = stream;
         image.CacheOption = BitmapCacheOption.OnLoad;
+        image.CreateOptions = options;
         image.DecodePixelWidth = width;
         image.EndInit();
         image.Freeze();
