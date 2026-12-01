@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Threading;
 using static ArkPet.Windows.App;
 using Screen = System.Windows.Forms.Screen;
 
@@ -10,7 +11,35 @@ namespace ArkPet.Windows.Desktop;
 
 internal partial class MainInterfaceWindow
 {
+    private readonly Dictionary<PetEntry, RaceChoice> _raceChoices = [];
+    private readonly DispatcherTimer _raceSetupTimer = new(DispatcherPriority.Background)
+    {
+        Interval = TimeSpan.FromMilliseconds(250)
+    };
     private double _raceDisplayScale = 1;
+    private bool IsRaceSetupActive => !_closed && RaceSetup.IsVisible && WindowState != WindowState.Minimized;
+
+    private void InitializeRaceSetup()
+    {
+        // Landing and reaction completion can change eligibility without a desktop state notification.
+        _raceSetupTimer.Tick += (_, _) => RefreshRaceEntrants();
+        RaceSetup.IsVisibleChanged += (_, _) => UpdateRaceSetupPolling();
+        StateChanged += (_, _) => UpdateRaceSetupPolling();
+    }
+
+    private void UpdateRaceSetupPolling()
+    {
+        if (IsRaceSetupActive)
+        {
+            RefreshRaceEntrants();
+            _raceSetupTimer.Start();
+        }
+        else
+        {
+            _raceSetupTimer.Stop();
+        }
+    }
+
     private void RefreshFurnitureControls()
     {
         string? previous = (FurnitureScreen.SelectedItem as DesktopScreenChoice)?.Screen.DeviceName;
@@ -89,10 +118,44 @@ internal partial class MainInterfaceWindow
         {
             return;
         }
-        var previous = (RaceEntrants.ItemsSource as RaceChoice[] ?? []).ToDictionary(row => row.Pet);
         _raceDisplayScale = DesktopRaceTrack.DisplayScale(choice.Screen.WorkingArea);
-        RaceEntrants.ItemsSource = _app.Pets.Where(pet => pet.Window.CanRaceOn(choice.Screen.DeviceName))
-            .Select(pet => previous.GetValueOrDefault(pet) ?? new RaceChoice(pet)).ToArray();
+        RefreshRaceEntrants();
+    }
+
+    private void RefreshRaceEntrants()
+    {
+        if (!IsRaceSetupActive || _app.IsRacing ||
+            RaceScreen.SelectedItem is not DesktopScreenChoice choice)
+        {
+            return;
+        }
+
+        PetEntry[] pets = _app.Pets.ToArray();
+        foreach (PetEntry removed in _raceChoices.Keys.Except(pets).ToArray())
+        {
+            _raceChoices.Remove(removed);
+        }
+
+        string display = choice.Screen.DeviceName;
+        var eligible = new List<RaceChoice>();
+        if (_app.CanPlayDesktopGames)
+        {
+            foreach (PetEntry pet in pets.Where(pet => pet.Window.CanRaceOn(display)))
+            {
+                string name = $"小人 {pet.Slot + 1} · {pet.Session.Pack?.DisplayName}";
+                if (!_raceChoices.TryGetValue(pet, out RaceChoice? row) || row.Name != name)
+                {
+                    row = row is null ? new RaceChoice(pet, name) : row with { Name = name };
+                    _raceChoices[pet] = row;
+                }
+                eligible.Add(row);
+            }
+        }
+
+        if (RaceEntrants.ItemsSource is not RaceChoice[] current || !current.SequenceEqual(eligible))
+        {
+            RaceEntrants.ItemsSource = eligible.ToArray();
+        }
         UpdateRaceCapacity();
     }
 
@@ -121,6 +184,7 @@ internal partial class MainInterfaceWindow
             if (error is not null)
             {
                 SetRaceStatus(error);
+                RefreshRaceEntrants();
             }
         }
     }
@@ -136,7 +200,6 @@ internal partial class MainInterfaceWindow
         RaceStatus.Text = status;
         RaceSetup.Visibility = ShowWhen(!_app.IsRacing);
         RaceCancel.Visibility = ShowWhen(_app.IsRacing);
-        UpdateRaceCapacity();
     }
 
     private static DesktopScreenChoice[] DesktopScreens() => Screen.AllScreens
@@ -145,9 +208,8 @@ internal partial class MainInterfaceWindow
     private sealed record DesktopScreenChoice(Screen Screen, string Name);
     private sealed record FurnitureRow(DesktopFurniture Item, string Description);
 
-    private sealed record RaceChoice(PetEntry Pet)
+    private sealed record RaceChoice(PetEntry Pet, string Name)
     {
-        public string Name => $"小人 {Pet.Slot + 1} · {Pet.Session.Pack?.DisplayName}";
         public bool Selected { get; set; } = true;
         public string Label { get; set; } = string.Empty;
     }

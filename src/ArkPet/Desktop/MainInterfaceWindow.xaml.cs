@@ -36,6 +36,7 @@ internal partial class MainInterfaceWindow : Window
     {
         _app = app;
         InitializeComponent();
+        InitializeRaceSetup();
         _voice = new PetVoicePlayer(subtitle =>
         {
             PreviewSubtitle.Text = subtitle ?? string.Empty;
@@ -49,6 +50,7 @@ internal partial class MainInterfaceWindow : Window
         Closed += (_, _) =>
         {
             _closed = true;
+            _raceSetupTimer.Stop();
             _app.FinishRace();
             _layoutSharingOperation?.Cancel();
             _voiceRequest++;
@@ -115,6 +117,7 @@ internal partial class MainInterfaceWindow : Window
         _refreshing = false;
         RefreshDetails();
         UpdateLayoutMode();
+        RefreshRaceEntrants();
         if (_page == Page.Layout)
         {
             RefreshLayoutPage();

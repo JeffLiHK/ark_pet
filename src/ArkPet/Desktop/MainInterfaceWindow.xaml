@@ -239,7 +239,7 @@
                                         </ItemsControl>
                                     </ScrollViewer>
                                     <WrapPanel>
-                                        <Button x:Name="RaceStart" Content="開始賽跑" Click="RaceStartClick" />
+                                        <Button x:Name="RaceStart" Content="開始賽跑" Click="RaceStartClick" IsEnabled="False" />
                                         <Button Content="重新整理" Click="RefreshRaceClick" />
                                     </WrapPanel>
                                 </StackPanel>

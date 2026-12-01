@@ -46,7 +46,7 @@ public partial class App
         }
     }
 
-    private bool CanPlayDesktopGames => !_exiting && !_sessionLocked &&
+    internal bool CanPlayDesktopGames => !_exiting && !_sessionLocked &&
         EffectiveScenario == DesktopScenario.Daily && !_effectiveAvoidance.PassThrough &&
         SystemParameters.ClientAreaAnimation;
 
