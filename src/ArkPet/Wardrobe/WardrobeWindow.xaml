@@ -233,7 +233,8 @@
                 <Button x:Name="BlindBoxButton" Style="{StaticResource BackButtonStyle}"
                         Content="盲盒換裝" Click="DrawBlindBox" IsEnabled="False" />
                 <CheckBox x:Name="IncludeUnbuiltOutfits" Content="包含未建置造型" Margin="8,0,0,0"
-                          VerticalAlignment="Center" Checked="ChangeBlindBoxOptions" Unchecked="ChangeBlindBoxOptions" />
+                          Foreground="#D6E4DF" VerticalAlignment="Center"
+                          Checked="ChangeBlindBoxOptions" Unchecked="ChangeBlindBoxOptions" />
             </WrapPanel>
             <TextBlock x:Name="BlindBoxCandidateCount" Foreground="#D6E4DF" Margin="0,5,0,0" TextWrapping="Wrap" />
             <TextBlock x:Name="BlindBoxStatus" Foreground="#D6E4DF" TextWrapping="Wrap"
