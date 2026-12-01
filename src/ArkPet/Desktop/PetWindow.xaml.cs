@@ -252,6 +252,8 @@ public partial class PetWindow : Window
         WardrobeItem.Click += (_, _) => open();
     }
 
+    internal void AddMainInterfaceCommand(Action open) => MainInterfaceItem.Click += (_, _) => open();
+
     internal void AddSettingsCommand(Action open) => SettingsItem.Click += (_, _) => open();
 
     internal void AddTreatCommands(Action<TreatKind> drop)

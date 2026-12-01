@@ -9,6 +9,7 @@
         MouseLeftButtonDown="StartGesture" MouseLeftButtonUp="EndGesture">
     <Window.ContextMenu>
         <ContextMenu>
+            <MenuItem x:Name="MainInterfaceItem" Header="開啟主介面" />
             <MenuItem x:Name="WardrobeItem" Header="衣櫃…" Visibility="Collapsed" />
             <MenuItem x:Name="SettingsItem" Header="設定…" />
             <MenuItem Header="轉身" Click="TurnPet" />

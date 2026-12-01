@@ -274,6 +274,7 @@ public partial class App : Application
         window.GetTrustVoiceRank = () => CompanionshipEnabled && PreferTrustVoice && session.Pack is { } pack
             ? GetCompanionship(pack.Id).TrustRank : 0;
         window.DragCompleted += (_, _) => TryPetInteraction(pet);
+        window.AddMainInterfaceCommand(OpenMainInterface);
         window.AddSettingsCommand(OpenSettings);
         window.AddTreatCommands(DropTreat);
         window.AddPetCommands(() => AddPet(pet), slot == 0 ? null : () => RemovePet(pet));
