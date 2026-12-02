@@ -1,212 +1,310 @@
-# ArkPet 桌面功能規劃
-
-以下依 `feedback/todo.md` 草稿的 24 項順序編號。第 12 項及第 21–24 項按已確認範圍編寫，其餘提案沿用草稿。各批次的相依、分工與整合驗收見 [子代理分派計畫](todo-delegation-plan.md)。
-
-**已完成**表示功能已接入開發版並通過 Release 建置。實機驗收另行記錄，公司電腦依零畫面規則執行。
-
-目前原始碼已有桌面情境、每隻小人的活動範圍、桌面配置與輪值、雙人互動、語音字幕和透明 PNG 合照。配置套用會先把所需造型全部載入，成功後才改動桌面。雙人互動目前由拖放觸發，選最近的可見小人，距離與高度仍須由新功能明確限制。 [主介面功能](../README.md#v190-新增與改善) · [配置套用](../src/ArkPet/App.Layout.cs#L220) · [雙人互動](../src/ArkPet/App.xaml.cs#L302)
-
-## 01 全螢幕與會議自動避讓
-
-**已完成**
-
-- **操作**　在「設定 → 一般 → 自動避讓」分別設定全螢幕和麥克風觸發。每項可選關閉、暫時隱藏、專注或滑鼠穿透，預設關閉。全螢幕建議暫時隱藏，麥克風建議專注。兩者同時觸發可同時套用，隱藏優先於顯示，專注與穿透可並用。解除後重新套用當下的手動情境、互動設定與各隻小人的顯示意願。
-- **實作**　在 `App` 區分手動情境與自動覆寫。用前景視窗的 DWM 邊界比對所在螢幕的完整矩形，容許約 2 個實體像素誤差，排除桌面、工作列、ArkPet 及最小化或被 DWM 隱藏的視窗。麥克風先驗證 Windows Core Audio 擷取端點的工作階段狀態，只讀取活躍狀態，並用實測覆蓋預設和非預設裝置。麥克風使用是會議的近似指標，也可能由錄音等程式觸發。以約 500 ms 輪詢或等效事件監聽，訊號持續 1 秒進入，消失 3 秒退出。首版全螢幕情境套用至所有小人。 [Core Audio 工作階段列舉](https://learn.microsoft.com/en-us/windows/win32/api/audiopolicy/nf-audiopolicy-iaudiosessionmanager2-getsessionenumerator) · [工作階段狀態](https://learn.microsoft.com/en-us/windows/desktop/CoreAudio/audio-session-events)
-- **驗收**　一般最大化可見工作列時維持原情境。瀏覽器全螢幕和全螢幕遊戲能進出避讓。另測自動隱藏工作列時的一般最大化，記錄尺寸判定有歧義的情況。兩訊號交錯時只解除已停止的覆寫。觸發期間手動隱藏的小人不會在恢復時出現。實測會議靜音、USB 麥克風拔除和裝置切換，並記錄可辨識的情況。擷取端點狀態若無法可靠取得，單獨交付全螢幕，麥克風選項維持待驗證。
-
-## 02 陣營與關係彩蛋互動
-
-**已完成**　首批包含德克薩斯與拉普蘭德的驚嘆號和本機可用台詞，以及企鵝物流的音符。
-
-- **操作**　在「我的小人」延伸「允許小人互動」。預設開啟，可個別關閉，兩隻都允許時才可觸發。已有配置明確儲存的選擇會保留。保留拖放觸發，新增自由模式下走近觸發。首版資料包含一組明確角色關係及一組同陣營規則，依序匹配角色對、同陣營、通用互動。角色用素材清單 ID 辨識，造型共用規則。可先用本機素材已核對的緘默德克薩斯（`1028-texas2`）及荒蕪拉普蘭德（`1038-whitw2`）驗證角色配對，特效先用驚嘆號。實際配音在確認台詞 ID 後加入。
-- **實作**　以無方向角色對查表，資料包含氣泡圖案、可選字幕與既有 `VoiceLine.Id`。雙方同屏、左右相距不超過約 90 DIP、腳底高度差不超過 30 DIP 才成立。自動觸發採每對約 30 秒冷卻，持續站在一起時等離開再進入。先過濾符合條件的對象，再選最近者。一次只播一方的語音，缺語音時仍可顯示氣泡。沿用現有互動動作與字幕生命週期，保留語言和專注設定。 [雙人互動入口](../src/ArkPet/App.xaml.cs#L302) · [小人互動條件](../src/ArkPet/Desktop/PetWindow.Activity.cs#L18)
-- **驗收**　調換兩者位置、任一方換裝、同畫面有第三隻或只有通用規則時，匹配結果一致。驗證較近但不符合條件的小人、遠距、隔一層視窗、隱藏、專注和語音缺檔。
-
-## 03 物理拋擲與小道具投餵
-
-**已完成**
-
-- **03A 拋擲**　物理模式下以鬆手前約 100 ms 的實際拖曳位置與單調時間估算速度。建議低於 120 DIP/s 的拖放照常垂直下落，初速度上限約 900 DIP/s。沿用現有重力與腳部碰撞點，在空中更新水平與垂直位置，只有下落時接住跨過的支撐面。落地後歸還自由模式控制，飛行期間暫緩雙人拖放互動。拋擲初版在該螢幕左右邊界止住水平位移，避免和跨螢幕傳送混用。 [下落與支撐面](../src/ArkPet/Desktop/PetWindow.Physics.cs#L26) · [鬆手入口](../src/ArkPet/Desktop/PetWindow.xaml.cs#L637)
-- **03B 投餵**　右鍵或通知區選「丟出小點心」，選源石、理智液或點心，在有效的桌面位置生成一件穿透滑鼠的小道具。小道具落在支撐面，最近且同一可達走面、會走路的自由模式小人取得目標，約 20 秒內無人撿便移除。每次只容許一件道具，由一隻小人撿走，拾取用互動或短暫氣泡表示。首版免用存檔，移除、隱藏、切情境或換裝時可釋放認領。
-- **驗收**　慢拖、快甩、向上甩、螢幕邊界及跨 DPI 拖曳都能穩定落地。兩隻同時靠近時，道具只被消耗一次。沒有可達小人、物理關閉或小人隱藏時，介面與逾時清除均正常。
-
-## 04 音樂節奏律動
-
-**已完成**
-
-- **操作**　在「設定 → 一般 → 自動避讓」開啟「隨系統音訊律動」，預設關閉。持續音訊會顯示五道隨音量起伏的彩色音波，明顯峰值會迸出星光，並帶動小人約 2 DIP 的垂直律動。安靜後淡出，停用、專注及隱藏時立即收起。關閉 Windows 動畫效果時顯示靜態音波。
-- **實作**　先用預設輸出端點的 `IAudioMeterInformation` 讀峰值，以背景服務約 25–50 ms 取樣，透過平滑、進出閾值與至少 250 ms 的觸發間隔排除短促聲響和閃動。此管線反映系統聲音，語音或影片也可能觸發。若節拍精度另有要求，下一步才評估 WASAPI loopback 在記憶體內分析短窗，演算法輸出只保留節拍事件。裝置切換時重新連線。 [Windows 音量峰值介面](https://learn.microsoft.com/en-us/windows/win32/api/endpointvolume/nn-endpointvolume-iaudiometerinformation) · [WASAPI loopback](https://learn.microsoft.com/en-us/windows/win32/coreaudio/loopback-recording)
-- **驗收**　用靜音、單一通知聲、合成節拍與連續音訊比對。驗證 ArkPet 播語音時暫停音波、切換耳機能恢復、停播約 2 秒內淡出，以及反覆開關後資源能釋放。另檢查靠近螢幕邊緣時的定位、點擊穿透及靜態音波。
-
-## 05 桌面小家具擺飾
-
-**已完成**
-
-- **操作**　在「我的小人 → 桌面配置」新增或移除最多兩件家具。首版用原創宿舍風紙箱和小椅子，可設在指定螢幕工作列上方或一角。家具類型、螢幕及工作區相對位置可保存在本機。缺少原螢幕時暫在主螢幕顯示。
-- **實作**　以不搶焦點、滑鼠穿透的 WPF 視窗呈現。家具提供坐點／互動點和佔用狀態。沿用 #03B 的目標走路能力。小人必須走到同一可達走面，椅子由一隻小人佔用，缺 Sit 片段則用通用互動。以腳底錨點對齊坐點，家具保持獨立於物理支撐列表。
-- **驗收**　同時兩隻到達時只有一隻佔椅。換螢幕、切情境、刪除家具、或佔用者被移除都能釋放家具。確認工作列按鈕可照常點擊。
-
-## 06 小隊排隊巡邏
-
-**已完成**
-
-- **操作**　在每隻非主要小人的詳情提供「跟隨隊長」。主要小人始終為隊長，隊列依加入或槽位順序固定，建議以槽位排序。首版支援同螢幕、同走面和彼此活動範圍相容的自由模式小人。
-- **實作**　用隊長近段走路軌跡及小人寬度決定排隊目標。轉向時重排目標，避免尾巴立即穿過隊長。隊長坐下後，隊員抵達各自位置再坐下，缺 Sit 則待機。拖曳或走面中斷時暫停個別隊員，回到可達範圍再加入。跟隨偏好存入 `SavedPet` 的可選欄位，舊配置預設關閉。 [配置模型](../src/ArkPet/DesktopLayout.cs#L6) · [自由模式更新](../src/ArkPet/Desktop/PetWindow.Roaming.cs#L97)
-- **驗收**　1、2、4 隻時有一致的前後間距，轉身時不重疊。拖開隊員後可重新加入。隱藏隊長、限制隊員活動範圍、關閉自由模式或切到專注時隊列妥善暫停。
-
-## 07 螢幕邊緣探頭
-
-**已完成**
-
-- **操作**　自由模式在螢幕左右側偶爾探頭，後續支援符合條件的前景視窗側邊。首版建議每隻至少間隔 60 秒，露出約三分之一個可見模型寬、維持約 3 秒。短點就縮回後回到原走面，從角色有效像素判定點擊。
-- **實作**　用可見圖像矩形判定可露出範圍，並以裁切或遮罩呈現探頭，在邊界保留足夠可點區。視窗側邊沿用 #08 的視窗快照與生命週期，視窗移動、最小化或關閉時立即結束。支援減少動畫或缺少特殊片段時採簡單的出入位移。探頭期間由 #07 控制位置，結束再還給原走路／物理流程。
-- **驗收**　主螢幕兩邊、相鄰螢幕邊緣、視窗移動及移除都能安全復位。點在裁掉的部分能繼續操作底下的視窗。專注／暫時隱藏時停止探頭。
-
-## 08 視窗釘選
-
-**已完成**
-
-- **操作**　小人右鍵或詳情可開啟「釘選至視窗」，從可見的應用程式視窗清單選目標。腳底維持與上緣的固定相對位置。提供「解除釘選」。最小化與切離目前虛擬桌面時暫時收起，關閉視窗時解除。首版釘選限當次執行。
-- **實作**　共用 `NativeMethods` 的 DWM 邊界查詢，獨立追蹤目標 HWND、程序身分和生命週期。用 `SetWinEventHook` 的程序外通知捕捉位置、最小化和銷毀，合併頻繁通知後更新 UI。釘選暫停自由走路及物理移動，手動拖曳先解除釘選。恢復顯示時同時檢查手動隱藏和自動避讓。注意視窗控制代碼重用、混合 DPI 與負座標。 [原生視窗查詢](../src/ArkPet/Desktop/NativeMethods.cs#L95) · [Windows 視窗事件](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwineventhook)
-- **驗收**　測試瀏覽器、編輯器、同程式兩個視窗、快速連續移動、跨屏、最小化、恢復、關閉和重新開啟。原視窗保持前景，遮擋關係遵守現有置頂偏好。視窗消失時小人回到有效桌面位置。
-
-## 09 陪伴紀錄與信賴里程碑
-
-**已完成**
-
-- **操作**　「我的小人」提供各角色的累計陪伴時間、有效摸摸次數及可選里程碑徽章。建議首批門檻為陪伴 1／10／50 小時及互動 10／50／200 次。首次使用由使用者開啟紀錄，之後可關閉、清除資料，或選擇把已解鎖貼紙加到合照。語音池調整另設預設關閉的選項，使用本機可用的台詞並維持現有收藏優先。
-- **實作**　以角色 ID 和單調時鐘按有可見小人的時段計算。同角色多開只累計一次時間，點擊個別小人各計一次。專注時仍可累計可見陪伴，所有小人收起、鎖屏及休眠期間不計時。計次從判定成功的短按入口發出，與配音成功分離。以獨立、版本化的本機檔定期和退出時原子存檔，建議每分鐘一次。換裝、隱藏和退出事件需先結算舊時段。貼紙沿用合照繪圖，動態格式可共用同一構圖快照。 [短按入口](../src/ArkPet/Desktop/PetWindow.xaml.cs#L637) · [合照繪圖](../src/ArkPet/Desktop/MainInterfaceWindow.Photo.cs#L67)
-- **驗收**　用可控時鐘驗證同角色雙開、造型切換、休眠與跨日時段。靜音和缺語音時仍計有效短按，拖曳與台詞試聽不計次。確認閾值只解鎖一次、重啟可讀回資料、清除後徽章與語音篩選同步。
-
-## 10 今日羅德島運勢籤
-
-**已完成**
-
-- **操作**　在「我的小人 → 桌面配置 → 今日輪值」增加「查看今日運勢」。可選擇在當天第一次成功載入輪值時顯示一次。手動查看取回同一結果。首批建議至少 12 支繁體中文原創短籤，含「宜」與「忌」，可適度搭配角色口吻。
-- **實作**　使用本機 `DateOnly`，在 `TryDailyRotationAsync` 成功後第一次抽取並保存日期、籤 ID、抽籤角色 ID 與是否已自動顯示。重啟或手動換裝仍顯示當日同一籤及原抽籤角色。輪值沒有可用造型時，顯示原有狀態，等輪值成功才出籤。常駐過午夜時，沿用目前每次啟動才切換輪值的規則。
-- **驗收**　當天重啟、手動換裝、午夜前後、候選全缺檔和舊版設定檔都能正常處理。開著設定視窗修改其他選項時，已保存的今日籤仍可取回。 [輪值入口](../src/ArkPet/App.Layout.cs#L24) · [設定回填](../src/ArkPet/App.xaml.cs#L392)
-
-## 11 滑鼠發呆陪伴
-
-**已完成**
-
-- **操作**　在自由模式增加「閒置時到游標旁休息」，預設關閉，建議可選 2／5／10 分鐘。符合條件時，由最接近且可達的一隻小人走到游標旁約 48 DIP，坐下、睡覺或待機。偵測到鍵盤或滑鼠活動後起身，短暫反應後恢復日常走路。
-- **實作**　一個共用的登入工作階段閒置來源，以 `GetLastInputInfo` 約每秒查詢一次，妥善處理 tick 回繞與工作階段鎖定。開始追蹤時讀取游標位置，沿用活動範圍、同走面條件與目標走路。鍵鼠資料只需最後輸入時間和目前游標座標。 [Windows 閒置輸入資訊](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getlastinputinfo)
-- **驗收**　鍵盤與滑鼠任一種輸入都能在約 1 秒內喚醒。雙螢幕游標、無 Sit／Sleep、游標在不可達視窗或鎖屏時，各自採正確的回退行為。
-
-## 12 合照匯出
-
-**已完成**　Windows x64 自包含測試包已用實際造型完成四種格式的匯出和解碼。 [驗收紀錄](testing-and-acceptance.md#windows-11-副螢幕實測)
-
-- **入口與格式。** 在「桌面合照」保留原有參與者、位置、姿勢、方向及 960 × 540 構圖，新增格式選單。PNG 是單張透明圖片，取目前預覽。GIF 是透明動畫、15 FPS，透明度以全透明或不透明呈現。WebM 是保留半透明邊緣的動畫、30 FPS。MP4 使用 H.264、30 FPS，匯出前選擇純色背景，預設白色。三種動態格式可選 3、4 或 5 秒，預設 3 秒，輸出皆為無聲。
-- **取幀與構圖。** 按下匯出時固定參與者、造型、片段、腳底錨點、位置、方向及繪製順序。由輸出時間 `t` 取片段的 `floor(t × clip.Fps)` 幀。待機、走路、坐下及睡覺循環播放，短互動播完停在末幀。抽出 `DrawPhoto` 的尺寸與錨點計算，讓預覽和匯出共用接受構圖快照的合成方法。匯出在背景 STA 執行緒使用已凍結的素材影格逐幀離屏合成。桌面換裝或移除小人後，匯出仍依開始時的構圖完成。
-- **編碼與檔案。** PNG 沿用 WPF 編碼。GIF 使用 FFmpeg 全局調色盤及透明索引。第一遍從同一快照逐幀建立調色盤，第二遍重繪並逐幀編碼，限制尖峰記憶體。WebM 使用 FFmpeg／libvpx 的 VP8 Alpha 路徑，從 WPF 預乘 Alpha 正確轉換到編碼器的輸入格式。MP4 使用 Windows Media Foundation，在所選背景合成後寫入 H.264。FFmpeg 隨 Windows x64 封裝固定版本，以無視窗模式執行，驗證來源、SHA-256、發佈授權文件與離線可用性。獨立匯出測試宿主可使用無視窗編解碼器，整個流程無須啟動 ArkPet。各格式獨立檢查編碼能力，缺少元件時在該格式旁顯示原因。匯出提供進度和取消，成品寫入目的地同目錄的暫存檔，完成後才替換。取消或錯誤時刪除暫存並保留既有檔案。 [FFmpeg 濾鏡文件](https://ffmpeg.org/ffmpeg-filters.html) · [FFmpeg 發佈授權](https://ffmpeg.org/legal.html) · [WebM Alpha 規格](https://wiki.webmproject.org/alpha-channel) · [Microsoft Media Foundation MPEG-4 支援](https://learn.microsoft.com/en-us/windows/win32/medfound/mpeg-4-support-in-media-foundation)
-- **驗收。** 用合成素材離屏匯出四種格式，解碼檢查尺寸、時長、幀率、幀序、正反方向和重疊順序。以亮暗背景比對 PNG 與 WebM 的半透明邊緣、GIF 的透明區和 MP4 的指定底色。測試取消、編碼器缺失、不可寫目錄、既有檔案保護及記憶體峰值。WebM 交付前須有實際解碼的 Alpha 驗收結果。
-
-## 13 字幕與氣泡主題
-
-**已完成**
-
-- **操作**　在「設定 → 語音與字幕」提供原有字幕樣式、羅德島風對話框、漫畫氣泡及極簡透明條。可選系統字體、12–24 DIP 字級，並選小人頭頂或同螢幕底部。提供一段不播音的設定預覽。
-- **實作**　以 XAML 樣式擴充現有 `VoiceBubble`，重用語音的顯示／清除回呼。位置用該螢幕工作區和實際 DPI 處理，底部字幕採每個螢幕一條，最新開始的字幕優先，舊字幕結束訊號不可清掉新字幕。頭頂模式和日語／繁中設定沿用現有邏輯。式樣、字體或字級不合法時回退至預設。提供 #02 可重用的非語音氣泡顯示入口。 [現有字幕置放](../src/ArkPet/Desktop/PetWindow.xaml.cs#L372)
-- **驗收**　測長日文與繁中、缺字體、文字換行、兩隻同屏、跨 DPI 拖曳、調整置頂、停止語音與關閉字幕。氣泡不得搶焦點、遮擋工作列操作或殘留。
-
-## 14 桌面配置分享
-
-**已完成**
-
-- **操作**　在「桌面配置 → 已儲存的小人配置」逐組匯出 `.arkpet-layout.json`。匯入時先顯示名稱、小人數、缺少造型及螢幕對應，可改名保存或確認套用。首版交付輕量設定檔，短代碼可以同一資料格式另加。
-- **實作**　定義獨立的 `schemaVersion` 及 `name`、`pets`。每隻只帶槽位、角色／造型 ID、螢幕對應、正規化腳底座標、置頂、可見、活動範圍、互動、方向和支援的配置偏好。以螢幕序位及主螢幕作映射，預覽會標出回退結果。限定匯入檔 64 KiB 和 16 隻小人，舊本機配置的既有容量沿用。驗證有限數、位置區間、各 enum、槽位唯一及必有槽位 0。名稱衝突時要求改名。重用造型預載與套用流程，處理未知角色、部分缺件及取消。 [配置模型](../src/ArkPet/DesktopLayout.cs#L6) · [配置套用](../src/ArkPet/App.Layout.cs#L220)
-- **驗收**　同機匯出再匯入能重現。另一台只有一個螢幕時，位置回到有效工作區。驗證舊／未知版本、異常槽位、過大檔案、缺造型和同名配置。套用未成功時維持原桌面。
-
-## 15 多螢幕藍門與紅門傳送
-
-**已完成**
-
-- **操作**　自由模式可開啟跨螢幕傳送。小人走到相鄰螢幕的左右邊緣時，先進藍門，再從紅門出來。門效各顯示約 1.1 秒，匯入後會使用《明日方舟》的立體門框與貼圖。活動範圍限制於一角或指定螢幕的小人保留限制。[素材匯入](architecture.md#跨螢幕傳送門素材)
-- **實作**　以實體螢幕矩形選目的螢幕，要求同方向且垂直範圍重疊。依來源工作區相對高度映射到目的工作區，從內側留出完整模型距離，重新讀取 DPI 與支撐。透過每隻約 5 秒冷卻避免立即來回。混合 DPI 時以目的螢幕的模型尺寸作復位檢查。
-- **驗收**　測單螢幕、左右正負座標、上下錯位、125%／150% DPI、螢幕在動畫中拔除，及物理模式落地。釘選、拖曳、疊羅漢或排隊中的小人遵守各自控制規則。 [活動範圍](../src/ArkPet/Desktop/PetWindow.Activity.cs#L65)
-
-## 16 環境亮度自適應描邊
-
-**已完成**　跟隨 Windows 深淺色模式。依背景取樣留在後續階段。
-
-- **操作**　在「設定 → 外觀」提供「手動」與「跟隨 Windows 深淺色模式」。自動模式以兩組可驗證的描邊與陰影強度呈現，關閉後立即套用原手動值。若要隨不同桌布和前景視窗實際改變，再加「依背景明暗」作為第二階段。
-- **實作**　主程式共用系統主題訊號，變更時才重算 `ApplyArtworkEffects` 的有效值。留意描邊或陰影由零切換時的視窗 padding，保住模型腳底位置。第二階段先驗證能取得背景附近的像素，使用少量不受自身模型影響的取樣點及遲滯閾值，取樣成功才改變顯示，失敗退回主題結果。 [描邊與陰影](../src/ArkPet/Desktop/PetWindow.xaml.cs#L117) · [縮放與邊距](../src/ArkPet/Desktop/PetWindow.xaml.cs#L524)
-- **驗收**　檢查 Windows 切換深淺色、手動值保留、切換時腳底固定、效果仍能看清且透明區可穿透。若追加背景模式，再測亮／暗桌布、前景視窗切換、高對比和邊界亮度不反覆抖動。
-
-## 17 戰鬥動作與技能彩蛋
-
-**已完成素材支援**　以合成影格驗證選用戰鬥片段。已核對的緘默德克薩斯、荒蕪拉普蘭德及霍爾海雅基建骨架只有原本的動作，這些造型會顯示戰鬥片段未提供。
-
-- **操作**　在小人詳情提供彩蛋開關，預設關閉。有可用片段時可短暫朝游標方向播普攻，或雙方允許互動時播切磋。冷卻建議至少 30 秒。沒有片段時提供明確的不可用狀態。
-- **實作**　先盤點可用素材、骨架是否相容及實際動畫名稱。現有 Spine 匯出固定需要五個基建片段，缺任一會中斷，而且全片段一起決定構圖。新增選用的 `attack`／`skill` 映射，讓缺片段可略過，選用裁切、掛點及快取版本要獨立驗證，基建模型的比例與穩定構圖沿用原流程。只有戰鬥骨架提供動作的角色需要另做一份素材原型，確認朝向、模型對齊及發布格式，再決定是否發佈。切磋可接 #02 互動。 [Spine 片段與清單](../src/ArkPet/Media/SpineFrameCache.cs#L24) · [現有匯出與構圖](../src/ArkPet/Media/SpineFrameRenderer.js#L56)
-- **驗收**　舊素材與舊快取可啟動。有片段的角色能按開關與冷卻觸發後回到原動畫。缺片段、拋擲中、隱藏或專注時，仍可照常使用小人。新快取不改變一般待機的高度。
-
-## 18 物理疊羅漢
-
-**已完成**　慢速落地、候選支撐面與越界規則已用合成座標檢查。
-
-- **操作**　物理模式下，把小人輕放在最上層小人的頭頂附近，就能繼續往上疊。堆疊高度受螢幕與活動範圍約束。底部走路時，上方以原有腳底對齊一起移動。拖走中間或底部、隱藏支撐者、撞到螢幕邊界時，解除不再受支撐的部分。
-- **實作**　依基準待機圖像定義穩定頭頂支撐點及寬度。放手時，若腳底在頭頂上下 16 DIP 內且速度符合輕放條件，先嘗試吸附。自然下落共用 #03A 的速度與下落區段。每隻最多一個支撐者及一個直接上方小人。建立前檢查支撐鏈及活動範圍，每幀從根到頂更新一次。
-- **驗收**　測腳底在頭頂略上或略下時放手、疊到第五隻以上、高速甩過頭頂、拖離中間、底部開始走動、換裝改變頭頂高度、混合 DPI、隱藏與移除。動畫靜止或移動時無持續抖動、穿透或漂浮。
-
-## 19 逗貓棒追逐
-
-**已完成**　使用游標旁的穿透圖示，可按 Esc、選單或等待逾時結束。
-
-- **操作**　從通知區或「我的小人」開啟，選源石或理智液。建議用跟在游標旁的穿透圖示呈現，Windows 游標照常操作。按 Esc、通知區再次點選或約 60 秒逾時可退出。
-- **實作**　以單一取樣來源讀取游標位置並更新追逐目標。同一螢幕上符合活動範圍且會走路的小人以各自偏移追逐，接近約 40 DIP 時停下看，間歇播放跳躍或互動片段。關閉物理模式時可向上下移動，目標會保留小人完整的可見範圍。開啟物理模式時沿有效支撐面移動，避免跨空。結束時移除圖示並恢復原本的走路與排隊偏好。全域 Esc 可先評估 Windows 快捷鍵註冊與衝突時的通知區退出。
-- **驗收**　跨螢幕、游標停住、切換專注、參與者移除、手動拖曳及關閉主介面都可正常處理。退出後無殘留圖示、快捷鍵或排隊狀態。
-
-## 20 桌面小人賽跑
-
-**已完成**　跑道倒數、順位和到達時間以固定種子重播驗證。沒有額外反應片段時，停步事件沿用待機動作。已在 Windows 11 副螢幕實測。 [驗收紀錄](testing-and-acceptance.md#windows-11-副螢幕實測)
-
-- **操作**　從「我的小人」選至少兩隻可見且可走的小人。參賽名單會隨狀態更新，同一隻小人再次符合資格時會恢復勾選和已輸入的選項。可輸入參加者名稱或午餐選項，依畫面可容納的跑道數排到同一個螢幕，倒數 3 秒。第一個過終點者勝，介面顯示小人、對應選項及順位，可中途取消。
-- **實作**　開跑前快照參賽者位置、朝向和活動狀態，以暫時的跑道控制位置。每隻使用相同的基準速度和事件機率，按可注入的隨機種子產生短暫加速、發呆或跌倒，缺片段用待機或通用反應。以腳底越過同一終點線的插值時間判定名次，同一時刻以事先抽出的平手順序決定。開始前顯示跑道容量，結束或取消時恢復原位置與偏好。
-- **驗收**　相同參賽者與種子重播會得同一結果，不因渲染 FPS 或模型尺寸偏向特定角色。驗證中途移除、避讓、螢幕變更和手動取消，跑道、倒數與暫時狀態都能清除。
-
-## 21 防擋視線自動讓位
-
-**已完成**
-
-- **入口與資格。** 在「設定 → 一般」新增「游標靠近時自動讓位」，預設關閉。開啟後依 #01 的有效情境判定，適用於日常情境中實際可見的小人，固定站位和自由模式都適用。專注、隱藏、有效滑鼠穿透或 Windows 關閉動畫時暫停。游標直接落在角色上時，可照常短按、右鍵或拖曳。
-- **移動。** 所有小人共用一個約 50 ms 的游標取樣。依據 `GetArtworkRect` 的可見圖像範圍和所在螢幕 DPI 計算距離。游標在圖像外 24 DIP 內停留 150 ms，又未按鍵或命中角色時，記錄原腳底點及朝向。優先橫移，以 48 DIP 為基準，依可用空間與游標間距調整距離。橫移無法讓開時，未啟用物理模式的小人也會嘗試上下移動。目的地須在活動範圍與同一螢幕內，保有至少 24 DIP 游標間距。開啟物理模式時，全段路徑須留在同一支撐面。無安全路線時保持原位。沿用 #03A 的目標走路入口。固定站位的小人也在取得臨時目標時啟動位置更新。有走路片段則播放，缺片段時以目前姿勢平滑移動。
-- **回位與中斷。** 游標離開原站位與讓位位置的外圍 64 DIP 達 600 ms 後，沿有效路徑回位，再交回自由模式或固定站位。回程遇游標重新靠近時暫停，回位後冷卻 2 秒。手動拖曳優先，開始拖曳即清除讓位狀態，放手位置成為新站位。釘選、飛行、疊羅漢、排隊、追逐及賽跑期間跳過讓位。切換情境、隱藏、換裝或支撐面失效時，取消臨時移動，原位仍有效才復位，否則交回既有位置復原流程。儲存桌面配置時使用讓位前的站位及朝向。
-- **驗收。** 用可控游標、時鐘、DPI 及支撐面驗證靠近、停留、退開和回位。涵蓋固定站位、自由模式、螢幕邊角、不同 DPI、多小人、拖曳中止、回程重新靠近，以及讓位期間儲存配置。真實點擊、透明穿透和跨螢幕結果另循無畫面驗收規則。
-
-## 22 衣櫃風格標籤與盲盒換裝
-
-**已完成**
-
-- **標籤與篩選。** 在衣櫃角色清單工具列新增單選「風格」，預設「全部」。首批分類為睡衣、泳裝、音律聯覺、冬季、戴眼鏡，同一造型可有多個標籤。標籤以 `CharacterId` 和 `OutfitId` 配對，放在程式內嵌資料，沿用現有職業對照表的做法。系列標籤依素材系列資料，外觀標籤按已核對的造型設定。未分類造型仍出現在「全部」。
-- **共同候選規則。** 名稱、職業、風格三個條件取交集。角色至少有一套符合風格的造型才顯示，點進角色後只列出該角色的符合造型。盲盒從目前全部篩選結果抽選，即使已打開某個角色的造型清單。等角色清單準備完成再開放抽選，沿用衣櫃的素材選擇順序，同一 `CharacterId` 與 `OutfitId` 組合只納入一次。介面顯示候選造型數，零候選時停用按鈕並提示可調整的條件。
-- **抽選與套用。** 只抽本機已安裝造型，預設限已建置，提供「包含未建置造型」擴大候選。排除目前造型及本次衣櫃工作階段已確認載入失敗的項目。每套造型機率相同，只抽一次，沿用 `PetSession.SelectAsync` 套用到開啟衣櫃的那隻小人。已有套用請求時停用盲盒。抽中待建置造型時顯示名稱及建置狀態。失敗或取消時保留原造型，使用者可再按一次抽選。成功後依一般手動換裝更新使用中標示及當日輪值狀態。
-- **驗收。** 驗證多標籤、三種篩選交集、無標籤本機包、零候選、唯一候選、待建置開關、素材缺損和切換選擇時的競爭。用固定種子核對候選與抽選結果，確認成功只更換指定小人的造型，失敗保留原造型。
-
-## 23 個人資料備份與還原
-
-**已完成**　已驗證隔離目錄的匯出、排程、核對、套用和取消。
-
-- **入口與資料。** 在「設定 → 一般 → 資料備份」提供「匯出備份」「選擇備份還原」及已排程時的「取消還原」。匯出 `.arkpet-backup.json`，第一版包含 `schemaVersion`、匯出時間和個人資料。資料涵蓋記憶桌面配置的開關（`RememberDesktopLayout`）、已保存的桌面位置與具名配置、語音收藏及優先播放偏好、輪值開關及候選名單，以及外觀、播放、語音字幕和玩法偏好。硬件加速、登入時啟動、安裝資源、快取和當日輪值結果沿用本機規則。檔案可由使用者自行放入 OneDrive 或 Dropbox。ArkPet 提供手動匯出與還原。
-- **預覽與排程。** 匯出、讀取、驗證、準備預覽及寫入待還原檔均以非同步流程處理。先驗證版本、大小上限 16 MiB、配置名稱、槽位唯一性、座標範圍和設定值。預覽列出配置、收藏、候選數量、將被替換的資料及缺少的造型。還原採整組替換個人資料，使用者確認後原子寫入待還原檔，顯示「下次啟動套用」。當次可繼續使用 ArkPet 或取消排程。素材缺失時保留備份中的 ID，啟動及套用配置時沿用原有素材回退與提示。顯示回退造型期間，桌面自動儲存要保留原先期望的造型 ID，直到使用者主動變更該造型。
-- **啟動與復原。** 下次由使用者啟動 ArkPet 時，在單一實例檢查之後、載入桌面之前，將已驗證的個人資料與當時的本機設定合併。使用 `PetSettingsStore` 擴充的原子寫入流程，保留套用前的設定副本，並在同一筆寫入記錄還原識別碼。若程式在提交後、清除待還原檔前中斷，下次用識別碼判斷已完成。驗證或寫入失敗時載入原設定，保留錯誤原因供使用者重試或取消。匯出和還原皆可離線完成。
-- **驗收。** 用隔離資料目錄做完整往返，涵蓋舊版設定、無資料、新電腦缺造型或螢幕、毀損或超限檔案、未知版本、排程取消、磁碟拒絕寫入，以及提交前後被中斷。核對已套用的備份只生效一次，硬件偏好和 Windows 啟動項保持本機值。
-
-## 24 清理久未使用的資源快取
-
-**已完成**　已在隔離目錄驗證 30 天界線、清理前重查、實際移除容量與殘留。掃描只接受有成功建置來源指紋的模型影格，舊快取在重新建置後才納入。
-
-- **入口與確認。** 在「設定 → 資源管理」的儲存用量旁新增「掃描久未使用的快取」。使用者按下後才在背景掃描，預覽列出受影響的角色與共用造型、下載配音語言、最近使用時間（無使用紀錄時顯示首次觀察時間）及估計容量。使用者可取消勾選個別項目，再按「確認清理」才刪除。掃描或關閉預覽本身不刪除任何資源。
-- **使用紀錄。** 以版本化本機檔原子保存 UTC 時間及資源安裝身分。未使用時間從可信的首次觀察及最近使用兩者中較晚者算起，嚴格超過 30 天才列入候選。舊資源缺紀錄或原紀錄損毀時從首次可信觀察起算，新建、重建或重新下載後重新起算。造型成功在桌面顯示時記錄使用，並在離開桌面或換下時更新。靜態瀏覽不延後清理日期。以成功播放事件記錄桌面配音、主介面試聽及收藏重播，依實際 `VoiceLine.Path` 對應受管下載包的安裝身分。
-- **動畫候選與保護。** 只列目前有效、採分離式資源格式且已有可離線重建影格的受管 Spine 安裝。以安裝 ID、角色 ID 與 Spine 模型 ID 分組，共用同一模型的造型列在同一筆。只要任一共用造型正在套用、已載入或待載入（含配置的暫存預載及預覽讀取），或被記憶的桌面配置、具名配置、輪值候選或當日輪值選擇引用，就保留該模型。清理範圍限於生成的影格快取。原始骨架與貼圖、立繪、圖示及隨附、手動匯入與舊版封裝資源均保留。
-- **配音候選與保護。** 獨立下載的配音以整個語言包為一筆。包內任一條語音近期播放、播放器正在開啟或播放該包的檔案，或包內含收藏的 `CharacterId` 與 `LineId`，即保留整包。收藏未區分語言，逐包用實際台詞清單比對。保留手動匯入和隨附配音、字幕及舊版封裝資源。
-- **互斥與安全路徑。** 將確認時的候選與身分當作上限。每項處理前，在與更新、建置、載入、預覽或配音播放及管理共用的協調層重查安裝身分、使用時間及保護狀態，略過已變更或不再符合資格的項目。Spine 與資源更新原有兩道互斥入口，由共同協調層約定順序，避免重入已持有的鎖，讀取或播放可在持有使用資格期間保護資源。刪除前驗證解析後的完整路徑位於該安裝預期的受管根目錄內，並拒絕路徑及刪除樹內的 Windows 重解析點（如 junction 或符號連結）。候選只從受管清單及安裝索引衍生。
-- **清除、復原與報告。** 影格先在同磁碟原子移出可用路徑，再刪除實體檔。配音沿用 `VoiceLibrary.Remove` 的明確移除狀態。重選造型可用保留的原始模型離線建置，配音可在資源管理重新聯網下載。取消在處理完當前項目後生效。逐項報告已清理、略過、失敗及殘留，分開顯示配音解除登記狀態與實際移除的檔案大小。已移出可用路徑但仍有實體殘留時，保留可辨識且能重試清除的狀態。
-- **驗收。** 用隔離測試目錄、可控 UTC 時鐘和模擬讀取及播放事件，測剛滿 30 天和超過一個時鐘刻度、舊紀錄缺失／損毀、新建／重建／重下載、兩款造型共用模型、桌面使用與靜態預覽的差異、播放來源與收藏保護整包。逐項覆蓋目前套用、待載入、配置預載、讀取預覽、記憶配置、具名配置和輪值的保護。模擬確認後發生播放、載入、更新或重新建置，驗證重查、取消、路徑前綴碰撞、重解析點、存取遭拒及移出後刪除失敗。核對實際移除的檔案大小、殘留可重試、來源與字幕完整，並用測試資源驗證離線建置及重新下載流程。驗收過程沿用下方零畫面規則。
-
-## 文件驗收與執行順序
-
-- **#12** 先離屏驗證編碼，再逐格式交付。**#21** 接在 #01 有效情境與 #03A 目標走路之後。**#22** 為獨立衣櫃工作。**#23** 與其他設定儲存改動依序整合。**#24** 先接好使用事件及資源協調層，再交付預覽與清理。核對兩份文件的 24 項編號、相依和交付條件一致。
-- **公司電腦全程零畫面驗收。** 只做靜態檢查、命令列建置、純邏輯自動測試和離屏渲染、編碼及解碼。禁止啟動 ArkPet、顯示任何測試介面或通知、變更前景、模擬鍵鼠輸入、播放音訊或擷取公司桌面畫面。需要可見視窗、實體螢幕或裝置的案例，只在另行獲授權的獨立環境使用測試宿主驗證。缺少該環境時記為「未驗收」。 [驗收指南](testing-and-acceptance.md)
+# 明日方舟全系列桌面家具與選擇介面重設計 — 實作計畫
+
+## Goal Description
+
+將 ArkPet 現有的桌面家具功能（目前僅內建 3 款寫死道具、上限 2 件、使用單一下拉選單新增）全面升級為**收錄《明日方舟》全部 2,920 件家具**的完整系統，並以《明日方舟》遊戲內的「先選系列 → 再選家具」邏輯重新設計 UI/UX：
+
+1. **完整官方素材與資料管線**：從本機解包資料表 `ArknightsGameResource/gamedata/excel/building_data.json` 與官服 assetbundle 清單 `artifacts/ark-six-star-work/cn-hot.json` 取得全部 **141 個官方主題系列**（2,529 件）與 **391 件無所屬系列散件／紀念品**（共 **2,920 件家具**，涵蓋坐類、臥類、桌櫃、裝飾、牆飾、燈具、地毯、吊頂、壁紙與地板），提取全部 **141 張系列主題封面**與 **2,912 張唯一家具圖檔**，經自動化精準去背與緊密裁切後輸出至 `local-data/release-images/furniture/`（與傳送門素材架構一致，自動納入 `BuildArtworkAssetRelease.ps1` 打包發佈）。
+2. **全新兩層式家具選擇介面（`FurniturePickerWindow`）**：沿用 ArkPet 羅德島深色主題與衣櫃的兩層下鑽體驗，提供**第一層「系列封面牆」→ 第二層「系列內家具列表」**，搭配全域搜尋（支援跨系列直接檢索單品家具）、官方主題分類與家具類型篩選標籤、虛擬化流暢捲動與非同步 LRU 縮圖載入，並支援連續放置與即時位置／尺寸預選。
+3. **擴充桌面放置與互動體驗**：將桌面同時放置上限放寬至 **20 件**；依家具官方格數尺寸與比例自動計算合適的桌面大小；支援**坐類（308 件）坐下互動**與**臥類（48 件）睡覺互動**；為桌面上的每件家具新增**右鍵選單**（邀請休息、水平翻轉、調整大小、開啟家具選擇、移除）；並相容遷移既有 `settings.json` 與個人資料備份。
+
+---
+
+## User Review Required
+
+> [!IMPORTANT]
+> **與工作區既有未提交變更的關係**
+> 目前 Git 工作區中有 14 個未提交檔案與 5 張新增的 `src/ArkPet/Desktop/PropIcons/*.png`（將小點心換成源石／理智液原圖、新增坐便器與家具拖曳功能）。本實作計畫將**直接建立在這些現有變更之上**，完整保留 `DIAMOND.png`、`ap_supply_lt_60.png`、既有拖曳邏輯與 3 張家具 PNG 作為無外部圖包時的內建備援。
+
+> [!NOTE]
+> **資源包發佈相容性（零破壞性變更）**
+> `scripts/BuildArtworkAssetRelease.ps1` 與 `AssetReleaseUpdater.cs` 現行 Schema 5 已支援打包與解壓 `images/**/*.png`（檔案上限 100,000、大小上限 2 GB；目前 `ArtPet-assets.zip` 僅 1,922 檔 / 254.7 MB，加入 ~3,060 張家具與封面 PNG 後預估總計約 4,980 檔 / ~290 MB）。將精簡後的家具目錄 JSON 作為 `EmbeddedResource` 內嵌於程式本體（約 450–600 KB），圖檔置於 `local-data/release-images/furniture/`，可完全相容現有更新流程且不讓 `ArkPet.exe` 膨脹。
+
+---
+
+## Architecture & UX Flow
+
+```mermaid
+flowchart LR
+    subgraph AssetPipeline["1. 解包與轉檔管線 (Python)"]
+        BD["building_data.json<br/>(141 系列 · 2,920 家具)"]
+        CN["cn-hot.json<br/>(fur_icon_0..10 + theme_ui)"]
+        TW["繁中翻譯<br/>(TW gamedata + OpenCC s2twp)"]
+        SCRIPT["ImportFurnitureAssets.py<br/>自動背景板建模去背 + 裁切"]
+        BD & CN & TW --> SCRIPT
+        SCRIPT -->|"~3,060 PNG (~30 MB)"| IMG["local-data/release-images/furniture/<br/>items/*.png & themes/*.png"]
+        SCRIPT -->|"~500 KB JSON"| CAT["src/ArkPet/Media/FurnitureCatalog.json<br/>(EmbeddedResource)"]
+    end
+
+    subgraph Runtime["2. 執行期載入與管理"]
+        LIB["FurnitureLibrary<br/>(目錄索引 + 路徑解析 + LRU 縮圖快取)"]
+        IMG & CAT --> LIB
+        SET["PetSettings<br/>(上限 20 件 + 舊 Kind 相容遷移)"]
+        APP["App.Furniture.cs<br/>(差異更新視窗 + 坐/睡/裝飾互動)"]
+        LIB & SET --> APP
+        APP --> PROP["DesktopPropWindow (≤20)<br/>(比例縮放 + 翻轉 + 右鍵選單)"]
+    end
+
+    subgraph UIUX["3. 重新設計的 UI / UX"]
+        MAIN["MainInterfaceWindow<br/>桌面配置 → 桌面家具卡片"]
+        TRAY["TrayIcon<br/>右鍵「桌面家具…」"]
+        PICKER["FurniturePickerWindow<br/>Level 1 系列封面牆 → Level 2 系列內家具"]
+        MAIN & TRAY & PROP --> PICKER
+        PICKER -->|"放置到桌面"| APP
+    end
+```
+
+---
+
+## Proposed Changes
+
+### 1. 官方解包與自動化去背管線
+
+透過一支獨立可重現的 Python 腳本提取所有家具與主題圖檔並產生繁體中文索引，遵循 [ImportPortalAssets.py](file:///c:/project/ark_pet/scripts/ImportPortalAssets.py) 與 [download-cn-bundles.py](file:///c:/project/ark_pet/artifacts/ark-six-star-work/download-cn-bundles.py) 的既有模式。
+
+#### [NEW] [ImportFurnitureAssets.py](file:///c:/project/ark_pet/scripts/ImportFurnitureAssets.py)
+
+1. **資料表解析與繁體中文化**：
+   - 讀取 `ArknightsGameResource/gamedata/excel/building_data.json` 的 `customData.themes`（141 個系列）、`customData.furnitures`（2,920 件家具）、`customData.types`（14 大類）與 `customData.subTypes`（40 細類）。
+   - 繁中名稱／描述處理：優先嘗試讀取／下載官方繁中服 `building_data.json`（支援 `--tw-building-data` 本機指定或從 `Kengxxiao/ArknightsGameData_YoStar` 抓取），缺失項目（官服較新內容）以環境既有的 `OpenCC('s2twp')` 轉換並套用方舟常用詞修正，確保全部 141 個系列名、2,920 個家具名與風味敘述均為自然繁體中文。
+   - 新增虛擬系列 `furni_set_standalone`（名稱：「散件與紀念家具」，`themeType: "STANDALONE"`），收錄 391 件 `themeId` 為空的獨立單品（危機合約旗幟、剿滅作戰獎章、活動單品、通用設施等）。
+2. **官方 AssetBundle 下載與解包**：
+   - 依 `artifacts/ark-six-star-work/cn-hot.json` 索引（亦支援 `--bundle-dir` 讀取本機已有解包檔），平行下載並以 MD5／檔案大小驗證：
+     - `spritepack/fur_icon_0.ab` ～ `spritepack/fur_icon_10.ab`（11 檔，合計 27.06 MB）
+     - `spritepack/building_diy_theme_ui_h1_0.ab`（1 檔，5.55 MB，內含全部 141 張 `226×169` 系列主題封面）
+   - 下載的原始 `.ab` 緩存於 Git 忽略的 `local-data/furniture-bundles/`，方便重跑而不重複下載。
+   - 使用 `UnityPy` + `arkprts.assets.bundle.decompress_lz4ak`（參考 `artifacts/ark-six-star-work/bundle-libs`）抽取所有 `Sprite` 圖像。
+3. **精準自動化去背與裁切演算法**（已驗證實測像素特性）：
+   - **背景板重建**：實測確認所有標準家具圖示皆繪製於像素級完全一致的 `226×169` 灰白漸層背景 $B(x, y)$（邊界像素差異為 `0`）。腳本會對所有標準家具圖示逐像素取眾數／中位數，還原 100% 精確的參考背景板 $B(x, y)$。
+   - **滿版磁磚識別**：對於 `category` 為 `WALL`（壁紙）或 `FLOOR`（地板），或四邊像素與 $B(x, y)$ 不吻合的圖示，標記 `isFullBleed = true` 並保留完整矩形紋理，不執行去背。
+   - **標準家具精準去背**：
+     - 自四邊邊界出發，對符合 $|I(x, y) - B(x, y)| \le \tau$ 的外圍背景執行連通域洪水填滿（Flood-Fill）設為全透明（因方舟家具圖示皆具完整深色漫畫外框，即使純白馬桶或白色沙發的內部也不會被誤清）。
+     - 處理外圍的柔和接地陰影與反鋸齒邊緣：對緊鄰背景且屬於中性灰暗化（$I \le B$、低飽和度）的像素，套用精確黑色陰影逆向混合公式 $\alpha = \operatorname{clamp}(1 - L_I / L_B)$ 轉為純黑半透明通道，去除灰白毛邊並保留柔和接地感；同時濾除過遠的極淡霧邊（$\alpha < 0.12$）。
+     - 對椅腳／桌腳之間的明顯封閉背景鏤空區域，檢查其與 $B(x, y)$ 的吻合度並清理鏤空透明區。
+   - **緊密裁切與錨點記錄**：依可見像素（$\alpha \ge 24$）計算緊密邊界框並裁切輸出（保留 1px 安全邊距），在目錄 JSON 中記錄裁切後的 `cropWidth`、`cropHeight` 與估算的 `restAnchorRatio`（依 `type`/`subType`：例如高腳椅 ~0.46、坐便器 ~0.48、一般靠背椅／沙發／凳子 ~0.38、床鋪 ~0.35）。
+   - **視覺抽驗拼圖**：腳本自動於 `local-data/furniture-bundles/preview-grid.png` 輸出一張 24 件代表性家具（含純白馬桶、多腿椅、沙發、雙層床、吊燈、海報、地毯、壁紙等）疊加在深色與淺色棋盤格上的檢視圖，供我們實際目視確認去背品質。
+4. **輸出檔案**：
+   - `local-data/release-images/furniture/items/<iconId>.png`（優化壓縮後的 RGBA PNG）
+   - `local-data/release-images/furniture/themes/<themeId>.png`（141 張系列主題封面 PNG）
+   - `src/ArkPet/Media/FurnitureCatalog.json`（內嵌目錄 JSON，結構精簡，確保大小在 ~500 KB 以內）
+
+#### [MODIFY] [ArkPet.csproj](file:///c:/project/ark_pet/src/ArkPet/ArkPet.csproj)
+- 將 `Media/FurnitureCatalog.json` 註冊為 `<EmbeddedResource Include="Media/FurnitureCatalog.json" LogicalName="ArkPet.FurnitureCatalog.json" />`（與 `CharacterProfessions.json`、`OutfitStyles.json` 一致）。
+- 保留現有 `<Resource Include="Desktop/PropIcons/*.png" />` 作為內建小點心與 3 款預設家具的備援圖檔。
+
+---
+
+### 2. 家具資料模型、資源載入與快取層
+
+建立獨立的資料模型與資源載入模組，將圖檔 I/O 與解碼完全移出 UI 執行緒（符合 `AGENTS.md` 編碼規範），並妥善管理 2,920 件圖檔的記憶體佔用。
+
+#### [NEW] [FurnitureCatalog.cs](file:///c:/project/ark_pet/src/ArkPet/Media/FurnitureCatalog.cs)
+- 定義強型別資料結構：
+  - `FurnitureThemeType`：`Initial`, `Normal`, `Event`, `Lucky`, `Linkage`, `Standalone`（對應中文標籤：`初始套組`、`常駐主題`、`活動主題`、`幸運掉落`、`聯動特別`、`散件與紀念`）。
+  - `FurnitureCategoryType`：對應遊戲內 14 類（`Floor`, `Carpet`, `Seating`, `Bedding`, `Table`, `Cabinet`, `Decoration`, `Wallpaper`, `WallDeco`, `WallLamp`, `Ceiling`, `CeilingLamp`, `Function`, `Interact`），並提供簡潔篩選群組名稱（例如「坐類」「臥類」「桌類」「櫃類」「裝飾」「牆飾」「燈具」「地毯」「吊頂」「壁紙與地板」）。
+  - `FurnitureInteractionMode`：`Sit`（`type == 2` 坐類，308 件）、`Sleep`（`type == 3` 臥類，48 件）、`React`（其餘地面／地毯家具）、`None`（牆飾、壁燈、吊頂、吊燈、壁紙、地板）。
+  - `FurnitureTheme`：`Id`, `Name`, `Description`, `ThemeType`, `SortId`, `FurnitureIds`, `IsStandalone`。
+  - `FurnitureDefinition`：`Id`, `IconId`, `ThemeId`, `Name`, `Description`, `Type`, `SubType`, `SubTypeName`, `Location`, `Category`, `GridWidth`, `GridDepth`, `GridHeight`, `Comfort`, `SortId`, `CropWidth`, `CropHeight`, `IsFullBleed`, `Interaction`, `RestAnchorRatio`。
+- 提供基準桌面尺寸計算公式 `ComputeBaseSizeDip(int petSizePercent, int itemScalePercent)`：
+  - 依 `GridWidth / GridDepth / GridHeight` 結合裁切後的實際長寬比計算自然尺寸（100% 時小型凳子／紙箱約 `44–54 DIP`，中型椅／桌／坐便器約 `50–68 DIP`，大型沙發／雙層床／書櫃約 `76–112 DIP`，壁紙／地板磚約 `68×51 DIP`），再乘以小人縮放比 `petSizePercent / 100.0`（或獨立基準）與單品縮放 `itemScalePercent / 100.0`，並限制在合理範圍內避免過小或佔滿螢幕。
+- 提供內建舊版 ID 對應表：
+  - `FurnitureKind.Box` → `"furni_warehouse_boxes_02"`
+  - `FurnitureKind.Chair` → `"furni_warehouse_chair_01"`
+  - `FurnitureKind.Toilet` → `"furni_prison_toilet_01"`
+
+#### [NEW] [FurnitureLibrary.cs](file:///c:/project/ark_pet/src/ArkPet/Media/FurnitureLibrary.cs)
+- 啟動時從 `ArkPet.FurnitureCatalog.json` 載入完整目錄，建立 `ById`、`ByTheme` 與搜尋索引（同時正規化常見異體字／大小寫）。
+- 圖檔根目錄解析（比照 [PortalArtwork.cs](file:///c:/project/ark_pet/src/ArkPet/Media/PortalArtwork.cs)）：
+  1. 優先檢查 `Path.Combine(ProjectStorage.DataDirectory, "release-images", "furniture")`
+  2. 其次檢查 `ManagedCharacterAssets.GetDirectory(installation)` 下的 `images/furniture`
+  3. 記錄 `HasImagePack`（檢查 `items/` 是否存在有效圖檔）；若缺少完整圖包，對 3 款預設家具回退載入內嵌的 `PropIcons/furni_*.png`（保留原有裁切效果作為安全降級）。
+- **執行緒安全有界 LRU 圖檔快取**（背景執行緒 `Task.Run` + `BitmapImage` `CacheOption = OnLoad` + `Freeze()`）：
+  - `LoadThemeCoverAsync(string themeId, CancellationToken)`：縮圖上限寬度 `240px`，LRU 上限 160 張。
+  - `LoadItemThumbnailAsync(FurnitureDefinition item, int decodeWidth, CancellationToken)`：供選擇器與已放置清單使用，LRU 上限 220 張，避免切換多個系列時記憶體累積。
+  - `LoadDesktopSprite(FurnitureDefinition item)`：供桌面 `DesktopPropWindow` 使用的原解析度去背 PNG。
+  - 提供 `ClearPreviewCaches()`，在 `FurniturePickerWindow` 關閉時釋放非使用中的預覽縮圖記憶體。
+
+---
+
+### 3. 設定持久化、上限放寬與備份相容性
+
+#### [MODIFY] [PetSettings.cs](file:///c:/project/ark_pet/src/ArkPet/PetSettings.cs)
+- 新增常數：
+  - `internal const int MaxFurnitureCount = 20;`
+  - `internal static ReadOnlySpan<int> FurnitureScales => [75, 100, 125, 150];`
+- 更新 `PetSettingsStore.Normalize`：
+  - 將上限從 `<= 2` 改為 `<= PetSettings.MaxFurnitureCount`（20 件），過濾無效項目而非整組清空（若單筆無效只略過該筆並保留其餘有效家具，且截斷至最多 20 件）。
+  - 自動將舊格式（只有 `Kind` 而無 `FurnitureId`）正規化遷移為對應的新格式 `FurnitureId`，並補齊有效的 `InstanceId`、`ScalePercent`（預設 `100`）與 `Flipped`（預設 `false`），同時將遷移後的 `Kind` 設為 `null` 使後續寫檔格式乾淨。
+
+#### [MODIFY] [PersonalBackup.cs](file:///c:/project/ark_pet/src/ArkPet/PersonalBackup.cs)
+- 檢查並更新 `PersonalBackups.Validate`：
+  - 確保新格式 `DesktopFurniture`（含 `FurnitureId`、`ScalePercent`、`Flipped`、`InstanceId`）能通過備份匯出與匯入驗證。
+  - 同時相容匯入舊版僅含 `Kind` 的個人備份檔（在比較 `normalized` 時正確處理舊欄位遷移與 `InstanceId` 補齊）。
+
+---
+
+### 4. 桌面家具視窗、互動擴充與生命週期管理
+
+#### [MODIFY] [DesktopPropWindow.xaml](file:///c:/project/ark_pet/src/ArkPet/Desktop/DesktopPropWindow.xaml) & [DesktopPropWindow.xaml.cs](file:///c:/project/ark_pet/src/ArkPet/Desktop/DesktopPropWindow.xaml.cs)
+- 保留 `TreatKind` 建構子與 `Originium` / `Sanity` / `Snack` 元素（供投餵與逗貓棒追逐使用）。
+- 將原本寫死的 3 個 `<Viewbox>` 替換為通用的動態家具顯示結構：
+  - `<Border x:Name="FurnitureFrame">`（平時透明無框；當 `IsFullBleed == true` 如壁紙／地板磚時套用圓角裁切與 1px 細邊框 `UiLine`，讓磁磚預覽更像擺飾卡）。
+  - `<Image x:Name="FurnitureImage" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" RenderTransformOrigin="0.5,0.5">` 搭配 `ScaleTransform` 控制水平翻轉（`ScaleX = flipped ? -1 : 1`）。
+  - 當找不到外部去背 PNG 且為 3 款舊道具之一時，回退套用內嵌 `PropIcons` 圖檔與原本的 `PathGeometry` 裁切。
+- 動態套用尺寸 `ApplyFurnitureAppearance(BitmapSource? sprite, FurnitureDefinition def, int petSizePercent, int scalePercent, bool flipped)`：可在不重建視窗的情況下即時更新大小與翻轉狀態，並保持腳底錨點不偏移。
+- **新增桌面家具右鍵 `ContextMenu`**（沿用 [PetWindow.xaml](file:///c:/project/ark_pet/src/ArkPet/Desktop/PetWindow.xaml) 的 Fluent Dark `MenuItem` 範本）：
+  - 標題列（不可點）：`{家具名稱} · {系列名稱}`
+  - 互動項目（依 `Interaction` 顯示）：`邀請小人坐下` 或 `邀請小人睡覺`
+  - `水平翻轉`（可勾選）
+  - `大小` 子選單：`75%` / `100%（標準）` / `125%` / `150%`
+  - `新增家具…`（開啟 `FurniturePickerWindow`）
+  - `移除此家具`
+- 在 `SetFurnitureDragEnabled(bool enabled)` 同步設定 `ContextMenuService.SetIsEnabled(this, enabled)`，確保關閉互動模式或進入避讓穿透時右鍵也會正常穿透。
+
+#### [MODIFY] [PetWindow.DesktopActivities.cs](file:///c:/project/ark_pet/src/ArkPet/Desktop/PetWindow.DesktopActivities.cs)
+- 新增 `internal bool HasFurnitureSleepAnimation => _player.CanSleep || _player.CanSit;`。
+- 將 `TrySitAtFurniture` 泛化為 `TryRestAtFurniture(RoamingAction action, double restHeightDip, int baseY)`：
+  - `action == RoamingAction.Sit`：使用 `RoamingAction.Sit`（需 `_player.CanSit`）。
+  - `action == RoamingAction.Sleep`：優先使用 `RoamingAction.Sleep`（若造型無 `Sleep` 影格則回退 `Sit`），並以床面高度對齊腳底偏移，讓小人自然躺上床鋪休息。
+  - 保留原有 `_beforeFurnitureSeat` 與 `_furnitureSeatOffset` 還原機制，確保起身、拖曳、換裝或移除家具時位置無殘留偏移。
+
+#### [MODIFY] [App.Furniture.cs](file:///c:/project/ark_pet/src/ArkPet/App.Furniture.cs) & [App.xaml.cs](file:///c:/project/ark_pet/src/ArkPet/App.xaml.cs)
+- **資料紀錄演進**：
+  ```csharp
+  internal sealed record DesktopFurniture(
+      string FurnitureId,
+      DesktopPosition Position,
+      int ScalePercent = 100,
+      bool Flipped = false,
+      Guid InstanceId = default,
+      [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+      FurnitureKind? Kind = null);
+  ```
+- **操作 API**：
+  - `AddFurniture(string furnitureId, string display, double x, double y, int scalePercent = 100)`（上限 20 件，自動分配 `Guid.NewGuid()` 作為 `InstanceId`）
+  - `RemoveFurniture(DesktopFurniture item)` / `ClearAllFurniture()`
+  - `ToggleFurnitureFlip(DesktopFurniture item)`
+  - `SetFurnitureScale(DesktopFurniture item, int scalePercent)`
+- **無閃爍差異更新（Reconcile）**：
+  - `ConfigureFurniture()` 改為依 `InstanceId` 比對現有 `_furniture`：已存在的視窗直接原地更新翻轉／縮放／位置；僅為新增項目建立視窗、僅為移除項目釋放認領並關閉視窗。
+  - 在 `App.UpdateSettings` 偵測到 `SizePercent` 改變時，同步調整已放置家具的尺寸。
+- **分級互動邏輯**：
+  - `Sit`（308 件）：點擊立即邀請最近可用小人坐下；自由模式下路過機率 `30%` 坐下休息 6–10 秒。
+  - `Sleep`（48 件）：點擊立即邀請最近可用小人睡覺；自由模式下路過機率 `30%` 躺下休息 8–12 秒。
+  - `React`（其餘地面／地毯家具）：自由模式路過以較低機率（`15%`）且較長冷卻（`25s`）靠近互動，避免同時擺放 10+ 件裝飾品時小人反覆停下觸發反應。
+  - `None`（牆飾、壁燈、吊頂、吊燈、壁紙、地板）：純粹視覺擺飾，不自動認領小人。
+- **單實例 `FurniturePickerWindow` 生命週期**：
+  - 在 `App.xaml.cs` 新增 `_furnitureLibrary`（啟動時初始化）、`_furniturePicker` 與 `OpenFurniturePicker()`，於 `OnExit` 關閉視窗，且家具清單變動時同步呼叫 `_mainInterface?.RefreshFurnitureControls()` 與 `_furniturePicker?.RefreshPlacementState()`。
+
+---
+
+### 5. 全新兩層式家具選擇介面與既有入口重設計
+
+#### [NEW] [FurniturePickerWindow.xaml](file:///c:/project/ark_pet/src/ArkPet/Desktop/FurniturePickerWindow.xaml) & [FurniturePickerWindow.xaml.cs](file:///c:/project/ark_pet/src/ArkPet/Desktop/FurniturePickerWindow.xaml.cs)
+
+視覺語言完全對齊 [InterfaceTheme.xaml](file:///c:/project/ark_pet/src/ArkPet/Desktop/InterfaceTheme.xaml) 與 [WardrobeWindow.xaml](file:///c:/project/ark_pet/src/ArkPet/Wardrobe/WardrobeWindow.xaml)（深色羅德島石墨底 `#101820`、卡片 `#182530`、青綠重點色 `#9CEBD6`、2 DIP 鍵盤焦點框與完整 `AutomationProperties`）：
+
+```text
+┌ 選擇桌面家具 · ArkPet ───────────────────────────────────────────── × ┐
+│ [Level 1：系列列表]                                  已放置 3／20 件  │
+│ ┌ 🔍 搜尋系列或家具名稱（Ctrl+F）────────────────────────────── [×] ┐ │
+│ [全部 142] [常駐 47] [活動 69] [幸運 16] [聯動 7] [初始 2] [散件 1]   │
+│ 排序：[遊戲內順序 ▼]   [重設篩選]   顯示 142 個系列 · 2,920 件家具     │
+│ （輸入搜尋字時顯示切換列：[按系列瀏覽 (N)] [直接顯示符合家具 (M)]）    │
+├───────────────────────────────────────────────────────────────────────┤
+│ ┌──────────────────┐ ┌──────────────────┐ ┌──────────────────┐        │
+│ │  [226×169 封面]  │ │  [226×169 封面]  │ │  [226×169 封面]  │  ▲     │
+│ │  [初始]  [12 件] │ │  [常駐]  [15 件] │ │  [活動]  [20 件] │  │ 虛  │
+│ │ 貨運倉庫         │ │ 邊線/純色簡約家居│ │ 快捷連鎖披萨店   │  │ 擬  │
+│ │ 各物流公司倉庫…  │ │ 薩米知名家居…    │ │ 深受龍門市民…    │  │ 化  │
+│ │ 含 1 可坐 · 1 睡 │ │ 含 2 可坐 · 1 睡 │ │ 含 4 可坐        │  ▼     │
+│ └──────────────────┘ └──────────────────┘ └──────────────────┘        │
+└───────────────────────────────────────────────────────────────────────┘
+
+點擊任一系列卡片 ──▶ 進入 Level 2（保留 Level 1 捲動位置）
+
+┌ 選擇桌面家具 · ArkPet ───────────────────────────────────────────── × ┐
+│ [← 返回系列列表]  [封面縮圖] 貨運倉庫 [初始]         已放置 3／20 件  │
+│                              各物流公司倉庫的基礎佈置。                │
+│ ┌ 🔍 在「貨運倉庫」內搜尋家具… ──────────────────────────────── [×] ┐ │
+│ [全部 12] [可坐下 1] [可睡覺 1] [桌類 1] [櫃類 1] [裝飾 5] [牆飾 3]   │
+├───────────────────────────────────────────────────────────────────────┤
+│ ┌─────────────┐ ┌─────────────┐ ┌─────────────┐ ┌─────────────┐       │
+│ │ [可坐]      │ │ [可睡]      │ │             │ │ [牆飾]      │  ▲    │
+│ │  [去背圖]   │ │  [去背圖]   │ │  [去背圖]   │ │  [去背圖]   │  │ 虛 │
+│ │ 紙箱小凳    │ │ 實用氣墊    │ │ 一個紙箱    │ │ 簽到表      │  │ 擬 │
+│ │ 凳子 · 3×2  │ │ 臥類 · 10×6 │ │ 收納 · 3×3  │ │ 牆飾 · 4×1  │  ▼    │
+│ └─────────────┘ └─────────────┘ └─────────────┘ └─────────────┘       │
+├───────────────────────────────────────────────────────────────────────┤
+│ [56×56 預覽] 紙箱小凳 [可坐下]   螢幕：[螢幕 1 ▼] 位置：[下方中央 ▼]  │
+│ 用紙箱改製的凳子，坐上去就會吱呀作響。  大小：[100% ▼]  [ 放置到桌面 ] │
+│ 狀態提示：已將「紙箱小凳」放置到螢幕 1，可在桌面自由拖曳調整位置。     │
+└───────────────────────────────────────────────────────────────────────┘
+```
+
+- **兩層導覽與鍵盤體驗**：
+  - Level 1 → 點擊任一系列進入 Level 2，記住 Level 1 的捲動偏移與焦點。
+  - Level 2 → 點擊「← 返回系列列表」、按 `Alt+Left` 或 `Esc` 回到 Level 1（在 Level 1 按 `Esc` 關閉視窗）；`Ctrl+F` 聚焦目前層級搜尋框。
+  - Level 2 中**單擊**卡片選取並於底部列顯示完整名稱、風味敘述、互動能力與放置控制；**雙擊**或按 `Enter` 立即放置。
+- **智慧預設位置**：
+  - 若使用者未手動切換位置，選取不同類型家具時自動建議合理落點：`CEILING`／`CEILINGLAMP` 預設「上方中央」，`WALL`／`POSTER`／`WALLPAPER` 預設「螢幕中央」，其餘地面／地毯家具預設「下方中央」（放置到桌面後皆可自由拖曳至任何角落）。
+- **虛擬化高效捲動**：
+  - 因「散件與紀念家具」單一系列即有 391 件、全域搜尋更可能命中上千件，採用**行分組虛擬化 `ListBox`**（`VirtualizingStackPanel.IsVirtualizing="True"`、`VirtualizationMode="Recycling"`、`ScrollUnit="Pixel"`，視窗縮放時動態依欄數重切行陣列），搭配可視容器觸發的非同步縮圖載入與取消權杖，確保開啟與捲動全程流暢。
+- **無圖包提示**：
+  - 若 `FurnitureLibrary.HasImagePack == false`，在頂部顯示溫和提示條（說明目前僅顯示內建 3 款圖檔，附「前往資源管理」按鈕開啟設定的資源管理頁）。
+
+#### [MODIFY] [MainInterfaceWindow.xaml](file:///c:/project/ark_pet/src/ArkPet/Desktop/MainInterfaceWindow.xaml) & [MainInterfaceWindow.DesktopActivities.cs](file:///c:/project/ark_pet/src/ArkPet/Desktop/MainInterfaceWindow.DesktopActivities.cs)
+- 重設計「桌面配置 → 桌面家具」卡片：
+  - 移除舊版 3 個寫死的下拉選單（`FurnitureType`、`FurnitureScreen`、`FurnitureSide`）。
+  - 頂部列：標題 `桌面家具` + 計數 `已放置 X／20 件` + 主按鈕 **`選擇並新增家具…`**（`UiPrimaryButton`，呼叫 `_app.OpenFurniturePicker()`）+ 次要危險按鈕 `全部移除`（放置數 > 0 時顯示）。
+  - 已放置清單（`FurnitureList`）：每筆改為精緻卡片列，包含 **48×48 去背縮圖**、**家具名稱**、**所屬系列＋互動標籤＋螢幕與座標（含翻轉／縮放標示）**，以及右側快捷按鈕 **`翻轉`** 與 **`移除`**。
+  - 空狀態提示：`尚未放置桌面家具。點擊「選擇並新增家具…」可瀏覽《明日方舟》全部 141 個主題系列與散件。`
+
+#### [MODIFY] [TrayIcon.cs](file:///c:/project/ark_pet/src/ArkPet/Desktop/TrayIcon.cs)
+- 在通知區右鍵選單的互動區段（緊鄰「丟出小點心」「逗貓棒追逐」）加入 **`桌面家具…`** 項目，直接呼叫 `_app.OpenFurniturePicker()`。
+
+---
+
+### 6. 文件更新
+
+#### [MODIFY] [README.md](file:///c:/project/ark_pet/README.md) & [docs/architecture.md](file:///c:/project/ark_pet/docs/architecture.md)
+- 更新 `README.md` 的「桌面家具」功能說明：涵蓋全系列選擇介面（先選系列再選家具）、20 件上限、坐下／睡覺互動、桌面家具右鍵翻轉／縮放／移除，以及從通知區與主介面開啟家具庫的方式。
+- 在 `docs/architecture.md` 補充家具素材匯入指令（`python scripts/ImportFurnitureAssets.py`）與 `local-data/release-images/furniture/` 結構說明（比照傳送門素材章節）。
+
+---
+
+## Verification Plan
+
+### Automated & Scripted Verification
+
+1. **解包與素材完整性驗證**（執行 `scripts/ImportFurnitureAssets.py` 後驗證）：
+   - 驗證 `src/ArkPet/Media/FurnitureCatalog.json` 精確包含 **142 個系列**（141 官方系列 + 1 散件系列）與 **2,920 件家具**，所有 ID 唯一且均對應有效的繁體中文名稱與系列 ID。
+   - 驗證 `local-data/release-images/furniture/themes/` 具齊全部 141 張主題封面 PNG，`items/` 具齊全部 2,920 件家具所參照的 `iconId` PNG，無 0 位元組或損壞圖片。
+   - 目視檢查腳本產出的 `preview-grid.png`（24 件多類型家具在深／淺棋盤格上的去背結果），確認純白馬桶、多腿椅、沙發、吊燈、壁紙等皆無背景殘留或內框破損。
+2. **專案編譯驗證**：
+   ```powershell
+   dotnet build ArkPet.slnx -c Release
+   ```
+   確認無任何編譯錯誤或 nullable 警告新增。
+3. **資料邏輯、遷移與效能程式化檢查**（擴充隔離驗證工具）：
+   - 驗證舊版 `settings.json`（含 `kind: 0/1/2`）與舊版 `PersonalBackup` 匯入後可無縫遷移為 `furni_warehouse_boxes_02` / `furni_warehouse_chair_01` / `furni_prison_toilet_01`。
+   - 驗證新格式 `DesktopFurniture`（含 `ScalePercent`、`Flipped`、`InstanceId`）在 0 件、1 件、20 件與超限（25 件截斷至 20 件）下的 `PetSettingsStore.Normalize` 與 `PersonalBackups` 匯出／驗證往返。
+   - 驗證 `FurnitureCatalog` 搜尋（系列名、家具名、類型篩選）與尺寸計算對全 2,920 件資料皆回傳合理有限值（無 `NaN`、無溢位）。
+
+### Manual Verification (Windows Desktop App)
+
+執行 `dotnet run --project src/ArkPet/ArkPet.csproj -c Debug` 進行實機驗收：
+
+1. **兩層選擇介面流程（Level 1 → Level 2）**：
+   - 從「我的小人 → 桌面配置 → 選擇並新增家具…」及通知區「桌面家具…」皆能開啟 `FurniturePickerWindow`（單實例不重複開窗）。
+   - Level 1 正常顯示 142 張系列封面卡，切換主題分類標籤（常駐／活動／幸運／聯動／初始／散件）與排序正常，捲動流暢不卡頓。
+   - 搜尋列輸入系列關鍵字（如「咖啡」）與家具關鍵字（如「坐便器」、「沙發」），測試「按系列瀏覽」與「直接顯示符合家具」切換。
+   - 點擊任一系列進入 Level 2，確認返回按鈕與 `Esc` 能回到 Level 1 並保留原本捲動位置。
+   - 進入「散件與紀念家具」（391 件），測試快速捲動與類型篩選標籤（如「牆飾」、「可坐下」）的流暢度。
+2. **放置、上限與互動**：
+   - 連續放置多件不同類型家具（坐類椅子／坐便器、臥類床鋪、普通裝飾、牆飾、吊燈、壁紙磚），確認比例合理、背景透明無灰邊且維持在桌面小人後方圖層。
+   - 驗證放置達 20 件時「放置到桌面」正確停用並顯示上限提示；移除後可繼續新增。
+   - 點擊坐類家具確認附近小人走過來坐下；點擊臥類家具確認附近小人走過來睡覺（無睡姿時回退坐姿）。
+   - 拖曳家具至新位置／跨螢幕，並透過**桌面家具右鍵選單**測試水平翻轉、切換大小（75%–150%）與移除；確認重啟程式後所有家具、位置、翻轉與縮放設定完整保留。
+3. **高 DPI 與主介面同步**：
+   - 確認「我的小人 → 桌面配置」中的已放置清單即時同步縮圖、名稱、座標、翻轉狀態與移除操作，且在 100%／125% DPI 下排版清晰無截斷。
