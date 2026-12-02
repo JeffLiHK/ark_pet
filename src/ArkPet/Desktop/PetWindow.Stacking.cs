@@ -1,5 +1,6 @@
 using System;
 using System.Windows;
+using PixelPoint = System.Drawing.Point;
 using Screen = System.Windows.Forms.Screen;
 using Bounds = ArkPet.Windows.Desktop.NativeMethods.WindowBounds;
 
@@ -16,31 +17,51 @@ public partial class PetWindow
         _scenario == DesktopScenario.Daily && !IsPinned && !HasScreenEdgeActivity &&
         !_dragging && _throwDisplay is null && !HasDesktopActivity;
 
-    private bool TryLandOnPet(System.Drawing.Rectangle display, int x, double fromY, double toY,
-        double minimumY, double speed, DesktopSurface? surface)
+    private bool TryPlaceOnPet(double releaseSpeed)
+    {
+        if (!CanStack || releaseSpeed > DesktopStackRules.MaximumLandingSpeedDip ||
+            !NativeMethods.GetWindowRect(_handle, out Bounds bounds))
+        {
+            return false;
+        }
+
+        var feet = GetFeet(bounds);
+        var display = Screen.FromPoint(PixelPoint.Round(feet)).Bounds;
+        double tolerance = DesktopStackRules.PlacementToleranceDip * NativeMethods.GetDpiForWindow(_handle) / 96.0;
+        return TryLandOnPet(display, feet.X, feet.Y - tolerance, feet.Y + tolerance, placementY: feet.Y);
+    }
+
+    private bool TryLandOnPet(System.Drawing.Rectangle display, double x, double minimumY, double maximumY,
+        DesktopSurface? surface = null, double? placementY = null)
     {
         if (!CanStack || _press is not null || _support is not null || IsStacked ||
-            !DesktopStackRules.IsGentleLanding(fromY, toY, speed) ||
             Application.Current is not App app)
         {
             return false;
         }
 
         PetWindow? best = null;
-        double bestY = surface?.Top ?? double.PositiveInfinity;
+        double surfaceY = surface?.Top ?? double.PositiveInfinity;
+        double bestScore = double.PositiveInfinity;
         foreach (var entry in app.Pets)
         {
             PetWindow candidate = entry.Window;
             if (candidate == this || !candidate.CanStack || candidate._press is not null || candidate._stackAbove is not null ||
-                !candidate.HasStackSupportBelow() || Screen.FromHandle(candidate._handle).Bounds != display ||
                 !candidate.TryGetStackSeat(out Point seat, out double halfWidth) ||
-                !DesktopStackRules.CrossesSeat(fromY, toY, seat.Y, x, seat.X, halfWidth, minimumY, bestY) ||
-                !StackFitsAt(seat))
+                seat.Y >= surfaceY || !display.Contains((int)Math.Floor(seat.X), (int)Math.Floor(seat.Y)) ||
+                !DesktopStackRules.ReachesSeat(minimumY, maximumY, seat.Y, x, seat.X, halfWidth))
+            {
+                continue;
+            }
+
+            // A hand placement targets the nearest head. Gravity takes the first surface crossed.
+            double score = placementY is { } y ? new Vector(x - seat.X, y - seat.Y).LengthSquared : seat.Y;
+            if (score >= bestScore || !candidate.HasStackSupportBelow() || !StackFitsAt(seat))
             {
                 continue;
             }
             best = candidate;
-            bestY = seat.Y;
+            bestScore = score;
         }
 
         if (best is null)
@@ -59,11 +80,10 @@ public partial class PetWindow
 
     private bool HasStackSupportBelow()
     {
-        int depth = 1;
         PetWindow root = this;
         while (root._stackBelow is { } below)
         {
-            if (++depth >= DesktopStackRules.MaximumPets || !below.CanStack)
+            if (!below.CanStack)
             {
                 return false;
             }
@@ -146,13 +166,17 @@ public partial class PetWindow
 
     private void BreakStack()
     {
-        _stackAbove?.BreakStack();
-        if (_stackBelow is { } below)
+        for (PetWindow? pet = this; pet is not null;)
         {
-            below._stackAbove = null;
-            _stackBelow = null;
-            _beforeStack = null;
-            ResetPhysicsPosition();
+            PetWindow? above = pet._stackAbove;
+            if (pet._stackBelow is { } below)
+            {
+                below._stackAbove = null;
+                pet._stackBelow = null;
+                pet._beforeStack = null;
+                pet.ResetPhysicsPosition();
+            }
+            pet = above;
         }
     }
 }

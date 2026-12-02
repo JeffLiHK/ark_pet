@@ -23,11 +23,10 @@ public partial class PetWindow
     private int? _lastPhysicsTop;
     private DesktopSurface? _support;
 
-    private bool TryStartThrow(DragMotion motion)
+    private bool TryStartThrow(double x, double y)
     {
         if (!Settings.PhysicsModeEnabled || !SystemParameters.ClientAreaAnimation ||
-            !NativeMethods.GetWindowRect(_handle, out WindowBounds bounds) ||
-            !motion.TryGetVelocity(out double x, out double y))
+            !NativeMethods.GetWindowRect(_handle, out WindowBounds bounds))
         {
             return false;
         }
@@ -102,7 +101,8 @@ public partial class PetWindow
         DesktopSurface? nextSupport = nextY >= contactY
             ? DesktopSurface.FindSupport(display, surfaceX, contactY, nextY, minimumTop, _support, now)
             : null;
-        if (TryLandOnPet(display, surfaceX, contactY, nextY, minimumTop, nextSpeed, nextSupport))
+        if (DesktopStackRules.IsGentleLanding(contactY, nextY, nextSpeed) &&
+            TryLandOnPet(display, contactX, Math.Max(minimumTop, contactY - 1), nextY, nextSupport))
         {
             return;
         }

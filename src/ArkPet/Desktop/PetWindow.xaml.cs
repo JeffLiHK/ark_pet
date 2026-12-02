@@ -729,9 +729,14 @@ public partial class PetWindow : Window
         StopGesture();
         DesktopStateChanged?.Invoke(this, EventArgs.Empty);
 
-        if (dragged && !TryStartThrow(press.Motion))
+        if (dragged)
         {
-            DragCompleted?.Invoke(this, EventArgs.Empty);
+            bool hasVelocity = press.Motion.TryGetVelocity(out double x, out double y);
+            if (TryPlaceOnPet(hasVelocity ? Math.Sqrt(x * x + y * y) : 0) ||
+                !hasVelocity || !TryStartThrow(x, y))
+            {
+                DragCompleted?.Invoke(this, EventArgs.Empty);
+            }
         }
         if (touched && _player.HasOutfit)
         {
