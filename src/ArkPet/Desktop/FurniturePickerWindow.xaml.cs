@@ -23,8 +23,8 @@ internal partial class FurniturePickerWindow : Window
     private FurnitureCardModel? _selectedCard;
     private bool _globalItemSearchMode;
     private bool _userPickedPosition;
-    private bool _suppressPositionChange;
-    private bool _suppressFilters;
+    private bool _suppressPositionChange = true;
+    private bool _suppressFilters = true;
     private double _savedThemeScrollOffset;
     private int _themeColumns = 3;
     private int _itemColumns = 4;
@@ -35,14 +35,18 @@ internal partial class FurniturePickerWindow : Window
     {
         _app = app;
         _library = app.FurnitureLibrary;
+        _allThemeCards = _library.Catalog.Themes.Select(BuildThemeCard).ToList();
+
         InitializeComponent();
 
-        _allThemeCards = _library.Catalog.Themes.Select(BuildThemeCard).ToList();
         MissingPackBanner.Visibility = _library.HasImagePack ? Visibility.Collapsed : Visibility.Visible;
 
         BuildThemeTypeChips();
         RefreshScreens();
         RefreshPlacementState();
+
+        _suppressPositionChange = false;
+        _suppressFilters = false;
         ApplyThemeFilters();
 
         Closed += (_, _) =>
