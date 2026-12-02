@@ -26,7 +26,7 @@ internal partial class FurniturePickerWindow : Window
     private bool _suppressPositionChange = true;
     private bool _suppressFilters = true;
     private double _savedThemeScrollOffset;
-    private int _themeColumns = 3;
+    private int _themeColumns = 4;
     private int _itemColumns = 4;
     private List<ThemeCardModel> _filteredThemes = [];
     private List<FurnitureCardModel> _filteredItems = [];
@@ -564,7 +564,7 @@ internal partial class FurniturePickerWindow : Window
         {
             return;
         }
-        int nextThemeCols = Math.Clamp((int)(width / 255), 2, 5);
+        int nextThemeCols = Math.Clamp((int)(width / 230), 2, 5);
         int nextItemCols = Math.Clamp((int)(width / 172), 3, 7);
         if (nextThemeCols != _themeColumns)
         {

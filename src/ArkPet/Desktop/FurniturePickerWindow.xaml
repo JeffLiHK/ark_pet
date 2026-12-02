@@ -197,7 +197,7 @@
                             <Border x:Name="DetailCoverBorder" Width="64" Height="48" CornerRadius="5" Margin="0,0,10,0"
                                     Background="{StaticResource UiArtwork}" BorderBrush="{StaticResource UiLine}" BorderThickness="1"
                                     ClipToBounds="True">
-                                <Image x:Name="DetailThemeCover" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality" />
+                                <Image x:Name="DetailThemeCover" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" />
                             </Border>
                             <StackPanel VerticalAlignment="Center">
                                 <StackPanel Orientation="Horizontal">
@@ -282,9 +282,10 @@
                                     <Button Style="{StaticResource ThemeCardButton}" Click="ThemeCardClick"
                                             Loaded="ThemeCardLoaded" AutomationProperties.Name="{Binding AccessibleName}">
                                         <StackPanel>
-                                            <Border Height="132" Background="{StaticResource UiArtwork}" CornerRadius="6" ClipToBounds="True">
+                                            <Border Height="156" Background="{StaticResource UiArtwork}" CornerRadius="6" ClipToBounds="True">
                                                 <Grid>
-                                                    <Image Source="{Binding Cover}" Stretch="UniformToFill"
+                                                    <Image Source="{Binding Cover}" Stretch="Uniform"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center"
                                                            RenderOptions.BitmapScalingMode="HighQuality" />
                                                     <TextBlock Text="{Binding FallbackLabel}" HorizontalAlignment="Center" VerticalAlignment="Center"
                                                                Foreground="{StaticResource UiMuted}" FontSize="13">
