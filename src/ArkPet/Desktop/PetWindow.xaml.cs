@@ -673,7 +673,6 @@ public partial class PetWindow : Window
         _press = press;
         ClearMusicRhythm();
         WakeIdleCompanion();
-        PauseRoaming();
 
         // Poll screen coordinates even when the pointer outruns the visible part of the window.
         _gestureTimer = new Timer(_ => QueueGestureUpdate(press), null, 0, GesturePollIntervalMs);
@@ -741,7 +740,7 @@ public partial class PetWindow : Window
         if (touched && _player.HasOutfit)
         {
             PetTouched?.Invoke(this, EventArgs.Empty);
-            _player.React();
+            _player.React(keepWalking: _walk is not null || (_goalWalk is not null && _player.CanWalk));
             if (_scenario != DesktopScenario.Focus)
             {
                 await _voice.PlayRandomAsync(Settings.PreferFavoriteVoices
@@ -757,6 +756,7 @@ public partial class PetWindow : Window
             Math.Abs(cursor.Y - press.Start.Y) >= press.DragHeight))
         {
             _dragging = true;
+            PauseRoaming();
             EndDesktopActivity(restore: false);
             BreakStack();
             if (ClearWindowPin() is not null)

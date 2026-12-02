@@ -51,6 +51,7 @@ internal sealed class FramePlayer
     internal bool CanSleep => _outfit?.Sleep is not null;
     internal bool CanSit => _outfit?.Sit is not null;
     internal bool IsRestingPose => _roamingAction is RoamingAction.Sit or RoamingAction.Sleep;
+    internal bool IsPlayingReactionClip => _playingTouch;
     internal bool IsReacting => _playingTouch || _breezeStarted is not null;
     internal bool MoveFacesLeft => _outfit?.Definition.MoveFacesLeft == true;
     internal int FramesPerSecond { get; set; } = PetSettings.DefaultAnimationFps;
@@ -164,7 +165,7 @@ internal sealed class FramePlayer
         _image.Source = _outfit?.Idle.Frames[0];
     }
 
-    internal void React()
+    internal void React(bool keepWalking = false)
     {
         if (_clip is null || _outfit is null || _playingTouch || _breezeStarted is not null)
         {
@@ -172,7 +173,7 @@ internal sealed class FramePlayer
         }
 
         long now = Stopwatch.GetTimestamp();
-        if (_outfit.Touch is { } touch)
+        if (!keepWalking && _outfit.Touch is { } touch)
         {
             BeginClip(touch, playingTouch: true, now);
         }

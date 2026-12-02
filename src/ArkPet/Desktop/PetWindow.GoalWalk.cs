@@ -50,10 +50,13 @@ public partial class PetWindow
     }
 
     internal bool CanAcceptWalkGoal(bool allowStationary = false) =>
+        _press is null && !_player.IsPlayingReactionClip && CanContinueWalkGoal(allowStationary);
+
+    private bool CanContinueWalkGoal(bool allowStationary) =>
         IsVisible && HasOutfit && !IsPinned && !IsStacked && !HasScreenEdgeActivity &&
         _scenario == DesktopScenario.Daily && SystemParameters.ClientAreaAnimation &&
         (allowStationary || WalkEnabled && _player.CanWalk) &&
-        _press is null && !ContextMenu.IsOpen && !_player.IsReacting && !_voice.IsPlaying &&
+        !ContextMenu.IsOpen &&
         (!Settings.PhysicsModeEnabled || _support is not null);
 
     internal bool CanWalkTo(Point destination, bool allowStationary = false) =>
@@ -93,7 +96,11 @@ public partial class PetWindow
             return false;
         }
 
-        if (!CanAcceptWalkGoal(goal.AllowStationary))
+        if (_press is not null)
+        {
+            return true;
+        }
+        if (!CanContinueWalkGoal(goal.AllowStationary))
         {
             FinishGoalWalk(goal, WalkResult.Cancelled);
             return true;

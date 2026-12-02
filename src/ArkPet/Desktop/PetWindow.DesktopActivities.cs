@@ -19,7 +19,7 @@ public partial class PetWindow
     private RaceMotion _raceMotion;
 
     internal bool HasDesktopActivity => _desktopActivity.HasValue;
-    internal bool IsDesktopReacting => _player.IsReacting;
+    internal bool IsChasePaused => _press is not null || _player.IsPlayingReactionClip;
     internal bool HasPendingRacePress => OwnsActivity(DesktopActivity.Race) && _press is not null && !_dragging;
     internal bool IsOnDisplay(System.Drawing.Rectangle display) => Screen.FromHandle(_handle).Bounds == display;
     internal bool LayoutFlipped => _beforeRace is not null ? _beforeRaceFlipped : IsFlipped;

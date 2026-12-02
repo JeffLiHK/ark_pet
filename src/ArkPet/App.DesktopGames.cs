@@ -87,7 +87,7 @@ public partial class App
             double halfWidth = window.DesktopArtworkWidth / 2;
             double gap = 12 * window.DesktopDpiScale;
             double distance = chaseSpacing + halfWidth + gap;
-            if (window.IsDesktopReacting)
+            if (window.IsChasePaused)
             {
                 chaseSpacing = distance + halfWidth;
                 previousTarget = feet;

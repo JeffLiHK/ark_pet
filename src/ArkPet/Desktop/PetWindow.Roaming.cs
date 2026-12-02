@@ -128,7 +128,7 @@ public partial class PetWindow
             return;
         }
 
-        if (Settings.PhysicsModeEnabled && _press is null && !ContextMenu.IsOpen && !_voice.IsPlaying)
+        if (Settings.PhysicsModeEnabled && _press is null && !ContextMenu.IsOpen)
         {
             DesktopSurface? previousSupport = _support;
             UpdatePhysics(elapsed, now);
@@ -151,8 +151,7 @@ public partial class PetWindow
         _pairReaction = false;
 
         bool animate = SystemParameters.ClientAreaAnimation;
-        if (!animate || _press is not null || IsMouseOver ||
-            ContextMenu.IsOpen || _player.IsReacting || _voice.IsPlaying)
+        if (!animate || ContextMenu.IsOpen)
         {
             if (_walk is not null || (!Settings.PhysicsModeEnabled && _player.IsRestingPose))
             {
@@ -166,9 +165,18 @@ public partial class PetWindow
             return;
         }
 
+        if (_press is not null || (IsMouseOver && !_player.IsReacting && !_voice.IsPlaying))
+        {
+            if (_walk is not null || (!Settings.PhysicsModeEnabled && _player.IsRestingPose))
+            {
+                _player.SetRoamingAction(GetPhysicsAction());
+            }
+            return;
+        }
+
         if (_walk is not { } walk)
         {
-            if (now >= _restUntil)
+            if (!_player.IsPlayingReactionClip && now >= _restUntil)
             {
                 if (!TryPeekAtForegroundWindow(now))
                 {
@@ -186,6 +194,7 @@ public partial class PetWindow
             return;
         }
 
+        _player.SetRoamingAction(RoamingAction.Walk);
         walk.Distance += elapsed * GetWalkingSpeed(walk.DpiScale) * walk.SpeedMultiplier;
         double progress = Math.Min(1, walk.Distance / walk.Length);
         int top = walk.Start.Y + (int)Math.Round(((double)walk.End.Y - walk.Start.Y) * progress);
