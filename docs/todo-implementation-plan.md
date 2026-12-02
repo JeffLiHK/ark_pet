@@ -291,7 +291,8 @@ flowchart LR
    - 驗證新格式 `DesktopFurniture`（含 `ScalePercent`、`Flipped`、`InstanceId`）在 0 件、1 件、20 件與超限（25 件截斷至 20 件）下的 `PetSettingsStore.Normalize` 與 `PersonalBackups` 匯出／驗證往返。
    - 驗證 `FurnitureCatalog` 搜尋（系列名、家具名、類型篩選）與尺寸計算對全 2,920 件資料皆回傳合理有限值（無 `NaN`、無溢位）。
 
-### Manual Verification (Windows Desktop App)
+先不要進行任何實機驗收, 測試期間也不要影響到畫面, 這個是公司電腦, 不要在屏幕上面顯示任何這個程序相關的產物
+<!-- ### Manual Verification (Windows Desktop App)
 
 執行 `dotnet run --project src/ArkPet/ArkPet.csproj -c Debug` 進行實機驗收：
 
@@ -307,4 +308,4 @@ flowchart LR
    - 點擊坐類家具確認附近小人走過來坐下；點擊臥類家具確認附近小人走過來睡覺（無睡姿時回退坐姿）。
    - 拖曳家具至新位置／跨螢幕，並透過**桌面家具右鍵選單**測試水平翻轉、切換大小（75%–150%）與移除；確認重啟程式後所有家具、位置、翻轉與縮放設定完整保留。
 3. **高 DPI 與主介面同步**：
-   - 確認「我的小人 → 桌面配置」中的已放置清單即時同步縮圖、名稱、座標、翻轉狀態與移除操作，且在 100%／125% DPI 下排版清晰無截斷。
+   - 確認「我的小人 → 桌面配置」中的已放置清單即時同步縮圖、名稱、座標、翻轉狀態與移除操作，且在 100%／125% DPI 下排版清晰無截斷。 -->
