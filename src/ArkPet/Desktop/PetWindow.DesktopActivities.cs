@@ -95,7 +95,7 @@ public partial class PetWindow
         PauseRoaming();
     }
 
-    internal Point? ChaseTarget(Point cursor, Point feet, double distance)
+    internal Point? ChaseTarget(Point cursor, Point feet, double distance, Point? previousTarget)
     {
         if (_desktopActivity != DesktopActivity.Chase ||
             !Screen.FromHandle(_handle).Bounds.Contains((int)cursor.X, (int)cursor.Y) ||
@@ -124,10 +124,41 @@ public partial class PetWindow
             }
             y = Math.Clamp(cursor.Y, top, bottom);
         }
-        double offset = distance * DesktopDpiScale * (feet.X <= cursor.X ? -1 : 1);
-        Point near = new(Math.Clamp(cursor.X + offset, left, right), y);
-        Point far = new(Math.Clamp(cursor.X - offset, left, right), y);
-        return CanWalkTo(near) ? near : CanWalkTo(far) ? far : null;
+        double offset = feet.X <= cursor.X ? -distance : distance;
+        Point near = new(cursor.X + offset, y);
+        Point far = new(cursor.X - offset, y);
+        if (near.X >= left && near.X <= right && CanWalkTo(near))
+        {
+            return near;
+        }
+        if (far.X >= left && far.X <= right && CanWalkTo(far))
+        {
+            return far;
+        }
+
+        // Try both sides before using the edge of a confined activity area.
+        Point nearEdge = new(Math.Clamp(near.X, left, right), y);
+        Point farEdge = new(Math.Clamp(far.X, left, right), y);
+        if (nearEdge != near && CanWalkTo(nearEdge))
+        {
+            return nearEdge;
+        }
+        if (farEdge != far && CanWalkTo(farEdge))
+        {
+            return farEdge;
+        }
+
+        // A window may support a closer position even when neither spaced position is reachable.
+        double closeOffset = Math.CopySign(Math.Min(distance, 40 * DesktopDpiScale), offset);
+        Point first = new(Math.Clamp(cursor.X + closeOffset, left, right), y);
+        Point second = new(Math.Clamp(cursor.X - closeOffset, left, right), y);
+        if (previousTarget is { } previous && Math.Abs(first.X - previous.X) < Math.Abs(second.X - previous.X))
+        {
+            (first, second) = (second, first);
+        }
+        Point aligned = new(Math.Clamp(cursor.X, left, right), y);
+        return CanWalkTo(first) ? first : CanWalkTo(second) ? second :
+            CanWalkTo(aligned) ? aligned : null;
     }
 
     internal Point? FurnitureTarget(System.Drawing.Point basePoint, System.Drawing.Rectangle display, Point feet)

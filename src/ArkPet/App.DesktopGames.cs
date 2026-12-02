@@ -70,7 +70,8 @@ public partial class App
         {
             chase.LastReaction.Remove(removed);
         }
-        int rank = 0;
+        double chaseSpacing = 0;
+        Point? previousTarget = null;
         foreach (PetEntry pet in current)
         {
             PetWindow window = pet.Window;
@@ -83,18 +84,23 @@ public partial class App
             {
                 continue;
             }
+            double halfWidth = window.DesktopArtworkWidth / 2;
+            double gap = 12 * window.DesktopDpiScale;
+            double distance = chaseSpacing + halfWidth + gap;
             if (window.IsDesktopReacting)
             {
-                rank++;
+                chaseSpacing = distance + halfWidth;
+                previousTarget = feet;
                 continue;
             }
             if (!window.CanContinueDesktopWalk(DesktopActivity.Chase) ||
-                window.ChaseTarget(point, feet, 40 + rank * 20) is not { } target)
+                window.ChaseTarget(point, feet, distance, previousTarget) is not { } target)
             {
                 window.EndDesktopActivity(DesktopActivity.Chase);
                 continue;
             }
-            rank++;
+            chaseSpacing = distance + halfWidth;
+            previousTarget = target;
             if ((feet - target).Length < 9 * window.DesktopDpiScale)
             {
                 window.CancelGoalWalk(DesktopActivity.Chase);

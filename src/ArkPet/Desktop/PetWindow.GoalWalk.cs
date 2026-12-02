@@ -159,7 +159,10 @@ public partial class PetWindow
         var artwork = GetArtworkRect(bounds);
         double dx = destination.X - feet.X;
         double dy = destination.Y - feet.Y;
-        if (!double.IsFinite(dx) || !double.IsFinite(dy) || !ContainsFeet(area, feet) ||
+        // A grounded window is positioned in whole pixels, but its artwork can end on a fractional pixel.
+        var feetForArea = support is { } surface && Math.Abs(feet.Y - surface.Top) <= 0.5
+            ? feet with { Y = surface.Top } : feet;
+        if (!double.IsFinite(dx) || !double.IsFinite(dy) || !ContainsFeet(area, feetForArea) ||
             artwork.Left + dx < area.Left - 1 || artwork.Right + dx > area.Right + 1)
         {
             return false;
