@@ -371,8 +371,9 @@
                                 <TextBlock Text="桌面家具" Style="{StaticResource UiSectionTitle}" />
                                 <WrapPanel x:Name="FurnitureControls">
                                     <ComboBox x:Name="FurnitureType" SelectedIndex="0" AutomationProperties.Name="家具類型">
-                                        <ComboBoxItem Content="紙箱" Tag="Box" />
-                                        <ComboBoxItem Content="小椅子" Tag="Chair" />
+                                        <ComboBoxItem Content="一個紙箱" Tag="Box" />
+                                        <ComboBoxItem Content="紙箱小凳" Tag="Chair" />
+                                        <ComboBoxItem Content="單人坐便器" Tag="Toilet" />
                                     </ComboBox>
                                     <ComboBox x:Name="FurnitureScreen" DisplayMemberPath="Name" AutomationProperties.Name="家具螢幕" />
                                     <ComboBox x:Name="FurnitureSide" SelectedIndex="0" AutomationProperties.Name="家具位置">
@@ -383,6 +384,8 @@
                                     <Button Content="新增家具" Margin="0,0,7,5" Click="AddFurnitureClick" />
                                 </WrapPanel>
                                 <TextBlock x:Name="FurnitureCount" Foreground="{StaticResource UiMuted}" />
+                                <TextBlock Text="拖動家具可保存新位置。點一下小凳或坐便器，可邀請附近的小人坐下。"
+                                           Foreground="{StaticResource UiMuted}" TextWrapping="Wrap" />
                                 <ItemsControl x:Name="FurnitureList">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>

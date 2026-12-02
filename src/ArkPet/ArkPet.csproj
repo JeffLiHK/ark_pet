@@ -22,6 +22,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="Media/ArkPet.ico" />
+    <Resource Include="Desktop/PropIcons/*.png" />
     <Resource Include="Wardrobe/ProfessionIcons/*.png" />
     <EmbeddedResource Include="Wardrobe/CharacterProfessions.json" LogicalName="ArkPet.CharacterProfessions.json" />
     <EmbeddedResource Include="Wardrobe/OutfitStyles.json" LogicalName="ArkPet.OutfitStyles.json" />

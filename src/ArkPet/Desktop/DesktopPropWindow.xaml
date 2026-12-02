@@ -5,38 +5,56 @@
         Background="Transparent" ShowInTaskbar="False" ShowActivated="False" Topmost="True"
         Focusable="False" IsHitTestVisible="False">
     <Grid>
-        <Ellipse Width="28" Height="5" Fill="#66000000" VerticalAlignment="Bottom" />
+        <Ellipse x:Name="PropShadow" Width="28" Height="5" Fill="#66000000" VerticalAlignment="Bottom" />
         <Grid x:Name="Originium" Visibility="Collapsed">
-            <Path Fill="#7D3323" Stroke="#FFF5A247" StrokeThickness="1.5"
-                  Data="M 17,2 L 29,15 20,29 7,23 5,13 Z" />
-            <Path Stroke="#FFFBD28D" StrokeThickness="1.5" Data="M 17,3 L 17,20 29,15 M 5,13 L 17,20 20,29" />
+            <Image Source="PropIcons/DIAMOND.png" Width="30" Height="30" Margin="0,0,0,2" />
         </Grid>
         <Grid x:Name="Sanity" Visibility="Collapsed">
-            <Rectangle Width="21" Height="19" RadiusX="5" RadiusY="5" Fill="#FF94E4D4"
-                       Stroke="#FF216A68" StrokeThickness="2" VerticalAlignment="Bottom" Margin="0,0,0,3" />
-            <Rectangle Width="12" Height="6" RadiusX="1" RadiusY="1" Fill="#FF345759"
-                       VerticalAlignment="Top" Margin="0,5,0,0" />
-            <Path Stroke="#FFF1FEEC" StrokeThickness="3" Data="M 12,18 L 21,18 M 16.5,13.5 L 16.5,22.5" />
+            <Image Source="PropIcons/ap_supply_lt_60.png" Width="30" Height="30" Margin="0,0,0,2" />
         </Grid>
         <Grid x:Name="Snack" Visibility="Collapsed">
             <Ellipse Width="24" Height="18" Fill="#FFF5BF80" Stroke="#FF6C3D32" StrokeThickness="2"
                      VerticalAlignment="Bottom" Margin="0,0,0,4" />
             <Path Stroke="#FFE7885D" StrokeThickness="2" Data="M 10,21 Q 17,8 23,21" />
         </Grid>
-        <Grid x:Name="Box" Visibility="Collapsed">
-            <Path Fill="#FFB77E49" Stroke="#FF61462C" StrokeThickness="1.5"
-                  Data="M 3,10 L 19,5 31,11 29,27 15,30 5,24 Z" />
-            <Path Fill="#FFDFAC72" Stroke="#FF61462C" StrokeThickness="1.5"
-                  Data="M 3,10 L 19,5 31,11 15,17 Z" />
-            <Path Stroke="#FF9C5E30" StrokeThickness="1.5" Data="M 15,17 L 15,30 M 10,8 L 23,14 23,19" />
-        </Grid>
-        <Grid x:Name="Chair" Visibility="Collapsed">
-            <Path Stroke="#FF41352E" StrokeThickness="3" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                  Data="M 8,17 L 6,29 M 25,18 L 27,29" />
-            <Path Fill="#FF4F8675" Stroke="#FF234739" StrokeThickness="1.5"
-                  Data="M 7,18 L 6,8 Q 6,3 11,3 L 23,3 Q 28,3 28,8 L 27,18 Z" />
-            <Rectangle Width="28" Height="6" RadiusX="2" RadiusY="2" Fill="#FF7FAD91"
-                       Stroke="#FF234739" StrokeThickness="1.5" VerticalAlignment="Bottom" Margin="0,0,0,9" />
-        </Grid>
+        <Viewbox x:Name="Box" Visibility="Collapsed" Height="44" HorizontalAlignment="Center" VerticalAlignment="Bottom" Cursor="SizeAll"
+                 RenderOptions.BitmapScalingMode="HighQuality">
+            <Canvas Width="101" Height="131">
+                <Image Source="PropIcons/furni_warehouse_boxes_02.png" Width="226" Height="169"
+                       Canvas.Left="-69" Canvas.Top="-22">
+                    <Image.Clip>
+                        <PathGeometry Figures="M 70,23 L 145,23 169,28 169,153 83,153 70,131 Z" />
+                    </Image.Clip>
+                </Image>
+            </Canvas>
+        </Viewbox>
+        <Viewbox x:Name="Chair" Visibility="Collapsed" Width="44" HorizontalAlignment="Center" VerticalAlignment="Bottom" Cursor="SizeAll"
+                 RenderOptions.BitmapScalingMode="HighQuality">
+            <Canvas Width="170" Height="90">
+                <Image Source="PropIcons/furni_warehouse_chair_01.png" Width="226" Height="169"
+                       Canvas.Left="-19" Canvas.Top="-49">
+                    <Image.Clip>
+                        <PathGeometry Figures="M 19,66 L 67,50 188,50 188,103 184,107 184,115 179,119 168,119
+                                               159,125 159,137 155,139 143,139 143,125 44,125 44,137 40,139
+                                               27,139 27,126 19,126 Z" />
+                    </Image.Clip>
+                </Image>
+            </Canvas>
+        </Viewbox>
+        <Viewbox x:Name="Toilet" Visibility="Collapsed" Height="44" HorizontalAlignment="Center" VerticalAlignment="Bottom" Cursor="SizeAll"
+                 RenderOptions.BitmapScalingMode="HighQuality">
+            <Canvas Width="62" Height="131">
+                <Image Source="PropIcons/furni_prison_toilet_01.png" Width="226" Height="169"
+                       Canvas.Left="-82" Canvas.Top="-17">
+                    <Image.Clip>
+                        <PathGeometry Figures="M 87,76 C 87,65 86,56 87,45 C 88,28 97,17 112,17
+                                               C 128,17 137,29 138,45 C 139,57 138,68 137,76 C 142,79 143,83 141,89
+                                               C 141,101 136,111 125,116 L 128,133 C 134,145 122,149 110,147
+                                               C 100,147 95,142 99,134 L 102,117 C 92,113 85,106 84,89
+                                               C 82,83 83,80 87,76 Z" />
+                    </Image.Clip>
+                </Image>
+            </Canvas>
+        </Viewbox>
     </Grid>
 </Window>

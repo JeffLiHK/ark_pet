@@ -40,7 +40,7 @@ internal partial class MainInterfaceWindow
         }
     }
 
-    private void RefreshFurnitureControls()
+    internal void RefreshFurnitureControls()
     {
         string? previous = (FurnitureScreen.SelectedItem as DesktopScreenChoice)?.Screen.DeviceName;
         DesktopScreenChoice[] screens = DesktopScreens();
@@ -59,8 +59,8 @@ internal partial class MainInterfaceWindow
         {
             string display = screens.FirstOrDefault(choice => choice.Screen.DeviceName == item.Position.Display)?.Name
                 ?? "主螢幕（原螢幕未連接）";
-            string position = item.Position.X < 0.33 ? "左下角" : item.Position.X > 0.67 ? "右下角" : "下方中央";
-            return new FurnitureRow(item, $"{App.FurnitureName(item.Kind)} · {display} · {position}");
+            return new FurnitureRow(item,
+                $"{App.FurnitureName(item.Kind)} · {display} · 橫向 {item.Position.X:P0}、縱向 {item.Position.Y:P0}");
         }).ToArray();
     }
 

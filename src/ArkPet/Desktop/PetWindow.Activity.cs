@@ -143,7 +143,7 @@ public partial class PetWindow
 
     internal ActivityArea Activity { get; private set; } = new();
     internal bool IsWithinActivityArea => NativeMethods.GetWindowRect(_handle, out WindowBounds bounds) &&
-        ContainsFeet(GetActivityArea(out _), GetFeet(bounds));
+        ContainsFeet(GetActivityArea(out _), GetFeet(bounds), _support);
     internal bool UsesFallbackActivityDisplay
     {
         get
@@ -244,8 +244,12 @@ public partial class PetWindow
         }
     }
 
-    private static bool ContainsFeet(Rectangle area, PointF feet) =>
-        feet.X >= area.Left && feet.X <= area.Right && feet.Y >= area.Top && feet.Y <= area.Bottom;
+    private static bool ContainsFeet(Rectangle area, PointF feet, DesktopSurface? support)
+    {
+        // Physics positions the window in whole pixels, so a grounded sprite can straddle the work-area edge.
+        double y = support is { } surface && Math.Abs(feet.Y - surface.Top) <= 0.5 ? surface.Top : feet.Y;
+        return feet.X >= area.Left && feet.X <= area.Right && y >= area.Top && y <= area.Bottom;
+    }
 
     private Rectangle GetActivityArea(out bool fallback)
     {

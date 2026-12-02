@@ -95,7 +95,8 @@ public partial class PetWindow : Window
         bool physicsModeChanged = Settings.PhysicsModeEnabled != settings.PhysicsModeEnabled;
         bool sizeChanged = Settings.SizePercent != settings.SizePercent;
         bool movementModesChanged = Settings.FreeModeEnabled != settings.FreeModeEnabled || physicsModeChanged;
-        if (physicsModeChanged || sizeChanged || (movementModesChanged && OwnsActivity(DesktopActivity.Race)))
+        if (physicsModeChanged || sizeChanged ||
+            (movementModesChanged && _desktopActivity is DesktopActivity.Race or DesktopActivity.Furniture))
         {
             EndDesktopActivity();
             BreakStack();

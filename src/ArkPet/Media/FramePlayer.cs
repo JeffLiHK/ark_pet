@@ -258,7 +258,7 @@ internal sealed class FramePlayer
             return;
         }
 
-        if (!_playingTouch && !_physicsMode && !_freeMode && outfit.IdleClips.Count > 1 &&
+        if (!_playingTouch && !_physicsMode && !_freeMode && _roamingAction == RoamingAction.Idle && outfit.IdleClips.Count > 1 &&
             elapsedSourceFrames >= frameCount * _nextIdleChoiceLoop)
         {
             // The default idle has two entries in the draw. Every clip can repeat.

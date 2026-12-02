@@ -51,6 +51,28 @@ internal static partial class NativeMethods
         SetWindowPos(handle, IntPtr.Zero, 0, 0, 0, 0, NoSize | NoMove | NoActivateOnPosition | NoOwnerZOrder);
     }
 
+    internal static void PlaceBehind(IntPtr handle, IntPtr windowInFront)
+    {
+        SetWindowPos(handle, windowInFront, 0, 0, 0, 0, NoSize | NoMove | NoActivateOnPosition | NoOwnerZOrder);
+    }
+
+    internal static List<IntPtr> GetWindowZOrder(HashSet<IntPtr> handles)
+    {
+        const uint nextWindow = 2; // GW_HWNDNEXT
+        var ordered = new List<IntPtr>(handles.Count);
+        var visited = new HashSet<IntPtr>();
+        for (IntPtr handle = GetTopWindow(IntPtr.Zero);
+            handle != IntPtr.Zero && ordered.Count < handles.Count && visited.Add(handle);
+            handle = GetWindow(handle, nextWindow))
+        {
+            if (handles.Contains(handle))
+            {
+                ordered.Add(handle);
+            }
+        }
+        return ordered;
+    }
+
     internal static bool IsTopmost(IntPtr handle) => (GetWindowLongW(handle, ExtendedStyle) & TopmostStyle) != 0;
 
     internal static void EnsureTopmost(IntPtr handle, bool topmost)
@@ -258,6 +280,12 @@ internal static partial class NativeMethods
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool EnumWindows(EnumWindowsCallback callback, IntPtr parameter);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetTopWindow(IntPtr handle);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetWindow(IntPtr handle, uint command);
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

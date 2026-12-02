@@ -188,7 +188,7 @@ public partial class PetWindow
         }
 
         if (Settings.PhysicsModeEnabled && (!NativeMethods.GetWindowRect(_handle, out WindowBounds bounds) ||
-            !ContainsFeet(walk.Area, GetFeet(bounds))))
+            !ContainsFeet(walk.Area, GetFeet(bounds), _support)))
         {
             PauseRoaming();
             return;
@@ -246,7 +246,7 @@ public partial class PetWindow
         var work = GetActivityArea(out _);
         var feet = GetFeet(bounds);
         Screen screen = Screen.FromPoint(Point.Round(feet));
-        if (!ContainsFeet(work, feet))
+        if (!ContainsFeet(work, feet, _support))
         {
             PauseRoaming();
             return;

@@ -20,6 +20,8 @@ public partial class PetWindow
 
     internal bool HasDesktopActivity => _desktopActivity.HasValue;
     internal bool IsChasePaused => _press is not null || _player.IsPlayingReactionClip;
+    internal bool HasFurnitureSitAnimation => _player.CanSit;
+    internal bool IsWalkingFreely => _walk is not null && WalkEnabled;
     internal bool HasPendingRacePress => OwnsActivity(DesktopActivity.Race) && _press is not null && !_dragging;
     internal bool IsOnDisplay(System.Drawing.Rectangle display) => Screen.FromHandle(_handle).Bounds == display;
     internal bool LayoutFlipped => _beforeRace is not null ? _beforeRaceFlipped : IsFlipped;
@@ -31,9 +33,11 @@ public partial class PetWindow
 
     internal bool OwnsActivity(DesktopActivity activity) => _desktopActivity == activity;
 
-    internal bool BeginDesktopActivity(DesktopActivity activity)
+    internal bool BeginDesktopActivity(DesktopActivity activity, bool allowStationary = false)
     {
-        if (HasDesktopActivity || !CanRace || (activity != DesktopActivity.Race && !CanAcceptWalkGoal()))
+        if (HasDesktopActivity ||
+            (activity == DesktopActivity.Race ? !CanRace :
+                !CanAcceptWalkGoal(allowStationary) || _automaticPassThrough || _throwDisplay is not null))
         {
             return false;
         }
@@ -161,7 +165,13 @@ public partial class PetWindow
             CanWalkTo(aligned) ? aligned : null;
     }
 
-    internal Point? FurnitureTarget(System.Drawing.Point basePoint, System.Drawing.Rectangle display, Point feet)
+    internal bool IsNearFurniture(System.Drawing.Point basePoint, System.Drawing.Rectangle display) =>
+        DesktopFeet is { } feet && IsOnDisplay(display) &&
+        Math.Abs(feet.X - basePoint.X) <= 150 * DesktopDpiScale &&
+        Math.Abs(feet.Y - basePoint.Y) <= 80 * DesktopDpiScale;
+
+    internal Point? FurnitureTarget(System.Drawing.Point basePoint, System.Drawing.Rectangle display, Point feet,
+        double? seatHeightDip, bool allowStationary)
     {
         if (IsStacked || Screen.FromHandle(_handle).Bounds != display ||
             Math.Abs(feet.X - basePoint.X) > 150 * DesktopDpiScale ||
@@ -174,13 +184,20 @@ public partial class PetWindow
         {
             return null;
         }
-        double y = Settings.PhysicsModeEnabled ? feet.Y : basePoint.Y - (GetArtworkRect(bounds).Bottom - feet.Y);
+        var artwork = GetArtworkRect(bounds);
+        if (seatHeightDip is { } height && artwork.Top + basePoint.Y - height * DesktopDpiScale - feet.Y <
+            GetActivityArea(out _).Top)
+        {
+            return null;
+        }
+
+        double y = Settings.PhysicsModeEnabled ? feet.Y : basePoint.Y - (artwork.Bottom - feet.Y);
         var target = new Point(basePoint.X, y);
-        return Math.Abs(feet.Y - y) <= 72 * DesktopDpiScale && CanWalkTo(target) ? target : null;
+        return Math.Abs(feet.Y - y) <= 72 * DesktopDpiScale && CanWalkTo(target, allowStationary) ? target : null;
     }
 
-    internal bool CanContinueDesktopWalk(DesktopActivity activity) => _desktopActivity == activity &&
-        WalkEnabled && IsVisible && !IsPinned && !IsStacked && !HasScreenEdgeActivity &&
+    internal bool CanContinueDesktopWalk(DesktopActivity activity, bool allowStationary = false) => _desktopActivity == activity &&
+        (allowStationary || WalkEnabled) && IsVisible && !IsPinned && !IsStacked && !HasScreenEdgeActivity &&
         _scenario == DesktopScenario.Daily && !_automaticPassThrough && SystemParameters.ClientAreaAnimation && _press is null &&
         !ContextMenu.IsOpen && (!Settings.PhysicsModeEnabled || _support is not null &&
             (_furnitureSeatOffset == 0 || DesktopFeet is { } feet &&
@@ -199,25 +216,27 @@ public partial class PetWindow
         }
     }
 
-    internal void RestAtFurniture(bool chair, int baseY)
+    internal bool TrySitAtFurniture(double seatHeightDip, int baseY)
     {
-        if (chair && _player.CanSit && NativeMethods.GetWindowRect(_handle, out Bounds bounds))
+        if (!_player.CanSit || !NativeMethods.GetWindowRect(_handle, out Bounds bounds))
         {
-            _player.SetRoamingAction(RoamingAction.Sit);
-            double seatY = baseY - 14 * DesktopDpiScale;
-            int offset = (int)Math.Round(GetFeet(bounds).Y - seatY);
-            var area = GetActivityArea(out _);
-            _beforeFurnitureSeat = CaptureDesktopPosition();
-            if (GetArtworkRect(bounds).Top - offset >= area.Top &&
-                NativeMethods.MoveWindow(_handle, bounds.Left, bounds.Top - offset, deferErase: true))
-            {
-                _furnitureSeatOffset = offset;
-            }
+            return false;
         }
-        else
+
+        double seatY = baseY - seatHeightDip * DesktopDpiScale;
+        int offset = (int)Math.Round(GetFeet(bounds).Y - seatY);
+        var area = GetActivityArea(out _);
+        var beforeSeat = CaptureDesktopPosition();
+        if (GetArtworkRect(bounds).Top - offset < area.Top ||
+            !NativeMethods.MoveWindow(_handle, bounds.Left, bounds.Top - offset, deferErase: true))
         {
-            ReactToTreat();
+            return false;
         }
+
+        _beforeFurnitureSeat = beforeSeat;
+        _furnitureSeatOffset = offset;
+        _player.SetRoamingAction(RoamingAction.Sit);
+        return true;
     }
 
     internal double DesktopArtworkHeight => NativeMethods.GetWindowRect(_handle, out Bounds bounds)
