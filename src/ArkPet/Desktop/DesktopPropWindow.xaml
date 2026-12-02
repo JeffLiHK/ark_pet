@@ -4,6 +4,77 @@
         Width="34" Height="32" WindowStyle="None" ResizeMode="NoResize" AllowsTransparency="True"
         Background="Transparent" ShowInTaskbar="False" ShowActivated="False" Topmost="True"
         Focusable="False" IsHitTestVisible="False">
+    <Window.Resources>
+        <ContextMenu x:Key="FurnitureContextMenu" FontFamily="{StaticResource UiFont}" FontSize="14">
+            <ContextMenu.Resources>
+                <Style TargetType="MenuItem">
+                    <Setter Property="OverridesDefaultStyle" Value="True" />
+                    <Setter Property="Background" Value="Transparent" />
+                    <Setter Property="FocusVisualStyle" Value="{DynamicResource DefaultCollectionFocusVisualStyle}" />
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="MenuItem">
+                                <Grid>
+                                    <Border x:Name="Row" Margin="4,1" Padding="8,0" MinHeight="32"
+                                            Background="{TemplateBinding Background}" CornerRadius="4">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="26" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="22" />
+                                            </Grid.ColumnDefinitions>
+                                            <Path x:Name="CheckMark" Data="M0,4 L4,8 L12,0" Stroke="{TemplateBinding Foreground}"
+                                                  StrokeThickness="1.5" HorizontalAlignment="Left" VerticalAlignment="Center" Visibility="Collapsed" />
+                                            <ContentPresenter Grid.Column="1" ContentSource="Header" RecognizesAccessKey="True"
+                                                              VerticalAlignment="Center" />
+                                            <Path x:Name="Chevron" Grid.Column="2" Data="M0,0 L4,5 L0,10" Stroke="{TemplateBinding Foreground}"
+                                                  StrokeThickness="1.5" HorizontalAlignment="Right" VerticalAlignment="Center" Visibility="Collapsed" />
+                                        </Grid>
+                                    </Border>
+                                    <Popup x:Name="PART_Popup" AllowsTransparency="True" Focusable="False"
+                                           IsOpen="{TemplateBinding IsSubmenuOpen}" Placement="Right" PlacementTarget="{Binding ElementName=Row}">
+                                        <Border Background="{DynamicResource FlyoutBackground}" BorderBrush="{DynamicResource FlyoutBorderBrush}"
+                                                BorderThickness="1" CornerRadius="8" Padding="0,3">
+                                            <ScrollViewer CanContentScroll="True" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                                                <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle" KeyboardNavigation.TabNavigation="Cycle" />
+                                            </ScrollViewer>
+                                        </Border>
+                                    </Popup>
+                                </Grid>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsChecked" Value="True">
+                                        <Setter TargetName="CheckMark" Property="Visibility" Value="Visible" />
+                                    </Trigger>
+                                    <Trigger Property="HasItems" Value="True">
+                                        <Setter TargetName="Chevron" Property="Visibility" Value="Visible" />
+                                    </Trigger>
+                                    <Trigger Property="IsHighlighted" Value="True">
+                                        <Setter TargetName="Row" Property="Background" Value="{DynamicResource MenuBarItemBackgroundSelected}" />
+                                    </Trigger>
+                                    <Trigger Property="IsEnabled" Value="False">
+                                        <Setter Property="Foreground" Value="{DynamicResource TextFillColorDisabledBrush}" />
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+            </ContextMenu.Resources>
+            <MenuItem x:Name="MenuTitleItem" Header="桌面家具" IsEnabled="False" />
+            <Separator />
+            <MenuItem x:Name="MenuRestItem" Header="邀請小人坐下" Visibility="Collapsed" Click="MenuRestClick" />
+            <MenuItem x:Name="MenuFlipItem" Header="水平翻轉" IsCheckable="True" Click="MenuFlipClick" />
+            <MenuItem x:Name="MenuScaleItem" Header="大小">
+                <MenuItem Header="75%" Tag="75" IsCheckable="True" Click="MenuScaleClick" />
+                <MenuItem Header="100%（標準）" Tag="100" IsCheckable="True" Click="MenuScaleClick" />
+                <MenuItem Header="125%" Tag="125" IsCheckable="True" Click="MenuScaleClick" />
+                <MenuItem Header="150%" Tag="150" IsCheckable="True" Click="MenuScaleClick" />
+            </MenuItem>
+            <Separator />
+            <MenuItem Header="新增家具…" Click="MenuAddFurnitureClick" />
+            <MenuItem Header="移除此家具" Click="MenuRemoveClick" />
+        </ContextMenu>
+    </Window.Resources>
     <Grid>
         <Ellipse x:Name="PropShadow" Width="28" Height="5" Fill="#66000000" VerticalAlignment="Bottom" />
         <Grid x:Name="Originium" Visibility="Collapsed">
@@ -17,44 +88,53 @@
                      VerticalAlignment="Bottom" Margin="0,0,0,4" />
             <Path Stroke="#FFE7885D" StrokeThickness="2" Data="M 10,21 Q 17,8 23,21" />
         </Grid>
-        <Viewbox x:Name="Box" Visibility="Collapsed" Height="44" HorizontalAlignment="Center" VerticalAlignment="Bottom" Cursor="SizeAll"
-                 RenderOptions.BitmapScalingMode="HighQuality">
-            <Canvas Width="101" Height="131">
-                <Image Source="PropIcons/furni_warehouse_boxes_02.png" Width="226" Height="169"
-                       Canvas.Left="-69" Canvas.Top="-22">
-                    <Image.Clip>
-                        <PathGeometry Figures="M 70,23 L 145,23 169,28 169,153 83,153 70,131 Z" />
-                    </Image.Clip>
-                </Image>
-            </Canvas>
-        </Viewbox>
-        <Viewbox x:Name="Chair" Visibility="Collapsed" Width="44" HorizontalAlignment="Center" VerticalAlignment="Bottom" Cursor="SizeAll"
-                 RenderOptions.BitmapScalingMode="HighQuality">
-            <Canvas Width="170" Height="90">
-                <Image Source="PropIcons/furni_warehouse_chair_01.png" Width="226" Height="169"
-                       Canvas.Left="-19" Canvas.Top="-49">
-                    <Image.Clip>
-                        <PathGeometry Figures="M 19,66 L 67,50 188,50 188,103 184,107 184,115 179,119 168,119
-                                               159,125 159,137 155,139 143,139 143,125 44,125 44,137 40,139
-                                               27,139 27,126 19,126 Z" />
-                    </Image.Clip>
-                </Image>
-            </Canvas>
-        </Viewbox>
-        <Viewbox x:Name="Toilet" Visibility="Collapsed" Height="44" HorizontalAlignment="Center" VerticalAlignment="Bottom" Cursor="SizeAll"
-                 RenderOptions.BitmapScalingMode="HighQuality">
-            <Canvas Width="62" Height="131">
-                <Image Source="PropIcons/furni_prison_toilet_01.png" Width="226" Height="169"
-                       Canvas.Left="-82" Canvas.Top="-17">
-                    <Image.Clip>
-                        <PathGeometry Figures="M 87,76 C 87,65 86,56 87,45 C 88,28 97,17 112,17
-                                               C 128,17 137,29 138,45 C 139,57 138,68 137,76 C 142,79 143,83 141,89
-                                               C 141,101 136,111 125,116 L 128,133 C 134,145 122,149 110,147
-                                               C 100,147 95,142 99,134 L 102,117 C 92,113 85,106 84,89
-                                               C 82,83 83,80 87,76 Z" />
-                    </Image.Clip>
-                </Image>
-            </Canvas>
-        </Viewbox>
+        <Grid x:Name="FurnitureRoot" Visibility="Collapsed" Cursor="SizeAll" RenderTransformOrigin="0.5,0.5">
+            <Grid.RenderTransform>
+                <ScaleTransform x:Name="FurnitureFlipTransform" ScaleX="1" ScaleY="1" />
+            </Grid.RenderTransform>
+            <Border x:Name="FurnitureFrame" Background="Transparent" BorderThickness="0" ClipToBounds="True">
+                <Image x:Name="FurnitureImage" Stretch="Uniform" VerticalAlignment="Bottom"
+                       RenderOptions.BitmapScalingMode="HighQuality" />
+            </Border>
+            <Viewbox x:Name="LegacyBox" Visibility="Collapsed" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                     RenderOptions.BitmapScalingMode="HighQuality">
+                <Canvas Width="101" Height="131">
+                    <Image Source="PropIcons/furni_warehouse_boxes_02.png" Width="226" Height="169"
+                           Canvas.Left="-69" Canvas.Top="-22">
+                        <Image.Clip>
+                            <PathGeometry Figures="M 70,23 L 145,23 169,28 169,153 83,153 70,131 Z" />
+                        </Image.Clip>
+                    </Image>
+                </Canvas>
+            </Viewbox>
+            <Viewbox x:Name="LegacyChair" Visibility="Collapsed" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                     RenderOptions.BitmapScalingMode="HighQuality">
+                <Canvas Width="170" Height="90">
+                    <Image Source="PropIcons/furni_warehouse_chair_01.png" Width="226" Height="169"
+                           Canvas.Left="-19" Canvas.Top="-49">
+                        <Image.Clip>
+                            <PathGeometry Figures="M 19,66 L 67,50 188,50 188,103 184,107 184,115 179,119 168,119
+                                                   159,125 159,137 155,139 143,139 143,125 44,125 44,137 40,139
+                                                   27,139 27,126 19,126 Z" />
+                        </Image.Clip>
+                    </Image>
+                </Canvas>
+            </Viewbox>
+            <Viewbox x:Name="LegacyToilet" Visibility="Collapsed" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                     RenderOptions.BitmapScalingMode="HighQuality">
+                <Canvas Width="62" Height="131">
+                    <Image Source="PropIcons/furni_prison_toilet_01.png" Width="226" Height="169"
+                           Canvas.Left="-82" Canvas.Top="-17">
+                        <Image.Clip>
+                            <PathGeometry Figures="M 87,76 C 87,65 86,56 87,45 C 88,28 97,17 112,17
+                                                   C 128,17 137,29 138,45 C 139,57 138,68 137,76 C 142,79 143,83 141,89
+                                                   C 141,101 136,111 125,116 L 128,133 C 134,145 122,149 110,147
+                                                   C 100,147 95,142 99,134 L 102,117 C 92,113 85,106 84,89
+                                                   C 82,83 83,80 87,76 Z" />
+                        </Image.Clip>
+                    </Image>
+                </Canvas>
+            </Viewbox>
+        </Grid>
     </Grid>
 </Window>

@@ -101,6 +101,23 @@ python -m venv local-data/tools/portal-import
 
 四張 PNG 存在 `local-data/release-images/portals`。重新啟動開發版即可載入。正式版也可在執行檔旁的 `local-data/release-images/portals` 放入四張 PNG。美術資源打包腳本會將該資料夾的圖片收錄到 `images/portals`。程式啟動時優先使用本機的一整組貼圖，其次讀取已安裝的資源包。素材缺失或無法解碼時會使用內建門效。
 
+### 全系列桌面家具素材
+
+在專案根目錄執行以下指令，從 `ArknightsGameResource/gamedata/excel/building_data.json` 與 `artifacts/ark-six-star-work/cn-hot.json` 下載並解包全部 141 個官方主題系列封面與 2,920 件家具圖示，並自動重建共用的 `226×169` 灰白漸層背景板進行精準去背與緊密裁切：
+
+```powershell
+python scripts/ImportFurnitureAssets.py
+```
+
+輸出結構如下：
+
+- `local-data/release-images/furniture/themes/<themeId>.png`：141 張系列主題封面。
+- `local-data/release-images/furniture/items/<iconId>.png`：2,914 張唯一去背家具 PNG（壁紙與地板保留滿版紋理）。
+- `src/ArkPet/Media/FurnitureCatalog.json`：內嵌於程式本體的繁體中文家具目錄索引（`ArkPet.FurnitureCatalog.json`）。
+- `local-data/furniture-bundles/`：Git 忽略的原始 `.ab` 緩存與去背抽驗拼圖 `preview-grid.png`。
+
+執行期由 `FurnitureLibrary` 優先讀取 `local-data/release-images/furniture`，其次讀取受管資源包內的 `images/furniture`，並透過有界 LRU 快取在背景執行緒解碼縮圖；缺少外部圖包時，3 款內建預設家具會回退使用 `Desktop/PropIcons/`。`BuildArtworkAssetRelease.ps1` 會自動收錄 `local-data/release-images/furniture/` 至資源包。
+
 ## 設定與錯誤處理
 
 `local-data/settings.json` 由 `System.Text.Json` 寫入，第一版的預設內容如下。

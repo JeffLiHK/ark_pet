@@ -1,0 +1,458 @@
+<Window x:Class="ArkPet.Windows.Desktop.FurniturePickerWindow" x:ClassModifier="internal"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="選擇桌面家具 · ArkPet" Width="960" Height="740" MinWidth="680" MinHeight="520"
+        Background="{StaticResource UiBackground}" Foreground="{StaticResource UiText}"
+        FontFamily="{StaticResource UiFont}" FontSize="14" UseLayoutRounding="True"
+        PreviewKeyDown="HandleShortcut">
+    <Window.Resources>
+        <Style x:Key="FilterChipItem" TargetType="ListBoxItem">
+            <Setter Property="Foreground" Value="{StaticResource UiMuted}" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource UiFocusRing}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Margin" Value="0,0,6,6" />
+            <Setter Property="AutomationProperties.Name" Value="{Binding Label}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="Chip" Background="{StaticResource UiSurface}" BorderBrush="{StaticResource UiControlLine}"
+                                BorderThickness="1" CornerRadius="6" Padding="10,5">
+                            <TextBlock Text="{Binding Label}" FontSize="13" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Chip" Property="Background" Value="{StaticResource UiRaised}" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Chip" Property="Background" Value="{StaticResource UiSelection}" />
+                                <Setter TargetName="Chip" Property="BorderBrush" Value="{StaticResource UiAccent}" />
+                                <Setter Property="Foreground" Value="{StaticResource UiAccent}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="RowContainerStyle" TargetType="ListBoxItem">
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Margin" Value="0" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <ContentPresenter />
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="ThemeCardButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Background" Value="{StaticResource UiSurface}" />
+            <Setter Property="BorderBrush" Value="{StaticResource UiLine}" />
+            <Setter Property="Margin" Value="0,0,10,10" />
+            <Setter Property="Padding" Value="8" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="VerticalContentAlignment" Value="Stretch" />
+        </Style>
+
+        <Style x:Key="FurnitureCardButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Background" Value="{StaticResource UiSurface}" />
+            <Setter Property="BorderBrush" Value="{StaticResource UiLine}" />
+            <Setter Property="Margin" Value="0,0,8,8" />
+            <Setter Property="Padding" Value="8" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="VerticalContentAlignment" Value="Stretch" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                    <Setter Property="BorderBrush" Value="{StaticResource UiAccent}" />
+                    <Setter Property="Background" Value="{StaticResource UiSelection}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="PillBadge" TargetType="Border">
+            <Setter Property="Background" Value="#263847" />
+            <Setter Property="BorderBrush" Value="{StaticResource UiLine}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Padding" Value="6,2" />
+        </Style>
+
+        <Style x:Key="AccentPillBadge" TargetType="Border" BasedOn="{StaticResource PillBadge}">
+            <Setter Property="Background" Value="{StaticResource UiSelection}" />
+            <Setter Property="BorderBrush" Value="{StaticResource UiAccent}" />
+        </Style>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Missing image pack notice -->
+        <Border x:Name="MissingPackBanner" Grid.Row="0" Visibility="Collapsed"
+                Background="#2A2418" BorderBrush="{StaticResource UiWarning}" BorderThickness="0,0,0,1" Padding="18,9">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Content="前往資源管理" Click="OpenResourcesClick"
+                        MinHeight="30" Padding="10,4" Margin="12,0,0,0" />
+                <TextBlock Text="尚未偵測到完整家具圖包，目前僅提供內建 3 款預設圖檔預覽。可在資源管理更新素材包以載入全部 2,920 件家具圖示。"
+                           Foreground="{StaticResource UiWarning}" TextWrapping="Wrap" VerticalAlignment="Center" />
+            </DockPanel>
+        </Border>
+
+        <!-- Header -->
+        <Border Grid.Row="1" Background="{StaticResource UiRail}" BorderBrush="{StaticResource UiLine}"
+                BorderThickness="0,0,0,1" Padding="18,14,18,10">
+            <Grid>
+                <!-- Level 1 Header -->
+                <StackPanel x:Name="ThemeHeaderPanel">
+                    <DockPanel>
+                        <TextBlock x:Name="PlacementCountText1" DockPanel.Dock="Right" VerticalAlignment="Center"
+                                   Foreground="{StaticResource UiAccent}" FontWeight="SemiBold" Margin="12,0,0,0" />
+                        <TextBlock Text="選擇桌面家具" Style="{StaticResource UiPageTitle}" Margin="0" VerticalAlignment="Center" />
+                    </DockPanel>
+                    <Grid Margin="0,10,0,0">
+                        <TextBox x:Name="GlobalSearchBox" Padding="35,6,39,6" MinHeight="38" TextChanged="GlobalSearchChanged"
+                                 AutomationProperties.Name="搜尋系列或家具名稱" ToolTip="搜尋系列或家具名稱（Ctrl+F）" />
+                        <Path Data="{StaticResource IconSearch}" Style="{StaticResource UiIcon}" Stroke="{StaticResource UiMuted}"
+                              Margin="11,0,0,0" HorizontalAlignment="Left" IsHitTestVisible="False" />
+                        <TextBlock Text="搜尋系列或家具名稱（Ctrl+F）" Foreground="{StaticResource UiMuted}" Margin="35,0,0,0"
+                                   VerticalAlignment="Center" IsHitTestVisible="False">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Text, ElementName=GlobalSearchBox}" Value="">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <Button Click="ClearGlobalSearchClick" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,4,0"
+                                MinHeight="30" Width="30" Padding="0" AutomationProperties.Name="清除搜尋文字" ToolTip="清除搜尋文字">
+                            <Path Data="{StaticResource IconClose}" Style="{StaticResource UiIcon}" Width="12" Height="12" />
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource UiQuietButton}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Text, ElementName=GlobalSearchBox}" Value="">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                    </Grid>
+                    <ListBox x:Name="ThemeTypeFilterList" Margin="0,10,0,0" Padding="0" Background="Transparent" BorderThickness="0"
+                             SelectedValuePath="Id" SelectionChanged="ThemeFilterChanged" ItemContainerStyle="{StaticResource FilterChipItem}"
+                             AutomationProperties.Name="主題系列分類"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled">
+                        <ListBox.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel />
+                            </ItemsPanelTemplate>
+                        </ListBox.ItemsPanel>
+                    </ListBox>
+                    <DockPanel Margin="0,2,0,0">
+                        <WrapPanel DockPanel.Dock="Left" VerticalAlignment="Center">
+                            <TextBlock Text="排序" Foreground="{StaticResource UiMuted}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <ComboBox x:Name="ThemeSortBox" SelectedIndex="0" Width="156" MinHeight="32" SelectionChanged="ThemeFilterChanged"
+                                      AutomationProperties.Name="系列排序">
+                                <ComboBoxItem Content="遊戲內順序" />
+                                <ComboBoxItem Content="家具數量由多到少" />
+                                <ComboBoxItem Content="名稱排序" />
+                            </ComboBox>
+                            <Button x:Name="ResetThemeFiltersButton" Content="重設篩選" Click="ResetThemeFiltersClick"
+                                    Style="{StaticResource UiQuietButton}" MinHeight="30" Padding="10,4" Margin="6,0,0,0" IsEnabled="False" />
+                        </WrapPanel>
+                        <TextBlock x:Name="ThemeSummaryText" Style="{StaticResource UiCaption}" VerticalAlignment="Center"
+                                   HorizontalAlignment="Right" Margin="12,0,0,0" />
+                    </DockPanel>
+                    <StackPanel x:Name="SearchModePanel" Orientation="Horizontal" Margin="0,8,0,0" Visibility="Collapsed">
+                        <Button x:Name="BrowseThemesModeButton" Content="按系列瀏覽" Click="SwitchToThemeSearchMode"
+                                MinHeight="30" Padding="12,4" Margin="0,0,8,0" />
+                        <Button x:Name="BrowseItemsModeButton" Content="直接顯示符合家具" Click="SwitchToItemSearchMode"
+                                MinHeight="30" Padding="12,4" />
+                    </StackPanel>
+                </StackPanel>
+
+                <!-- Level 2 Header -->
+                <StackPanel x:Name="DetailHeaderPanel" Visibility="Collapsed">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Left" Click="BackToThemesClick" Style="{StaticResource UiQuietButton}"
+                                MinHeight="32" Padding="8,4" Margin="0,0,12,0" AutomationProperties.Name="返回系列列表">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Data="{StaticResource IconBack}" Style="{StaticResource UiIcon}" Margin="0,0,6,0" />
+                                <TextBlock Text="返回系列列表" />
+                            </StackPanel>
+                        </Button>
+                        <TextBlock x:Name="PlacementCountText2" DockPanel.Dock="Right" VerticalAlignment="Center"
+                                   Foreground="{StaticResource UiAccent}" FontWeight="SemiBold" Margin="12,0,0,0" />
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Border x:Name="DetailCoverBorder" Width="64" Height="48" CornerRadius="5" Margin="0,0,10,0"
+                                    Background="{StaticResource UiArtwork}" BorderBrush="{StaticResource UiLine}" BorderThickness="1"
+                                    ClipToBounds="True">
+                                <Image x:Name="DetailThemeCover" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality" />
+                            </Border>
+                            <StackPanel VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock x:Name="DetailThemeName" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                    <Border Style="{StaticResource PillBadge}" Margin="8,0,0,0" VerticalAlignment="Center">
+                                        <TextBlock x:Name="DetailThemeType" FontSize="12" Foreground="{StaticResource UiAccent}" />
+                                    </Border>
+                                </StackPanel>
+                                <TextBlock x:Name="DetailThemeDescription" Style="{StaticResource UiCaption}" Margin="0,2,0,0"
+                                           MaxWidth="560" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                            </StackPanel>
+                        </StackPanel>
+                    </DockPanel>
+                    <Grid Margin="0,10,0,0">
+                        <TextBox x:Name="DetailSearchBox" Padding="35,6,39,6" MinHeight="36" TextChanged="DetailFilterChanged"
+                                 AutomationProperties.Name="在系列內搜尋家具" ToolTip="在目前系列內搜尋家具（Ctrl+F）" />
+                        <Path Data="{StaticResource IconSearch}" Style="{StaticResource UiIcon}" Stroke="{StaticResource UiMuted}"
+                              Margin="11,0,0,0" HorizontalAlignment="Left" IsHitTestVisible="False" />
+                        <TextBlock x:Name="DetailSearchPlaceholder" Text="在目前系列內搜尋家具…" Foreground="{StaticResource UiMuted}"
+                                   Margin="35,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Text, ElementName=DetailSearchBox}" Value="">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <Button Click="ClearDetailSearchClick" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,4,0"
+                                MinHeight="28" Width="28" Padding="0" AutomationProperties.Name="清除搜尋文字">
+                            <Path Data="{StaticResource IconClose}" Style="{StaticResource UiIcon}" Width="12" Height="12" />
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource UiQuietButton}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Text, ElementName=DetailSearchBox}" Value="">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                    </Grid>
+                    <ListBox x:Name="CategoryFilterList" Margin="0,8,0,0" Padding="0" Background="Transparent" BorderThickness="0"
+                             SelectedValuePath="Id" SelectionChanged="DetailFilterChanged" ItemContainerStyle="{StaticResource FilterChipItem}"
+                             AutomationProperties.Name="家具類型篩選"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled">
+                        <ListBox.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel />
+                            </ItemsPanelTemplate>
+                        </ListBox.ItemsPanel>
+                    </ListBox>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Content Area (Virtualized Row-Grouped Lists) -->
+        <Grid x:Name="GalleryHost" Grid.Row="2" Margin="18,12,10,4" SizeChanged="GalleryHostSizeChanged">
+            <!-- Level 1 Theme Rows -->
+            <ListBox x:Name="ThemeRowsList" Background="Transparent" BorderThickness="0" Padding="0"
+                     ItemContainerStyle="{StaticResource RowContainerStyle}"
+                     VirtualizingStackPanel.IsVirtualizing="True"
+                     VirtualizingStackPanel.VirtualizationMode="Recycling"
+                     VirtualizingStackPanel.ScrollUnit="Pixel"
+                     ScrollViewer.CanContentScroll="True"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                     AutomationProperties.Name="家具主題系列列表">
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <ItemsControl ItemsSource="{Binding Cards}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <UniformGrid Columns="{Binding Columns}" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Style="{StaticResource ThemeCardButton}" Click="ThemeCardClick"
+                                            Loaded="ThemeCardLoaded" AutomationProperties.Name="{Binding AccessibleName}">
+                                        <StackPanel>
+                                            <Border Height="132" Background="{StaticResource UiArtwork}" CornerRadius="6" ClipToBounds="True">
+                                                <Grid>
+                                                    <Image Source="{Binding Cover}" Stretch="UniformToFill"
+                                                           RenderOptions.BitmapScalingMode="HighQuality" />
+                                                    <TextBlock Text="{Binding FallbackLabel}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                               Foreground="{StaticResource UiMuted}" FontSize="13">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding Cover}" Value="{x:Null}">
+                                                                        <Setter Property="Visibility" Value="Visible" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Top" HorizontalAlignment="Left" Margin="6">
+                                                        <Border Background="#CC101820" CornerRadius="4" Padding="6,2" Margin="0,0,4,0">
+                                                            <TextBlock Text="{Binding TypeLabel}" FontSize="11" Foreground="{StaticResource UiAccent}" />
+                                                        </Border>
+                                                        <Border Background="#CC101820" CornerRadius="4" Padding="6,2">
+                                                            <TextBlock Text="{Binding CountLabel}" FontSize="11" Foreground="{StaticResource UiText}" />
+                                                        </Border>
+                                                    </StackPanel>
+                                                </Grid>
+                                            </Border>
+                                            <StackPanel Margin="2,8,2,2">
+                                                <TextBlock Text="{Binding Name}" FontSize="15" FontWeight="SemiBold"
+                                                           TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{Binding Description}" Style="{StaticResource UiCaption}" Margin="0,2,0,0"
+                                                           TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                                <TextBlock Text="{Binding CapabilitySummary}" FontSize="12" Foreground="{StaticResource UiAccent}"
+                                                           Margin="0,4,0,0" TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+
+            <!-- Level 2 / Global Search Item Rows -->
+            <ListBox x:Name="ItemRowsList" Visibility="Collapsed" Background="Transparent" BorderThickness="0" Padding="0"
+                     ItemContainerStyle="{StaticResource RowContainerStyle}"
+                     VirtualizingStackPanel.IsVirtualizing="True"
+                     VirtualizingStackPanel.VirtualizationMode="Recycling"
+                     VirtualizingStackPanel.ScrollUnit="Pixel"
+                     ScrollViewer.CanContentScroll="True"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                     AutomationProperties.Name="家具項目列表">
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <ItemsControl ItemsSource="{Binding Cards}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <UniformGrid Columns="{Binding Columns}" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Style="{StaticResource FurnitureCardButton}" Click="FurnitureCardClick"
+                                            MouseDoubleClick="FurnitureCardDoubleClick" Loaded="FurnitureCardLoaded"
+                                            AutomationProperties.Name="{Binding AccessibleName}">
+                                        <StackPanel>
+                                            <Border Height="96" Background="{StaticResource UiArtwork}" CornerRadius="6" ClipToBounds="True">
+                                                <Grid Margin="6">
+                                                    <Image Source="{Binding Thumbnail}" Stretch="Uniform"
+                                                           RenderOptions.BitmapScalingMode="HighQuality" />
+                                                    <Border HorizontalAlignment="Left" VerticalAlignment="Top">
+                                                        <Border.Style>
+                                                            <Style TargetType="Border" BasedOn="{StaticResource AccentPillBadge}">
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding Badge}" Value="">
+                                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Border.Style>
+                                                        <TextBlock Text="{Binding Badge}" FontSize="11" Foreground="{StaticResource UiAccent}" />
+                                                    </Border>
+                                                </Grid>
+                                            </Border>
+                                            <StackPanel Margin="2,6,2,0">
+                                                <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold"
+                                                           TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{Binding Subtitle}" FontSize="12" Foreground="{StaticResource UiMuted}"
+                                                           Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+
+            <Border x:Name="EmptyStateCard" Style="{StaticResource UiCard}" Visibility="Collapsed" VerticalAlignment="Top" Margin="0,0,8,0">
+                <TextBlock x:Name="EmptyStateText" Style="{StaticResource UiCaption}" Text="沒有符合條件的家具。" />
+            </Border>
+        </Grid>
+
+        <!-- Bottom Placement Bar -->
+        <Border x:Name="PlacementBar" Grid.Row="3" Visibility="Collapsed" Background="{StaticResource UiRail}"
+                BorderBrush="{StaticResource UiLine}" BorderThickness="0,1,0,0" Padding="18,12">
+            <StackPanel>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <Border Grid.Column="0" Width="60" Height="60" CornerRadius="7" Background="{StaticResource UiArtwork}"
+                            BorderBrush="{StaticResource UiLine}" BorderThickness="1" Margin="0,0,12,0" Padding="4">
+                        <Image x:Name="SelectedPreviewImage" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" />
+                    </Border>
+
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,14,0">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock x:Name="SelectedItemName" FontSize="16" FontWeight="SemiBold" Text="請選擇一件家具"
+                                       VerticalAlignment="Center" />
+                            <Border x:Name="SelectedItemBadgeBorder" Style="{StaticResource AccentPillBadge}" Margin="8,0,0,0"
+                                    Visibility="Collapsed" VerticalAlignment="Center">
+                                <TextBlock x:Name="SelectedItemBadgeText" FontSize="11" Foreground="{StaticResource UiAccent}" />
+                            </Border>
+                        </StackPanel>
+                        <TextBlock x:Name="SelectedItemMeta" FontSize="12" Foreground="{StaticResource UiMuted}" Margin="0,2,0,0"
+                                   TextTrimming="CharacterEllipsis" />
+                        <TextBlock x:Name="SelectedItemDescription" Style="{StaticResource UiCaption}" Margin="0,2,0,0"
+                                   MaxHeight="36" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+
+                    <WrapPanel Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right">
+                        <StackPanel Orientation="Horizontal" Margin="0,0,8,4">
+                            <TextBlock Text="螢幕" Foreground="{StaticResource UiMuted}" VerticalAlignment="Center" Margin="0,0,5,0" />
+                            <ComboBox x:Name="ScreenPicker" DisplayMemberPath="Name" MinWidth="126" MinHeight="34"
+                                      AutomationProperties.Name="放置螢幕" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,8,4">
+                            <TextBlock Text="位置" Foreground="{StaticResource UiMuted}" VerticalAlignment="Center" Margin="0,0,5,0" />
+                            <ComboBox x:Name="PositionPicker" SelectedIndex="1" MinWidth="104" MinHeight="34"
+                                      SelectionChanged="PositionPickerChanged" AutomationProperties.Name="放置位置">
+                                <ComboBoxItem Content="左下角" />
+                                <ComboBoxItem Content="下方中央" />
+                                <ComboBoxItem Content="右下角" />
+                                <ComboBoxItem Content="螢幕中央" />
+                                <ComboBoxItem Content="上方中央" />
+                            </ComboBox>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,10,4">
+                            <TextBlock Text="大小" Foreground="{StaticResource UiMuted}" VerticalAlignment="Center" Margin="0,0,5,0" />
+                            <ComboBox x:Name="ScalePicker" SelectedIndex="1" MinWidth="96" MinHeight="34"
+                                      AutomationProperties.Name="家具大小">
+                                <ComboBoxItem Content="75%" Tag="75" />
+                                <ComboBoxItem Content="100%" Tag="100" />
+                                <ComboBoxItem Content="125%" Tag="125" />
+                                <ComboBoxItem Content="150%" Tag="150" />
+                            </ComboBox>
+                        </StackPanel>
+                        <Button x:Name="PlaceFurnitureButton" Content="放置到桌面" Style="{StaticResource UiPrimaryButton}"
+                                MinHeight="34" Padding="16,6" Margin="0,0,0,4" Click="PlaceFurnitureClick" IsEnabled="False" />
+                    </WrapPanel>
+                </Grid>
+                <TextBlock x:Name="PlacementStatusText" Style="{StaticResource UiCaption}" Foreground="{StaticResource UiAccent}"
+                           Margin="0,6,0,0" AutomationProperties.LiveSetting="Polite" />
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>

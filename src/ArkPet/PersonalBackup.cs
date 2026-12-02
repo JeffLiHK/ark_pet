@@ -179,12 +179,17 @@ internal static class PersonalBackups
         {
             throw new InvalidDataException("備份的語音收藏或輪值造型無效。");
         }
+        if (!IsFurnitureValid(settings.Furniture))
+        {
+            throw new InvalidDataException("備份的桌面家具設定無效。");
+        }
 
         PetSettings normalized = PetSettingsStore.Normalize(settings);
         if (normalized with
             {
                 DesktopLayout = settings.DesktopLayout,
                 DesktopConfigurations = settings.DesktopConfigurations,
+                Furniture = settings.Furniture,
                 VoiceFavorites = settings.VoiceFavorites,
                 RotationCandidates = settings.RotationCandidates,
                 DailyOutfit = settings.DailyOutfit
@@ -192,7 +197,34 @@ internal static class PersonalBackups
         {
             throw new InvalidDataException("備份包含無效的設定值。");
         }
-        return backup;
+        return backup with { Settings = settings with { Furniture = normalized.Furniture } };
+    }
+
+    private static bool IsFurnitureValid(DesktopFurniture[]? furniture)
+    {
+        if (furniture is null || furniture.Length > PetSettings.MaxFurnitureCount)
+        {
+            return false;
+        }
+        foreach (DesktopFurniture? item in furniture)
+        {
+            if (item is not { Position: { Display: { Length: <= 128 } } pos } ||
+                !IsCoordinate(pos.X) || !IsCoordinate(pos.Y))
+            {
+                return false;
+            }
+            bool hasId = !string.IsNullOrWhiteSpace(item.FurnitureId) && item.FurnitureId.Trim().Length <= 128;
+            bool hasLegacyKind = item.Kind is { } kind && Enum.IsDefined(kind);
+            if (!hasId && !hasLegacyKind)
+            {
+                return false;
+            }
+            if (item.ScalePercent != 0 && !PetSettings.FurnitureScales.Contains(item.ScalePercent))
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static bool IsLayoutValid(SavedPet[]? layout) => layout is not null &&

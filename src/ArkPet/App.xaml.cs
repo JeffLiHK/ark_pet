@@ -25,13 +25,16 @@ public partial class App : Application
     private CharacterPack[] _installedPacks = [];
     private AssetSnapshot? _artwork;
     private PortalArtwork? _portalArtwork;
+    private FurnitureLibrary _furnitureLibrary = FurnitureLibrary.Load(null);
     private SettingsWindow? _settingsWindow;
     private bool _exiting;
     private MainInterfaceWindow? _mainInterface;
+    private FurniturePickerWindow? _furniturePicker;
     private string? _assetStatus;
     private readonly List<VoiceFavorite> _recentVoices = [];
     internal DesktopScenario Scenario { get; private set; }
     internal PetSettings Settings => _settings;
+    internal FurnitureLibrary FurnitureLibrary => _furnitureLibrary;
     internal PetSettingsStore PersonalBackupStore => _settingsStore;
     internal string? PersonalRestoreStatus { get; set; }
     internal IReadOnlyList<CharacterPack> InstalledPacks => _installedPacks;
@@ -96,7 +99,8 @@ public partial class App : Application
         }
 
         AssetInstallation? installation = _artwork?.Installation;
-        _portalArtwork = await Task.Run(() => PortalArtwork.Load(installation));
+        (_portalArtwork, _furnitureLibrary) = await Task.Run(() =>
+            (PortalArtwork.Load(installation), FurnitureLibrary.Load(installation)));
         if (_exiting)
         {
             return;
@@ -114,7 +118,8 @@ public partial class App : Application
 
         _assetStatus = setupStatus;
         _tray = new TrayIcon(primary.Window, ExitApplication, OpenSettings, OpenMainInterface, WardrobeCommand(primary),
-            () => AddPet(primary), GetTrayPets, _artwork?.AppIcon, DropTreat, ToggleChase, StopChase, () => IsChasing);
+            () => AddPet(primary), GetTrayPets, _artwork?.AppIcon, DropTreat, ToggleChase, StopChase, () => IsChasing,
+            OpenFurniturePicker);
         _desktopReady = true;
         ConfigureDesktopAutomation();
         ConfigureFurniture();
@@ -488,6 +493,34 @@ public partial class App : Application
         });
     }
 
+    internal void OpenFurniturePicker()
+    {
+        if (_furniturePicker is null)
+        {
+            _furniturePicker = new FurniturePickerWindow(this) { Icon = _artwork?.AppIcon ?? _primary?.Window.Icon };
+            _furniturePicker.Closed += (_, _) =>
+            {
+                _furniturePicker = null;
+                _furnitureLibrary.ClearPreviewCaches();
+            };
+            _furniturePicker.Show();
+        }
+
+        if (_furniturePicker.WindowState == WindowState.Minimized)
+        {
+            _furniturePicker.WindowState = WindowState.Normal;
+        }
+        FurniturePickerWindow window = _furniturePicker;
+        window.Activate();
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (_furniturePicker == window)
+            {
+                window.Activate();
+            }
+        });
+    }
+
     internal void SetScenario(DesktopScenario scenario)
     {
         Scenario = scenario;
@@ -524,11 +557,13 @@ public partial class App : Application
             _settings.MicrophoneAvoidance != settings.MicrophoneAvoidance ||
             _settings.MusicRhythmEnabled != settings.MusicRhythmEnabled ||
             _settings.FreeModeEnabled != settings.FreeModeEnabled || _settings.AutoYieldEnabled != settings.AutoYieldEnabled;
-        bool furnitureChanged = _settings.Furniture != settings.Furniture;
+        bool furnitureChanged = _settings.Furniture != settings.Furniture || _settings.SizePercent != settings.SizePercent;
         _settings = settings;
         if (furnitureChanged)
         {
             ConfigureFurniture();
+            _mainInterface?.RefreshFurnitureControls();
+            _furniturePicker?.RefreshPlacementState();
         }
         foreach (PetEntry pet in _pets)
         {
@@ -603,6 +638,7 @@ public partial class App : Application
         _gamesTimer?.Stop();
         StopChase();
         FinishRace();
+        _furniturePicker?.Close();
         ConfigureFurniture();
         _desktopSave?.Stop();
         RemoveTreat();

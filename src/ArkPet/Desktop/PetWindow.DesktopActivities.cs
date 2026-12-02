@@ -21,6 +21,7 @@ public partial class PetWindow
     internal bool HasDesktopActivity => _desktopActivity.HasValue;
     internal bool IsChasePaused => _press is not null || _player.IsPlayingReactionClip;
     internal bool HasFurnitureSitAnimation => _player.CanSit;
+    internal bool HasFurnitureSleepAnimation => _player.CanSleep || _player.CanSit;
     internal bool IsWalkingFreely => _walk is not null && WalkEnabled;
     internal bool HasPendingRacePress => OwnsActivity(DesktopActivity.Race) && _press is not null && !_dragging;
     internal bool IsOnDisplay(System.Drawing.Rectangle display) => Screen.FromHandle(_handle).Bounds == display;
@@ -216,14 +217,39 @@ public partial class PetWindow
         }
     }
 
-    internal bool TrySitAtFurniture(double seatHeightDip, int baseY)
+    internal bool TryRestAtFurniture(RoamingAction action, double restHeightDip, int baseY)
     {
-        if (!_player.CanSit || !NativeMethods.GetWindowRect(_handle, out Bounds bounds))
+        RoamingAction resolved;
+        if (action == RoamingAction.Sleep)
+        {
+            if (_player.CanSleep)
+            {
+                resolved = RoamingAction.Sleep;
+            }
+            else if (_player.CanSit)
+            {
+                resolved = RoamingAction.Sit;
+            }
+            else
+            {
+                return false;
+            }
+        }
+        else if (action == RoamingAction.Sit && _player.CanSit)
+        {
+            resolved = RoamingAction.Sit;
+        }
+        else
         {
             return false;
         }
 
-        double seatY = baseY - seatHeightDip * DesktopDpiScale;
+        if (!NativeMethods.GetWindowRect(_handle, out Bounds bounds))
+        {
+            return false;
+        }
+
+        double seatY = baseY - restHeightDip * DesktopDpiScale;
         int offset = (int)Math.Round(GetFeet(bounds).Y - seatY);
         var area = GetActivityArea(out _);
         var beforeSeat = CaptureDesktopPosition();
@@ -235,7 +261,7 @@ public partial class PetWindow
 
         _beforeFurnitureSeat = beforeSeat;
         _furnitureSeatOffset = offset;
-        _player.SetRoamingAction(RoamingAction.Sit);
+        _player.SetRoamingAction(resolved);
         return true;
     }
 

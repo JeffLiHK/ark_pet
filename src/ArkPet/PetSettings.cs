@@ -28,9 +28,11 @@ internal sealed record PetSettings
     internal const int DefaultSubtitleSize = 14;
     internal const int MinSubtitleSize = 12;
     internal const int MaxSubtitleSize = 24;
+    internal const int MaxFurnitureCount = 20;
     internal static ReadOnlySpan<int> Sizes => [25, 50, 75, DefaultSize, 125, 150, 175, 200, 225, 250, 275, 300];
     internal static ReadOnlySpan<int> FrameRates => [DefaultAnimationFps, 60];
     internal static ReadOnlySpan<int> WalkingSpeeds => [50, 75, DefaultWalkingSpeedPercent, 125, 150];
+    internal static ReadOnlySpan<int> FurnitureScales => [75, 100, 125, 150];
 
     public int SchemaVersion { get; init; } = 1;
     public int SizePercent { get; init; } = DefaultSize;
@@ -126,8 +128,7 @@ internal sealed class PetSettingsStore(string filePath)
                     configuration.Pets.DistinctBy(pet => pet.Slot).Count() == configuration.Pets.Length)
                 .Select(configuration => configuration with { Name = configuration.Name.Trim() })
                 .DistinctBy(configuration => configuration.Name, StringComparer.OrdinalIgnoreCase).ToArray(),
-            Furniture = settings.Furniture is { Length: <= 2 } furniture && furniture.All(IsFurniture)
-                ? furniture : [],
+            Furniture = NormalizeFurnitureList(settings.Furniture),
             RotationCandidates = settings.RotationCandidates is { } candidates
                 ? Array.FindAll(candidates, outfit => outfit is { CharacterId.Length: > 0, OutfitId.Length: > 0 })
                 : [],
@@ -172,9 +173,67 @@ internal sealed class PetSettingsStore(string filePath)
     private static bool IsSavedPet(SavedPet pet) =>
         pet is { Slot: >= 0, Outfit.CharacterId.Length: > 0, Outfit.OutfitId.Length: > 0 };
 
-    private static bool IsFurniture(DesktopFurniture? furniture) =>
-        furniture is { Position: { Display.Length: <= 128, X: >= 0 and <= 1, Y: >= 0 and <= 1 } } &&
-        Enum.IsDefined(furniture.Kind);
+    internal static DesktopFurniture[] NormalizeFurnitureList(DesktopFurniture[]? list)
+    {
+        if (list is null || list.Length == 0)
+        {
+            return [];
+        }
+
+        var result = new List<DesktopFurniture>(Math.Min(list.Length, PetSettings.MaxFurnitureCount));
+        var usedIds = new HashSet<Guid>();
+        foreach (DesktopFurniture? item in list)
+        {
+            if (result.Count >= PetSettings.MaxFurnitureCount)
+            {
+                break;
+            }
+            if (NormalizeFurniture(item, usedIds) is { } normalized)
+            {
+                result.Add(normalized);
+            }
+        }
+        return result.ToArray();
+    }
+
+    internal static DesktopFurniture? NormalizeFurniture(DesktopFurniture? furniture, HashSet<Guid>? usedIds = null)
+    {
+        if (furniture is not { Position: { Display: { Length: <= 128 } display } pos } ||
+            !double.IsFinite(pos.X) || pos.X is < 0 or > 1 ||
+            !double.IsFinite(pos.Y) || pos.Y is < 0 or > 1)
+        {
+            return null;
+        }
+
+        string? furnitureId = !string.IsNullOrWhiteSpace(furniture.FurnitureId) && furniture.FurnitureId.Trim().Length <= 128
+            ? furniture.FurnitureId.Trim()
+            : furniture.Kind is { } legacyKind && Enum.IsDefined(legacyKind)
+                ? Media.FurnitureCatalog.FromLegacyKind(legacyKind)
+                : null;
+        if (furnitureId is null)
+        {
+            return null;
+        }
+
+        int scale = PetSettings.FurnitureScales.Contains(furniture.ScalePercent) ? furniture.ScalePercent : 100;
+        Guid instanceId = furniture.InstanceId;
+        if (instanceId == Guid.Empty || (usedIds is not null && !usedIds.Add(instanceId)))
+        {
+            do
+            {
+                instanceId = Guid.NewGuid();
+            }
+            while (usedIds is not null && !usedIds.Add(instanceId));
+        }
+
+        return new DesktopFurniture(
+            furnitureId,
+            new DesktopPosition(display, pos.X, pos.Y),
+            scale,
+            furniture.Flipped,
+            instanceId,
+            Kind: null);
+    }
 
     internal string PendingRestorePath => filePath + ".pending-restore";
 

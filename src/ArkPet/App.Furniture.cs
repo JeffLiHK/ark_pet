@@ -2,67 +2,179 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Text.Json.Serialization;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Threading;
 using ArkPet.Windows.Desktop;
+using ArkPet.Windows.Media;
 using DrawingPoint = System.Drawing.Point;
 using Screen = System.Windows.Forms.Screen;
 
 namespace ArkPet.Windows;
 
-internal sealed record DesktopFurniture(FurnitureKind Kind, DesktopPosition Position);
+internal sealed record DesktopFurniture(
+    string FurnitureId,
+    DesktopPosition Position,
+    int ScalePercent = 100,
+    bool Flipped = false,
+    Guid InstanceId = default,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    FurnitureKind? Kind = null);
 
 public partial class App
 {
-    private const double FurnitureSitChance = 0.30;
+    private const double FurnitureRestChance = 0.30;
+    private const double FurnitureReactChance = 0.15;
     private readonly List<FurnitureView> _furniture = [];
     private DispatcherTimer? _furnitureTimer;
 
-    internal static string FurnitureName(FurnitureKind kind) => kind switch
-    {
-        FurnitureKind.Chair => "紙箱小凳",
-        FurnitureKind.Toilet => "單人坐便器",
-        _ => "一個紙箱"
-    };
-
     private bool CanUseFurniture => CanPlayDesktopGames && _chase is null && _race is null;
 
-    internal void AddFurniture(FurnitureKind kind, string display, double x)
+    internal bool AddFurniture(string furnitureId, string display, double x, double y = 1.0, int scalePercent = 100)
     {
-        if (_settings.Furniture.Length < 2)
+        if (_settings.Furniture.Length >= PetSettings.MaxFurnitureCount ||
+            _furnitureLibrary.Find(furnitureId) is null)
         {
-            UpdateSettings(_settings with { Furniture = [.. _settings.Furniture, new(kind, new(display, x, 1))] });
+            return false;
         }
+
+        int validScale = PetSettings.FurnitureScales.Contains(scalePercent) ? scalePercent : 100;
+        var entry = new DesktopFurniture(
+            furnitureId,
+            new DesktopPosition(display, Math.Clamp(x, 0, 1), Math.Clamp(y, 0, 1)),
+            validScale,
+            Flipped: false,
+            InstanceId: Guid.NewGuid());
+        UpdateSettings(_settings with { Furniture = [.. _settings.Furniture, entry] });
+        return true;
     }
 
     internal void RemoveFurniture(DesktopFurniture item) =>
-        UpdateSettings(_settings with { Furniture = _settings.Furniture.Where(existing => !ReferenceEquals(existing, item)).ToArray() });
-
-    private void ConfigureFurniture()
-    {
-        foreach (FurnitureView item in _furniture)
+        UpdateSettings(_settings with
         {
-            ReleaseFurnitureClaim(item);
-            item.Window.Dismiss();
+            Furniture = _settings.Furniture.Where(existing => existing.InstanceId != item.InstanceId).ToArray()
+        });
+
+    internal void ClearAllFurniture()
+    {
+        if (_settings.Furniture.Length > 0)
+        {
+            UpdateSettings(_settings with { Furniture = [] });
         }
-        _furniture.Clear();
-        _furnitureTimer?.Stop();
-        if (_exiting || !_desktopReady || _settings.Furniture.Length == 0)
+    }
+
+    internal void ToggleFurnitureFlip(DesktopFurniture item) =>
+        UpdateFurnitureItem(item.InstanceId, existing => existing with { Flipped = !existing.Flipped });
+
+    internal void SetFurnitureScale(DesktopFurniture item, int scalePercent)
+    {
+        if (!PetSettings.FurnitureScales.Contains(scalePercent))
         {
             return;
         }
+        UpdateFurnitureItem(item.InstanceId, existing => existing with { ScalePercent = scalePercent });
+    }
 
+    private void UpdateFurnitureItem(Guid instanceId, Func<DesktopFurniture, DesktopFurniture> update)
+    {
+        bool changed = false;
+        DesktopFurniture[] next = new DesktopFurniture[_settings.Furniture.Length];
+        for (int index = 0; index < _settings.Furniture.Length; index++)
+        {
+            DesktopFurniture existing = _settings.Furniture[index];
+            if (existing.InstanceId == instanceId)
+            {
+                DesktopFurniture updated = update(existing);
+                next[index] = updated;
+                changed |= updated != existing;
+            }
+            else
+            {
+                next[index] = existing;
+            }
+        }
+        if (changed)
+        {
+            UpdateSettings(_settings with { Furniture = next });
+        }
+    }
+
+    private void ConfigureFurniture()
+    {
+        if (_exiting || !_desktopReady || _settings.Furniture.Length == 0)
+        {
+            foreach (FurnitureView item in _furniture)
+            {
+                ReleaseFurnitureClaim(item);
+                item.Window.Dismiss();
+            }
+            _furniture.Clear();
+            _furnitureTimer?.Stop();
+            return;
+        }
+
+        var existingById = _furniture.ToDictionary(view => view.Item.InstanceId);
+        var desiredIds = _settings.Furniture.Select(item => item.InstanceId).ToHashSet();
+
+        for (int index = _furniture.Count - 1; index >= 0; index--)
+        {
+            FurnitureView view = _furniture[index];
+            if (!desiredIds.Contains(view.Item.InstanceId))
+            {
+                ReleaseFurnitureClaim(view);
+                view.Window.Dismiss();
+                _furniture.RemoveAt(index);
+            }
+        }
+
+        var ordered = new List<FurnitureView>(_settings.Furniture.Length);
         foreach (DesktopFurniture item in _settings.Furniture)
         {
-            var view = new FurnitureView(item, new DesktopPropWindow(item.Kind));
-            view.Window.FurnitureDropped += (location, screen) => MoveFurniture(view, location, screen);
-            if (view.SeatHeightDip.HasValue)
+            FurnitureDefinition definition = _furnitureLibrary.Find(item.FurnitureId)
+                ?? _furnitureLibrary.Find(FurnitureCatalog.LegacyBoxId)!;
+            string themeName = _furnitureLibrary.ThemeName(definition);
+            var sprite = _furnitureLibrary.LoadDesktopSprite(definition);
+
+            if (existingById.TryGetValue(item.InstanceId, out FurnitureView? view))
             {
-                view.Window.FurnitureClicked += () => UseFurnitureSeat(view);
+                bool appearanceChanged = view.Item.ScalePercent != item.ScalePercent ||
+                    view.Item.Flipped != item.Flipped ||
+                    view.Item.FurnitureId != item.FurnitureId ||
+                    view.PetSizePercent != _settings.SizePercent;
+                view.Item = item;
+                view.Definition = definition;
+                if (appearanceChanged)
+                {
+                    view.PetSizePercent = _settings.SizePercent;
+                    view.Window.ApplyFurnitureAppearance(sprite, definition, themeName,
+                        _settings.SizePercent, item.ScalePercent, item.Flipped);
+                    view.RestHeightDip = definition.ComputeRestHeightDip(view.Window.Height);
+                    if (view.Location != default)
+                    {
+                        view.Window.Place(view.Location);
+                    }
+                }
+                ordered.Add(view);
             }
-            _furniture.Add(view);
+            else
+            {
+                var window = new DesktopPropWindow(definition, themeName, sprite,
+                    _settings.SizePercent, item.ScalePercent, item.Flipped);
+                var created = new FurnitureView(item, definition, window, _settings.SizePercent);
+                window.FurnitureDropped += (location, screen) => MoveFurniture(created, location, screen);
+                window.FurnitureClicked += () => UseFurnitureRest(created);
+                window.FurnitureFlipRequested += () => ToggleFurnitureFlip(created.Item);
+                window.FurnitureScaleRequested += scale => SetFurnitureScale(created.Item, scale);
+                window.FurniturePickerRequested += OpenFurniturePicker;
+                window.FurnitureRemoveRequested += () => RemoveFurniture(created.Item);
+                ordered.Add(created);
+            }
         }
+
+        _furniture.Clear();
+        _furniture.AddRange(ordered);
+
         if (_furnitureTimer is null)
         {
             _furnitureTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher)
@@ -79,7 +191,8 @@ public partial class App
     {
         var work = screen.WorkingArea;
         var position = new DesktopPosition(screen.DeviceName,
-            (double)(location.X - work.Left) / work.Width, (double)(location.Y - work.Top) / work.Height);
+            Math.Clamp((double)(location.X - work.Left) / work.Width, 0, 1),
+            Math.Clamp((double)(location.Y - work.Top) / work.Height, 0, 1));
         view.Window.Place(location);
         if (view.Item.Position == position)
         {
@@ -93,11 +206,12 @@ public partial class App
         var updated = view.Item with { Position = position };
         _settings = _settings with
         {
-            Furniture = _settings.Furniture.Select(item => ReferenceEquals(item, view.Item) ? updated : item).ToArray()
+            Furniture = _settings.Furniture.Select(item => item.InstanceId == view.Item.InstanceId ? updated : item).ToArray()
         };
         view.Item = updated;
         SaveSettings();
         _mainInterface?.RefreshFurnitureControls();
+        _furniturePicker?.RefreshPlacementState();
     }
 
     private void UpdateFurniture()
@@ -148,6 +262,12 @@ public partial class App
                 item.Window.Show();
                 item.Window.Place(location);
             }
+
+            if (item.Definition.Interaction == FurnitureInteractionMode.None)
+            {
+                ReleaseFurnitureClaim(item);
+                continue;
+            }
             if (!CanUseFurniture || (!_settings.FreeModeEnabled && !item.ManualUse))
             {
                 ReleaseFurnitureClaim(item);
@@ -159,7 +279,7 @@ public partial class App
             {
                 if (!_pets.Any(pet => pet.Window == occupant) ||
                     !occupant.CanContinueDesktopWalk(DesktopActivity.Furniture, allowStationary: item.ManualUse) ||
-                    (item.Arrived is { } arrived && Stopwatch.GetElapsedTime(arrived, now).TotalSeconds >= 6))
+                    (item.Arrived is { } arrived && Stopwatch.GetElapsedTime(arrived, now).TotalSeconds >= item.StaySeconds))
                 {
                     ReleaseFurnitureClaim(item);
                 }
@@ -171,8 +291,12 @@ public partial class App
         UpdateFurnitureLayers();
     }
 
-    private void UseFurnitureSeat(FurnitureView item)
+    private void UseFurnitureRest(FurnitureView item)
     {
+        if (item.Definition.Interaction is not (FurnitureInteractionMode.Sit or FurnitureInteractionMode.Sleep))
+        {
+            return;
+        }
         if (_settings.InteractionEnabled && CanUseFurniture && item.Pet is null && item.Window.IsVisible)
         {
             TryClaimFurniture(item, Stopwatch.GetTimestamp(), manual: true);
@@ -181,57 +305,91 @@ public partial class App
 
     private void TryClaimFurniture(FurnitureView item, long now, bool manual = false)
     {
+        FurnitureInteractionMode mode = item.Definition.Interaction;
+        if (mode == FurnitureInteractionMode.None)
+        {
+            return;
+        }
         if (!manual && now < item.NextClaim)
         {
             return;
         }
 
-        double? seatHeight = item.SeatHeightDip;
+        bool isRest = mode is FurnitureInteractionMode.Sit or FurnitureInteractionMode.Sleep;
+        double? restHeight = isRest ? item.RestHeightDip : null;
         foreach (var candidate in _pets.Select(pet => (pet.Window, Feet: pet.Window.DesktopFeet))
             .Where(candidate => candidate.Feet is not null && !candidate.Window.HasDesktopActivity &&
                 (manual || !candidate.Window.FollowLeader) && !candidate.Window.IsGoalWalking && !candidate.Window.IsYielding)
             .OrderBy(candidate => (candidate.Feet!.Value - new Point(item.Location.X, item.Location.Y)).LengthSquared))
         {
             PetWindow pet = candidate.Window;
-            if (seatHeight.HasValue && (!pet.HasFurnitureSitAnimation ||
-                (!manual && (!pet.IsWalkingFreely || item.SeatEncounters.Contains(pet) ||
-                    !pet.IsNearFurniture(item.Location, item.Display)))))
+            if (isRest)
             {
-                continue;
-            }
-            if (pet.FurnitureTarget(item.Location, item.Display, candidate.Feet!.Value, seatHeight, manual) is not { } target)
-            {
-                continue;
-            }
-            if (seatHeight.HasValue)
-            {
-                item.SeatEncounters.Add(pet);
-                if (!manual && Random.Shared.NextDouble() >= FurnitureSitChance)
+                bool canRest = mode == FurnitureInteractionMode.Sleep
+                    ? pet.HasFurnitureSleepAnimation
+                    : pet.HasFurnitureSitAnimation;
+                if (!canRest || (!manual && (!pet.IsWalkingFreely || item.SeatEncounters.Contains(pet) ||
+                    !pet.IsNearFurniture(item.Location, item.Display))))
                 {
                     continue;
                 }
             }
+            else if (!manual && (!pet.IsWalkingFreely || item.SeatEncounters.Contains(pet) ||
+                !pet.IsNearFurniture(item.Location, item.Display)))
+            {
+                continue;
+            }
+
+            if (pet.FurnitureTarget(item.Location, item.Display, candidate.Feet!.Value, restHeight, manual) is not { } target)
+            {
+                continue;
+            }
+
+            item.SeatEncounters.Add(pet);
+            if (!manual)
+            {
+                double chance = isRest ? FurnitureRestChance : FurnitureReactChance;
+                if (Random.Shared.NextDouble() >= chance)
+                {
+                    continue;
+                }
+            }
+
             if (!pet.BeginDesktopActivity(DesktopActivity.Furniture, allowStationary: manual))
             {
                 continue;
             }
             item.Pet = pet;
             item.ManualUse = manual;
+            item.StaySeconds = mode switch
+            {
+                FurnitureInteractionMode.Sleep => Random.Shared.Next(8, 13),
+                FurnitureInteractionMode.Sit => Random.Shared.Next(6, 11),
+                _ => 4
+            };
             if (pet.TryWalkTo(DesktopActivity.Furniture, target, result =>
                 {
-                    if (result != WalkResult.Arrived ||
-                        (seatHeight is { } height && !pet.TrySitAtFurniture(height, item.Location.Y)))
+                    if (result != WalkResult.Arrived)
                     {
                         ReleaseFurnitureClaim(item);
+                        return;
+                    }
+                    if (restHeight is { } height)
+                    {
+                        RoamingAction action = mode == FurnitureInteractionMode.Sleep
+                            ? RoamingAction.Sleep
+                            : RoamingAction.Sit;
+                        if (!pet.TryRestAtFurniture(action, height, item.Location.Y))
+                        {
+                            ReleaseFurnitureClaim(item);
+                            return;
+                        }
                     }
                     else
                     {
-                        item.Arrived = Stopwatch.GetTimestamp();
-                        if (!seatHeight.HasValue)
-                        {
-                            pet.ReactToTreat();
-                        }
+                        pet.ReactToTreat();
                     }
+                    item.Arrived = Stopwatch.GetTimestamp();
                 }, allowStationary: manual))
             {
                 return;
@@ -294,7 +452,8 @@ public partial class App
         item.Pet = null;
         item.ManualUse = false;
         item.Arrived = null;
-        item.NextClaim = Stopwatch.GetTimestamp() + 12 * Stopwatch.Frequency;
+        int cooldownSeconds = item.Definition.Interaction == FurnitureInteractionMode.React ? 25 : 12;
+        item.NextClaim = Stopwatch.GetTimestamp() + cooldownSeconds * Stopwatch.Frequency;
         pet.EndDesktopActivity(DesktopActivity.Furniture);
     }
 
@@ -306,17 +465,17 @@ public partial class App
         }
     }
 
-    private sealed class FurnitureView(DesktopFurniture item, DesktopPropWindow window)
+    private sealed class FurnitureView(
+        DesktopFurniture item,
+        FurnitureDefinition definition,
+        DesktopPropWindow window,
+        int petSizePercent)
     {
         internal DesktopFurniture Item { get; set; } = item;
+        internal FurnitureDefinition Definition { get; set; } = definition;
         internal DesktopPropWindow Window { get; } = window;
-        // Seat surfaces in the displayed furniture sprites, measured from the bottom edge.
-        internal double? SeatHeightDip { get; } = item.Kind switch
-        {
-            FurnitureKind.Chair => 18,
-            FurnitureKind.Toilet => 21,
-            _ => null
-        };
+        internal int PetSizePercent { get; set; } = petSizePercent;
+        internal double? RestHeightDip { get; set; } = definition.ComputeRestHeightDip(window.Height);
         internal HashSet<PetWindow> SeatEncounters { get; } = [];
         internal DrawingPoint Location { get; set; }
         internal System.Drawing.Rectangle Display { get; set; }
@@ -324,5 +483,6 @@ public partial class App
         internal bool ManualUse { get; set; }
         internal long? Arrived { get; set; }
         internal long NextClaim { get; set; }
+        internal double StaySeconds { get; set; } = 6;
     }
 }

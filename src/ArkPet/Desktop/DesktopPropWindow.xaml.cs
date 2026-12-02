@@ -1,8 +1,12 @@
 using System;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using ArkPet.Windows.Media;
 using DrawingPoint = System.Drawing.Point;
 using Bounds = ArkPet.Windows.Desktop.NativeMethods.WindowBounds;
 using Screen = System.Windows.Forms.Screen;
@@ -18,10 +22,19 @@ public partial class DesktopPropWindow : Window
     private bool _closed;
     private DispatcherTimer? _furnitureDragTimer;
     private FurniturePress? _furniturePress;
+    private ContextMenu? _furnitureMenu;
+    private MenuItem? _menuTitleItem;
+    private MenuItem? _menuRestItem;
+    private MenuItem? _menuFlipItem;
+    private MenuItem? _menuScaleItem;
 
     internal bool IsDraggingFurniture => _furniturePress?.Moved == true;
     internal event Action<DrawingPoint, Screen>? FurnitureDropped;
     internal event Action? FurnitureClicked;
+    internal event Action? FurnitureFlipRequested;
+    internal event Action<int>? FurnitureScaleRequested;
+    internal event Action? FurniturePickerRequested;
+    internal event Action? FurnitureRemoveRequested;
 
     internal DesktopPropWindow(TreatKind kind) : this()
     {
@@ -33,17 +46,19 @@ public partial class DesktopPropWindow : Window
         }).Visibility = Visibility.Visible;
     }
 
-    internal DesktopPropWindow(FurnitureKind kind) : this()
+    internal DesktopPropWindow(
+        FurnitureDefinition definition,
+        string themeName,
+        BitmapSource? sprite,
+        int petSizePercent,
+        int scalePercent,
+        bool flipped) : this()
     {
-        Width = 44;
-        Height = 44;
         PropShadow.Visibility = Visibility.Collapsed;
-        (kind switch
-        {
-            FurnitureKind.Chair => Chair,
-            FurnitureKind.Toilet => Toilet,
-            _ => Box
-        }).Visibility = Visibility.Visible;
+        FurnitureRoot.Visibility = Visibility.Visible;
+        InitializeFurnitureContextMenu();
+        ApplyFurnitureAppearance(sprite, definition, themeName, petSizePercent, scalePercent, flipped);
+
         HwndSource.FromHwnd(_handle)?.AddHook(FurnitureWindowMessage);
         MouseLeftButtonDown += BeginFurnitureDrag;
         MouseLeftButtonUp += EndFurniturePress;
@@ -58,6 +73,127 @@ public partial class DesktopPropWindow : Window
         Closed += (_, _) => _closed = true;
     }
 
+    private void InitializeFurnitureContextMenu()
+    {
+        if (FindResource("FurnitureContextMenu") is not ContextMenu templateMenu)
+        {
+            return;
+        }
+        _furnitureMenu = templateMenu;
+        _menuTitleItem = FindMenuItem(templateMenu, "MenuTitleItem");
+        _menuRestItem = FindMenuItem(templateMenu, "MenuRestItem");
+        _menuFlipItem = FindMenuItem(templateMenu, "MenuFlipItem");
+        _menuScaleItem = FindMenuItem(templateMenu, "MenuScaleItem");
+        ContextMenu = _furnitureMenu;
+        ContextMenuService.SetIsEnabled(this, false);
+    }
+
+    private static MenuItem? FindMenuItem(ItemsControl parent, string name)
+    {
+        foreach (object? item in parent.Items)
+        {
+            if (item is MenuItem menuItem && menuItem.Name == name)
+            {
+                return menuItem;
+            }
+        }
+        return null;
+    }
+
+    internal void ApplyFurnitureAppearance(
+        BitmapSource? sprite,
+        FurnitureDefinition definition,
+        string themeName,
+        int petSizePercent,
+        int scalePercent,
+        bool flipped)
+    {
+        Size size = definition.ComputeBaseSizeDip(petSizePercent, scalePercent);
+        Width = size.Width;
+        Height = size.Height;
+        FurnitureFlipTransform.ScaleX = flipped ? -1 : 1;
+
+        LegacyBox.Visibility = Visibility.Collapsed;
+        LegacyChair.Visibility = Visibility.Collapsed;
+        LegacyToilet.Visibility = Visibility.Collapsed;
+
+        if (sprite is not null)
+        {
+            FurnitureFrame.Visibility = Visibility.Visible;
+            FurnitureImage.Source = sprite;
+            if (definition.IsFullBleed)
+            {
+                FurnitureFrame.CornerRadius = new CornerRadius(6);
+                FurnitureFrame.BorderThickness = new Thickness(1);
+                FurnitureFrame.BorderBrush = TryFindResource("UiLine") as Brush ?? Brushes.Gray;
+                FurnitureFrame.Background = TryFindResource("UiSurface") as Brush ?? Brushes.Transparent;
+                FurnitureImage.VerticalAlignment = VerticalAlignment.Center;
+            }
+            else
+            {
+                FurnitureFrame.CornerRadius = new CornerRadius(0);
+                FurnitureFrame.BorderThickness = new Thickness(0);
+                FurnitureFrame.BorderBrush = null;
+                FurnitureFrame.Background = Brushes.Transparent;
+                FurnitureImage.VerticalAlignment = VerticalAlignment.Bottom;
+            }
+        }
+        else
+        {
+            FurnitureFrame.Visibility = Visibility.Collapsed;
+            FurnitureImage.Source = null;
+            if (FurnitureCatalog.TryToLegacyKind(definition.Id, out FurnitureKind legacy))
+            {
+                (legacy switch
+                {
+                    FurnitureKind.Chair => LegacyChair,
+                    FurnitureKind.Toilet => LegacyToilet,
+                    _ => LegacyBox
+                }).Visibility = Visibility.Visible;
+            }
+            else
+            {
+                LegacyBox.Visibility = Visibility.Visible;
+            }
+        }
+
+        if (_menuTitleItem is not null)
+        {
+            _menuTitleItem.Header = $"{definition.Name} · {themeName}";
+        }
+        if (_menuRestItem is not null)
+        {
+            if (definition.Interaction == FurnitureInteractionMode.Sit)
+            {
+                _menuRestItem.Header = "邀請小人坐下";
+                _menuRestItem.Visibility = Visibility.Visible;
+            }
+            else if (definition.Interaction == FurnitureInteractionMode.Sleep)
+            {
+                _menuRestItem.Header = "邀請小人睡覺";
+                _menuRestItem.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                _menuRestItem.Visibility = Visibility.Collapsed;
+            }
+        }
+        if (_menuFlipItem is not null)
+        {
+            _menuFlipItem.IsChecked = flipped;
+        }
+        if (_menuScaleItem is not null)
+        {
+            foreach (object? child in _menuScaleItem.Items)
+            {
+                if (child is MenuItem scaleItem && scaleItem.Tag is string tag && int.TryParse(tag, out int value))
+                {
+                    scaleItem.IsChecked = value == scalePercent;
+                }
+            }
+        }
+    }
+
     internal void SetFurnitureDragEnabled(bool enabled)
     {
         if (IsHitTestVisible == enabled)
@@ -68,10 +204,31 @@ public partial class DesktopPropWindow : Window
         if (!enabled)
         {
             StopFurnitureDrag();
+            if (_furnitureMenu is { IsOpen: true })
+            {
+                _furnitureMenu.IsOpen = false;
+            }
         }
         IsHitTestVisible = enabled;
+        ContextMenuService.SetIsEnabled(this, enabled);
         NativeMethods.SetPassiveInput(_handle, passThrough: !enabled);
     }
+
+    private void MenuRestClick(object sender, RoutedEventArgs e) => FurnitureClicked?.Invoke();
+
+    private void MenuFlipClick(object sender, RoutedEventArgs e) => FurnitureFlipRequested?.Invoke();
+
+    private void MenuScaleClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is MenuItem { Tag: string tag } && int.TryParse(tag, out int scale))
+        {
+            FurnitureScaleRequested?.Invoke(scale);
+        }
+    }
+
+    private void MenuAddFurnitureClick(object sender, RoutedEventArgs e) => FurniturePickerRequested?.Invoke();
+
+    private void MenuRemoveClick(object sender, RoutedEventArgs e) => FurnitureRemoveRequested?.Invoke();
 
     private static IntPtr FurnitureWindowMessage(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
     {

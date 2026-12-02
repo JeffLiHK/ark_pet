@@ -1,9 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using ArkPet.Windows.Media;
 using static ArkPet.Windows.App;
 using Screen = System.Windows.Forms.Screen;
 
@@ -42,35 +45,64 @@ internal partial class MainInterfaceWindow
 
     internal void RefreshFurnitureControls()
     {
-        string? previous = (FurnitureScreen.SelectedItem as DesktopScreenChoice)?.Screen.DeviceName;
         DesktopScreenChoice[] screens = DesktopScreens();
-        string? primary = Screen.PrimaryScreen?.DeviceName;
-        if (FurnitureScreen.ItemsSource is not DesktopScreenChoice[] current ||
-            !current.Select(choice => choice.Screen.DeviceName).SequenceEqual(screens.Select(choice => choice.Screen.DeviceName)))
-        {
-            FurnitureScreen.ItemsSource = screens;
-            FurnitureScreen.SelectedItem = screens.FirstOrDefault(choice => choice.Screen.DeviceName == (previous ?? primary))
-                ?? screens.FirstOrDefault();
-        }
         var furniture = _app.Settings.Furniture;
-        FurnitureControls.IsEnabled = furniture.Length < 2 && screens.Length > 0;
-        FurnitureCount.Text = $"已放置 {furniture.Length}／2 件";
-        FurnitureList.ItemsSource = furniture.Select(item =>
+        FurnitureCount.Text = $"已放置 {furniture.Length}／{PetSettings.MaxFurnitureCount} 件";
+        ClearFurnitureButton.Visibility = ShowWhen(furniture.Length > 0);
+        EmptyFurnitureText.Visibility = ShowWhen(furniture.Length == 0);
+
+        FurnitureLibrary library = _app.FurnitureLibrary;
+        FurnitureRow[] rows = furniture.Select(item =>
         {
+            FurnitureDefinition? def = library.Find(item.FurnitureId);
+            string name = def?.Name ?? item.FurnitureId;
+            string themeName = def is not null ? library.ThemeName(def) : "未知系列";
+            string interaction = def?.InteractionLabel ?? string.Empty;
             string display = screens.FirstOrDefault(choice => choice.Screen.DeviceName == item.Position.Display)?.Name
                 ?? "主螢幕（原螢幕未連接）";
-            return new FurnitureRow(item,
-                $"{App.FurnitureName(item.Kind)} · {display} · 橫向 {item.Position.X:P0}、縱向 {item.Position.Y:P0}");
+            var parts = new List<string> { themeName };
+            if (interaction.Length > 0)
+            {
+                parts.Add(interaction);
+            }
+            parts.Add($"{display} ({item.Position.X:P0}, {item.Position.Y:P0})");
+            if (item.ScalePercent != 100)
+            {
+                parts.Add($"{item.ScalePercent}%");
+            }
+            if (item.Flipped)
+            {
+                parts.Add("已翻轉");
+            }
+            var row = new FurnitureRow(item, name, string.Join(" · ", parts));
+            if (def is not null)
+            {
+                LoadFurnitureRowThumbnailAsync(row, library, def);
+            }
+            return row;
         }).ToArray();
+
+        FurnitureList.ItemsSource = rows;
     }
 
-    private void AddFurnitureClick(object sender, RoutedEventArgs e)
+    private async void LoadFurnitureRowThumbnailAsync(FurnitureRow row, FurnitureLibrary library, FurnitureDefinition def)
     {
-        if (FurnitureScreen.SelectedItem is DesktopScreenChoice display && FurnitureType.SelectedItem is ComboBoxItem kind)
+        BitmapSource? thumb = await library.LoadItemThumbnailAsync(def, 96);
+        if (!_closed && thumb is not null)
         {
-            double x = FurnitureSide.SelectedIndex switch { 0 => 0.12, 2 => 0.88, _ => 0.5 };
-            _app.AddFurniture(Enum.Parse<FurnitureKind>((string)kind.Tag), display.Screen.DeviceName, x);
-            RefreshFurnitureControls();
+            row.Thumbnail = thumb;
+        }
+    }
+
+    private void OpenFurniturePickerClick(object sender, RoutedEventArgs e) => _app.OpenFurniturePicker();
+
+    private void ClearAllFurnitureClick(object sender, RoutedEventArgs e) => _app.ClearAllFurniture();
+
+    private void FlipFurnitureClick(object sender, RoutedEventArgs e)
+    {
+        if (((Button)sender).DataContext is FurnitureRow row)
+        {
+            _app.ToggleFurnitureFlip(row.Item);
         }
     }
 
@@ -79,7 +111,6 @@ internal partial class MainInterfaceWindow
         if (((Button)sender).DataContext is FurnitureRow row)
         {
             _app.RemoveFurniture(row.Item);
-            RefreshFurnitureControls();
         }
     }
 
@@ -210,7 +241,26 @@ internal partial class MainInterfaceWindow
         .Select((screen, index) => new DesktopScreenChoice(screen, $"螢幕 {index + 1}{(screen.Primary ? "（主螢幕）" : "")}")).ToArray();
 
     private sealed record DesktopScreenChoice(Screen Screen, string Name);
-    private sealed record FurnitureRow(DesktopFurniture Item, string Description);
+
+    private sealed class FurnitureRow(DesktopFurniture item, string name, string details) : INotifyPropertyChanged
+    {
+        private BitmapSource? _thumbnail;
+        public event PropertyChangedEventHandler? PropertyChanged;
+
+        internal DesktopFurniture Item { get; } = item;
+        public string Name { get; } = name;
+        public string Details { get; } = details;
+
+        public BitmapSource? Thumbnail
+        {
+            get => _thumbnail;
+            set
+            {
+                _thumbnail = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Thumbnail)));
+            }
+        }
+    }
 
     private sealed record RaceChoice(PetEntry Pet, string Name)
     {
