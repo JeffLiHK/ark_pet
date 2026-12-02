@@ -9,6 +9,60 @@
         MouseLeftButtonDown="StartGesture" MouseLeftButtonUp="EndGesture">
     <Window.ContextMenu>
         <ContextMenu FontFamily="{StaticResource UiFont}" FontSize="14">
+            <ContextMenu.Resources>
+                <Style TargetType="MenuItem">
+                    <Setter Property="OverridesDefaultStyle" Value="True" />
+                    <Setter Property="Background" Value="Transparent" />
+                    <Setter Property="FocusVisualStyle" Value="{DynamicResource DefaultCollectionFocusVisualStyle}" />
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="MenuItem">
+                                <Grid>
+                                    <Border x:Name="Row" Margin="4,1" Padding="8,0" MinHeight="32"
+                                            Background="{TemplateBinding Background}" CornerRadius="4">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="26" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="22" />
+                                            </Grid.ColumnDefinitions>
+                                            <Path x:Name="CheckMark" Data="M0,4 L4,8 L12,0" Stroke="{TemplateBinding Foreground}"
+                                                  StrokeThickness="1.5" HorizontalAlignment="Left" VerticalAlignment="Center" Visibility="Collapsed" />
+                                            <ContentPresenter Grid.Column="1" ContentSource="Header" RecognizesAccessKey="True"
+                                                              VerticalAlignment="Center" />
+                                            <Path x:Name="Chevron" Grid.Column="2" Data="M0,0 L4,5 L0,10" Stroke="{TemplateBinding Foreground}"
+                                                  StrokeThickness="1.5" HorizontalAlignment="Right" VerticalAlignment="Center" Visibility="Collapsed" />
+                                        </Grid>
+                                    </Border>
+                                    <Popup x:Name="PART_Popup" AllowsTransparency="True" Focusable="False"
+                                           IsOpen="{TemplateBinding IsSubmenuOpen}" Placement="Right" PlacementTarget="{Binding ElementName=Row}">
+                                        <Border Background="{DynamicResource FlyoutBackground}" BorderBrush="{DynamicResource FlyoutBorderBrush}"
+                                                BorderThickness="1" CornerRadius="8" Padding="0,3">
+                                            <ScrollViewer CanContentScroll="True" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                                                <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle" KeyboardNavigation.TabNavigation="Cycle" />
+                                            </ScrollViewer>
+                                        </Border>
+                                    </Popup>
+                                </Grid>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsChecked" Value="True">
+                                        <Setter TargetName="CheckMark" Property="Visibility" Value="Visible" />
+                                    </Trigger>
+                                    <Trigger Property="HasItems" Value="True">
+                                        <Setter TargetName="Chevron" Property="Visibility" Value="Visible" />
+                                    </Trigger>
+                                    <Trigger Property="IsHighlighted" Value="True">
+                                        <Setter TargetName="Row" Property="Background" Value="{DynamicResource MenuBarItemBackgroundSelected}" />
+                                    </Trigger>
+                                    <Trigger Property="IsEnabled" Value="False">
+                                        <Setter Property="Foreground" Value="{DynamicResource TextFillColorDisabledBrush}" />
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+            </ContextMenu.Resources>
             <MenuItem x:Name="MainInterfaceItem" Header="開啟主介面" />
             <MenuItem x:Name="WardrobeItem" Header="衣櫃…" Visibility="Collapsed" />
             <MenuItem x:Name="SettingsItem" Header="設定…" />
