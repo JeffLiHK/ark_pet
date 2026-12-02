@@ -148,7 +148,8 @@ internal static class ReleaseUpdater
                 !topLevel.Equals("local-data", StringComparison.OrdinalIgnoreCase) &&
                 !topLevel.Equals("assets", StringComparison.OrdinalIgnoreCase) &&
                 (!topLevel.Equals("resource", StringComparison.OrdinalIgnoreCase) ||
-                    relative.StartsWith(@"resource\licenses\", StringComparison.OrdinalIgnoreCase)))
+                    relative.StartsWith(@"resource\licenses\", StringComparison.OrdinalIgnoreCase) ||
+                    relative.StartsWith(@"resource\ffmpeg\", StringComparison.OrdinalIgnoreCase)))
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
                 entry.ExtractToFile(destination);
