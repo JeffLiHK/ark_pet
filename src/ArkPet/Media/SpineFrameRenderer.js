@@ -1,18 +1,36 @@
-window.startRenderer = function startRenderer({ size, fps, animations, maximumBattleFrames }) {
+window.startRenderer = function startRenderer({ size, fps, animations, maximumBattleFrames, pixelReadback }) {
     const spine = window.spine;
-    const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = size;
-    const gl = canvas.getContext("webgl", { alpha: true, antialias: true, preserveDrawingBuffer: true });
-    if (!gl) return false;
+    const options = { alpha: true, antialias: true, preserveDrawingBuffer: !pixelReadback };
 
-    const scene = new spine.webgl.SceneRenderer(canvas, gl);
+    function createRenderer(contextType) {
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = size;
+        const gl = canvas.getContext(contextType, options);
+        return gl && { canvas, gl, scene: new spine.webgl.SceneRenderer(canvas, gl) };
+    }
+
+    let bufferedRenderer;
+    if (pixelReadback) {
+        try {
+            bufferedRenderer = createRenderer("webgl2");
+        } catch (error) {
+            console.warn("Spine WebGL2 initialization failed.", error);
+        }
+    }
+    const renderer = bufferedRenderer ?? createRenderer("webgl");
+    if (!renderer) return false;
+
+    const { canvas, gl, scene } = renderer;
+    const gl2 = bufferedRenderer?.gl;
     const models = new Map();
     const bounds = { left: 0, right: 0, top: 0, bottom: 0 };
     const offset = new spine.Vector2();
     const extent = new spine.Vector2();
     const vertices = [];
     let readback;
+    let pixelPackBuffer;
     let outputPixels;
+    gl.clearColor(0, 0, 0, 0);
 
     function pose(skeleton, animation, index) {
         skeleton.setToSetupPose();
@@ -43,11 +61,36 @@ window.startRenderer = function startRenderer({ size, fps, animations, maximumBa
 
     function draw(skeleton, animation, index) {
         pose(skeleton, animation, index);
-        gl.clearColor(0, 0, 0, 0);
         gl.clear(gl.COLOR_BUFFER_BIT);
         scene.begin();
         scene.drawSkeleton(skeleton, true);
         scene.end();
+    }
+
+    function copyPixels(source, destination, width, start, offset) {
+        // WebGL gives bottom-up premultiplied RGBA. WPF expects top-down premultiplied BGRA.
+        for (let y = width - 1; y >= 0; y--) {
+            const end = start + (y + 1) * width;
+            for (let index = end - width; index < end; index++) {
+                const color = source[index];
+                destination[offset++] = (color & 0xff00ff00) | ((color & 0xff) << 16) | ((color >>> 16) & 0xff);
+            }
+        }
+    }
+
+    function drawToPixelBuffer(skeleton, animation, indices, width, frameBytes) {
+        gl2.bindBuffer(gl2.PIXEL_PACK_BUFFER, pixelPackBuffer);
+        try {
+            for (let slot = 0; slot < indices.length; slot++) {
+                draw(skeleton, animation, indices[slot]);
+                gl2.readPixels(0, 0, width, width, gl2.RGBA, gl2.UNSIGNED_BYTE, slot * frameBytes);
+            }
+            // Retrieve the whole batch with a single GPU synchronization.
+            gl2.getBufferSubData(gl2.PIXEL_PACK_BUFFER, 0, readback, 0, indices.length * frameBytes);
+            return !gl2.isContextLost() && gl2.getError() === gl2.NO_ERROR;
+        } finally {
+            gl2.bindBuffer(gl2.PIXEL_PACK_BUFFER, null);
+        }
     }
 
     window.renderer = {
@@ -142,11 +185,24 @@ window.startRenderer = function startRenderer({ size, fps, animations, maximumBa
             }
             return gl.isContextLost() || gl.getError() !== gl.NO_ERROR ? null : frames;
         },
-        preparePixels(outputSize) {
+        preparePixels(outputSize, batchSize) {
             // Keep the camera established by frame() and change only the output pixel density.
             canvas.width = canvas.height = outputSize;
             gl.viewport(0, 0, outputSize, outputSize);
-            readback = new Uint8Array(outputSize * outputSize * 4);
+            const frameBytes = outputSize * outputSize * 4;
+            if (gl2) {
+                pixelPackBuffer = gl2.createBuffer();
+                if (pixelPackBuffer) {
+                    gl2.bindBuffer(gl2.PIXEL_PACK_BUFFER, pixelPackBuffer);
+                    gl2.bufferData(gl2.PIXEL_PACK_BUFFER, frameBytes * batchSize, gl2.STREAM_READ);
+                    gl2.bindBuffer(gl2.PIXEL_PACK_BUFFER, null);
+                    if (gl2.getError() !== gl2.NO_ERROR) {
+                        gl2.deleteBuffer(pixelPackBuffer);
+                        pixelPackBuffer = null;
+                    }
+                }
+            }
+            readback = new Uint8Array(pixelPackBuffer ? frameBytes * batchSize : frameBytes);
             outputPixels = new Promise(resolve => {
                 window.chrome.webview.addEventListener("sharedbufferreceived", event => {
                     resolve(new Uint32Array(event.getBuffer()));
@@ -160,19 +216,26 @@ window.startRenderer = function startRenderer({ size, fps, animations, maximumBa
             const area = width * width;
             if (gl.isContextLost() || indices.length * area > pixels.length) return false;
             const { skeleton, clips } = models.get(id);
-            const rgba = new Uint32Array(readback.buffer);
-            let destination = 0;
-            for (const index of indices) {
-                draw(skeleton, clips[clip], index);
-                gl.readPixels(0, 0, width, width, gl.RGBA, gl.UNSIGNED_BYTE, readback);
-                // WebGL gives bottom-up premultiplied RGBA. WPF expects top-down premultiplied BGRA.
-                for (let y = width - 1; y >= 0; y--) {
-                    const end = (y + 1) * width;
-                    for (let source = y * width; source < end; source++) {
-                        const color = rgba[source];
-                        pixels[destination++] = (color & 0xff00ff00) | ((color & 0xff) << 16) | ((color >>> 16) & 0xff);
+            const animation = clips[clip];
+            const frameBytes = area * 4;
+            if (pixelPackBuffer) {
+                if (drawToPixelBuffer(skeleton, animation, indices, width, frameBytes)) {
+                    const rgba = new Uint32Array(readback.buffer);
+                    for (let slot = 0; slot < indices.length; slot++) {
+                        copyPixels(rgba, pixels, width, slot * area, slot * area);
                     }
+                    return true;
                 }
+                if (gl2.isContextLost()) return false;
+                gl2.deleteBuffer(pixelPackBuffer);
+                pixelPackBuffer = null;
+                readback = new Uint8Array(frameBytes);
+            }
+            const rgba = new Uint32Array(readback.buffer);
+            for (let slot = 0; slot < indices.length; slot++) {
+                draw(skeleton, animation, indices[slot]);
+                gl.readPixels(0, 0, width, width, gl.RGBA, gl.UNSIGNED_BYTE, readback);
+                copyPixels(rgba, pixels, width, 0, slot * area);
             }
             return !gl.isContextLost() && gl.getError() === gl.NO_ERROR;
         },

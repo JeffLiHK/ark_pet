@@ -1,7 +1,6 @@
 using System;
 using System.Diagnostics;
 using System.Windows;
-using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
@@ -19,9 +18,10 @@ internal sealed class FramePlayer
 {
     private const double ActionTransitionSeconds = 0.16;
     private const double TouchTransitionSeconds = 0.10;
-    private const int PlaybackSizeStep = 64;
+    private const double PresentationToleranceFrames = 0.125;
+    private const int PlaybackSizeStep = 16;
     private const int MaximumPlaybackSize = 1024;
-    private readonly Image _image;
+    private readonly PetAnimationSurface _image;
     private readonly FrameworkElement _breeze;
     private LoadedOutfit? _outfit;
     private SpinePlayback? _spine;
@@ -29,7 +29,10 @@ internal sealed class FramePlayer
     private long _playbackSizeChanged;
     private FrameClip? _clip;
     private FrameTransition? _transition;
-    private long _started;
+    private TimeSpan? _lastRenderingTime;
+    private TimeSpan? _clipRenderingStart;
+    private long _clipStartedAt;
+    private long _elapsedSourceFrames;
     private long? _breezeStarted;
     private bool _playingTouch;
     private RoamingAction _roamingAction;
@@ -40,7 +43,7 @@ internal sealed class FramePlayer
     private int _idleLoopsPerAction = PetSettings.DefaultIdleLoopsPerAction;
     private long _nextIdleChoiceLoop;
 
-    internal FramePlayer(Image image, FrameworkElement breeze)
+    internal FramePlayer(PetAnimationSurface image, FrameworkElement breeze)
     {
         _image = image;
         _breeze = breeze;
@@ -73,8 +76,7 @@ internal sealed class FramePlayer
             _idleLoopsPerAction = value;
             if (_clip is { } clip && !_playingTouch && !_freeMode && !_physicsMode)
             {
-                double elapsed = Stopwatch.GetElapsedTime(_started).TotalSeconds;
-                long completedLoops = (long)(elapsed * clip.Fps / clip.Frames.Length);
+                long completedLoops = _elapsedSourceFrames / clip.Frames.Length;
                 _nextIdleChoiceLoop = completedLoops + PickIdleLoopCount();
             }
         }
@@ -140,7 +142,7 @@ internal sealed class FramePlayer
         }
         else
         {
-            _image.Source = outfit.Idle.Frames[0];
+            _image.ShowFrame(outfit.Idle.Frames[0]);
         }
     }
 
@@ -170,12 +172,13 @@ internal sealed class FramePlayer
         }
 
         _clip = null;
+        _lastRenderingTime = null;
         _transition = null;
         _playingTouch = false;
         _roamingAction = RoamingAction.Idle;
         _breezeStarted = null;
         _breeze.Opacity = 0;
-        _image.Source = _outfit?.Idle.Frames[0];
+        _image.ShowFrame(_outfit?.Idle.Frames[0]);
     }
 
     internal void React(bool keepWalking = false)
@@ -217,9 +220,9 @@ internal sealed class FramePlayer
         }
     }
 
-    private void BeginClip(FrameClip clip, bool playingTouch, long now)
+    private void BeginClip(FrameClip clip, bool playingTouch, long now, TimeSpan? renderingTime = null)
     {
-        if (_clip is { } previous && _image.Source is BitmapSource displayed)
+        if (_clip is { } previous && _image.Frame is { } displayed)
         {
             // Transitions use poses on the same canvas, including when live rendering is still warming up.
             BitmapSource outgoing = displayed.PixelWidth == previous.Frames[_index].PixelWidth
@@ -231,13 +234,15 @@ internal sealed class FramePlayer
         }
         else
         {
-            _image.Source = clip.Frames[0];
+            _image.ShowFrame(clip.Frames[0]);
         }
 
         _clip = clip;
         _index = 0;
         _playingTouch = playingTouch;
-        _started = now;
+        _clipRenderingStart = renderingTime;
+        _clipStartedAt = now;
+        _elapsedSourceFrames = 0;
         _nextIdleChoiceLoop = PickIdleLoopCount();
     }
 
@@ -251,12 +256,26 @@ internal sealed class FramePlayer
 
     private void UpdateFrame(object? sender, EventArgs e)
     {
-        if (_clip is not { } clip || _outfit is not { } outfit)
+        if (_clip is not { } clip || _outfit is not { } outfit || e is not RenderingEventArgs rendering ||
+            _lastRenderingTime == rendering.RenderingTime)
         {
             return;
         }
 
         long now = Stopwatch.GetTimestamp();
+        TimeSpan renderingTime = rendering.RenderingTime;
+        if (_clipRenderingStart is null)
+        {
+            // Input can start a clip before a presentation is available. Keep it in sync with its reaction audio.
+            _elapsedSourceFrames = SampleSourceFrame(Stopwatch.GetElapsedTime(_clipStartedAt, now), clip.Fps);
+        }
+        if (_clipRenderingStart is null || _lastRenderingTime > renderingTime)
+        {
+            _clipRenderingStart = renderingTime - TimeSpan.FromSeconds((double)_elapsedSourceFrames / clip.Fps);
+        }
+        _lastRenderingTime = renderingTime;
+        _elapsedSourceFrames = SampleSourceFrame(renderingTime - _clipRenderingStart.Value, clip.Fps);
+
         if (_breezeStarted is { } start)
         {
             _breeze.Opacity = Math.Max(0, 1 - Stopwatch.GetElapsedTime(start, now).TotalMilliseconds / 500);
@@ -267,49 +286,48 @@ internal sealed class FramePlayer
         }
 
         int frameCount = clip.Frames.Length;
-        double elapsedSourceFrames = Stopwatch.GetElapsedTime(_started, now).TotalSeconds * clip.Fps;
-        if (_playingTouch && elapsedSourceFrames >= frameCount)
+        if (_playingTouch && _elapsedSourceFrames >= frameCount)
         {
-            BeginClip(GetRestingClip(outfit), playingTouch: false, now);
+            BeginClip(GetRestingClip(outfit), playingTouch: false, now, renderingTime);
             return;
         }
 
         if (!_playingTouch && !_physicsMode && !_freeMode && _roamingAction == RoamingAction.Idle && outfit.IdleClips.Count > 1 &&
-            elapsedSourceFrames >= frameCount * _nextIdleChoiceLoop)
+            _elapsedSourceFrames >= frameCount * _nextIdleChoiceLoop)
         {
             // The default idle has two entries in the draw. Every clip can repeat.
             int nextIndex = Math.Max(0, Random.Shared.Next(outfit.IdleClips.Count + 1) - 1);
             if (nextIndex != _idleClipIndex)
             {
                 _idleClipIndex = nextIndex;
-                BeginClip(outfit.IdleClips[nextIndex], playingTouch: false, now);
+                BeginClip(outfit.IdleClips[nextIndex], playingTouch: false, now, renderingTime);
                 return;
             }
 
             // Keep the frame clock running if the same animation was selected.
-            _nextIdleChoiceLoop = (long)(elapsedSourceFrames / frameCount) + PickIdleLoopCount();
+            _nextIdleChoiceLoop = _elapsedSourceFrames / frameCount + PickIdleLoopCount();
         }
 
         int playbackRate = Math.Min(FramesPerSecond, clip.Fps);
         // Sample each loop from its first frame, including clips with an odd frame count at half rate.
-        double sourceFramesInLoop = elapsedSourceFrames % frameCount;
-        int displayedFrame = (int)(sourceFramesInLoop * playbackRate / clip.Fps);
+        int sourceFramesInLoop = (int)(_elapsedSourceFrames % frameCount);
+        int displayedFrame = sourceFramesInLoop * playbackRate / clip.Fps;
         int index = displayedFrame * clip.Fps / playbackRate;
         BitmapSource? liveFrame = GetSpineFrame(outfit, clip, index, clip.Fps / playbackRate, now);
         if (_transition is { IsActive: true } transition)
         {
-            _image.Source = transition.Blend(clip.Frames[index], now);
+            _image.ShowFrame(transition.Blend(clip.Frames[index], now));
         }
         else
         {
-            BitmapSource frame = liveFrame ?? clip.Frames[index];
-            if (!ReferenceEquals(_image.Source, frame))
-            {
-                _image.Source = frame;
-            }
+            _image.ShowFrame(liveFrame ?? clip.Frames[index], live: liveFrame is not null);
         }
         _index = index;
     }
+
+    // A small tolerance absorbs timestamp jitter without advancing at the midpoint on a 120 Hz display.
+    private static long SampleSourceFrame(TimeSpan elapsed, int fps) =>
+        (long)Math.Floor(elapsed.TotalSeconds * fps + PresentationToleranceFrames);
 
     private BitmapSource? GetSpineFrame(LoadedOutfit outfit, FrameClip clip, int index, int step, long now)
     {

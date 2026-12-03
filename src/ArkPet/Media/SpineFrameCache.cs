@@ -167,7 +167,8 @@ internal static class SpineFrameCache
             ExportPackAsync(webView, pack, source, destination, modelId, renderToken), token);
 
     internal static async Task WithRendererAsync(bool useGpu,
-        Func<CoreWebView2Environment, CoreWebView2, CancellationToken, Task> renderAsync, CancellationToken token)
+        Func<CoreWebView2Environment, CoreWebView2, CancellationToken, Task> renderAsync, CancellationToken token,
+        bool pixelReadback = false)
     {
         try
         {
@@ -219,7 +220,8 @@ internal static class SpineFrameCache
                     try
                     {
                         ready = await EvaluateAsync(webView,
-                            $"window.startRenderer({Json(new { size = CanvasSize, fps = Fps, Animations, MaximumBattleFrames })})", render.Token);
+                            $"window.startRenderer({Json(new { size = CanvasSize, fps = Fps, Animations, MaximumBattleFrames, pixelReadback })})",
+                            render.Token);
                     }
                     catch (InvalidDataException error)
                     {

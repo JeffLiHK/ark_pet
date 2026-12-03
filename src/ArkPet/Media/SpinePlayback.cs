@@ -179,7 +179,7 @@ internal sealed class SpinePlayback : IDisposable
                         BitmapSource[] frames = await RenderAsync(webView, buffer, source.ModelId, counts, request, renderToken);
                         await _presentation.InvokeAsync(() => Receive(request, frames), DispatcherPriority.DataBind, renderToken);
                     }
-                }, startup.Token);
+                }, startup.Token, pixelReadback: true);
             }, token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -208,7 +208,7 @@ internal sealed class SpinePlayback : IDisposable
                 throw new InvalidDataException("The Spine source camera differs from the cached animation.");
             }
 
-            await SpineFrameCache.EvaluateAsync(webView, $"window.renderer.preparePixels({Size})", token);
+            await SpineFrameCache.EvaluateAsync(webView, $"window.renderer.preparePixels({Size}, {BatchSize})", token);
             return models[source.ModelId];
         }
     }

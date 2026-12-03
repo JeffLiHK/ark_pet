@@ -52,7 +52,7 @@ flowchart LR
 
 **螢幕位置。** WPF 以 DIP 設定視窗大小與內容，桌面位置與拖曳換算使用 Win32 實體像素。在 `app.manifest` 宣告 Per-Monitor V2 DPI awareness，依螢幕工作區與實際視窗尺寸限制放置範圍。記錄顯示器名稱與角色錨點在工作區的比例，換裝和縮放以同一錨點放置，容許靠邊時回到可見範圍。小人預設置頂，並排列於主螢幕工作區右下角。100% 時，以待機畫面的可見高度約 90 DIP 為目標，等比例縮放整套動畫。稀疏或過寬的模型受畫布大小和排列空間限制。縮放可選 25% 至 300%，每級相差 25 個百分點。螢幕配置、DPI 變更或從通知區叫回時重新檢查放置位置，副螢幕拔除時回主螢幕右下角。[Per-Monitor V2](https://learn.microsoft.com/en-us/windows/win32/hidpi/dpi-awareness-context) · [螢幕工作區座標](https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-monitorinfo)
 
-**播放。** `AnimationPlayer` 循環播放 `idle`，點擊時插入一次 `touch`，結束後從頭播放 `idle`。缺少 `touch` 時，在待機上疊一個約半秒的 WPF 微風特效。反應期間的連點共用當前反應。動畫預設且最高為 24 FPS。可見時用單一 `DispatcherTimer` 依 `Stopwatch` 計算下一幀的絕對時間並設定下次喚醒。延遲時直接取當前影格，角色圖像只在造型、片段或影格索引變更時更新。隱藏時停止計時，叫回時從待機開始。[WPF DispatcherTimer 的調度行為](https://learn.microsoft.com/en-us/dotnet/api/system.windows.threading.dispatchertimer?view=windowsdesktop-10.0)
+**播放。** `FramePlayer` 依 WPF 提供的預計顯示時間取樣動畫，支援 30 與 60 FPS，預設為 30 FPS。同一個顯示時間僅取樣一次。角色由 `DrawingVisual` 更新圖像，換幀時可省去重新測量版面。若放大後啟用了即時 Spine 渲染，WebGL 2 會把一批影格寫入像素緩衝區，再一次讀回整批。WebGL 1 仍支援逐張讀回。點擊時插入一次 `touch`，結束後回到原待機動作。缺少 `touch` 時會顯示約半秒的微風特效。隱藏時停止播放，重新顯示時從待機開始。 [WPF 顯示時間](https://learn.microsoft.com/dotnet/api/System.Windows.Media.RenderingEventArgs.RenderingTime) · [WebGL 2 像素緩衝區](https://registry.khronos.org/webgl/specs/latest/2.0/#PIXEL_PACK_BUFFER)
 
 ## 角色素材與換裝
 
