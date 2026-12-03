@@ -89,6 +89,20 @@ flowchart LR
 - **同時操作。** 資料夾與換裝請求共用單一載入流程，帶有請求序號，UI 只套用最新的使用者請求。選回目前穿著的時裝時取消待處理的選擇。跨 DPI 重解碼優先讓手動選擇完成，之後再按顯示尺寸調整目前造型，只在角色、造型和目標尺寸仍相符時更新影格。關閉衣櫃或隱藏小人時，已發出的換裝可以完成。結束程式時取消載入。
 - **擴充。** 同一幹員新增時裝時，先加資料夾和清單項目。等單一角色的框架驗收後，角色選單可列出多個遵循同一格式的資料夾，以角色 ID 和造型 ID 記住選擇。新動作有實際需求時，再加入可選片段和對應的觸發條件。
 
+### 全幹員素材匯入
+
+`scripts/ImportOperatorAssets.py` 讀取國服角色表，匯入一至六星的可取得幹員。立繪取自 ArknightsGameResource，基建模型優先使用 Ark-Models。若來源快照缺少新幹員或造型，會從國服 Windows 客戶端資源補齊。阿米婭的近衛及醫療形態和對應服裝共用阿米婭角色卡。日語和普通話配音取自國服 Android 客戶端，各語言的收錄範圍依官方資源清單而定。繁體中文字幕優先使用台服文字，缺少的台詞由簡中轉換。日文字幕依日服資料提供。
+
+在 Windows 專案根目錄執行以下指令。兩個來源倉庫沿用專案的 `Ark-Models` 和 `ArknightsGameResource` 目錄。指定 `--resource-revision` 可使用較新的角色與造型清單，並下載本機缺少的立繪。下例使用涵蓋 441 名幹員的版本。
+
+```powershell
+python -m pip install 'UnityPy==1.25.4' 'arkprts[assets]==0.3.22' 'lameenc==1.9.0' opencc-python-reimplemented
+python -X utf8 scripts/ImportOperatorAssets.py --resource-revision 74bff017962d60be0f711dae8bd97b2e14fbd807 --character-directory artifacts/operator-characters --voice-directory artifacts/operator-voices
+pwsh -File scripts/BuildArtworkAssetRelease.ps1 -AssetVersion 1.5.0 -MinAppVersion 2.0.1 -CharacterDirectory artifacts/operator-characters -VoiceDirectory artifacts/operator-voices
+```
+
+可用 `--only models` 或 `--only voices` 分開執行。配音匯入會依原始資源包的摘要重用已完成的目錄。`--previous-release <目錄>` 可補入上一版收錄的季節台詞。若另外取得上游的日語或普通話語音 ZIP，可用 `--voice-mirror ja <ZIP>` 或 `--voice-mirror zh-CN <ZIP>` 補齊其餘台詞。更新角色表快照時，指定新的 `--character-directory` 和 `--voice-directory`，將對應目錄傳給打包腳本。完整角色素材包沿用現有的三個 ZIP 格式。最低程式版本為 2.0.1，讓原作缺少部分基建動作的模型也能載入。
+
 ### 跨螢幕傳送門素材
 
 在專案根目錄執行以下指令，從《明日方舟》Android 客戶端的地圖特效包讀取紅、藍門共用的立體網格、兩色警示貼圖和光帶。匯入工具會核對原始資源包的 SHA-256，用桌面視角渲染透明的門框 PNG，並匯出兩張光帶貼圖。[客戶端資源清單](https://ak.hycdn.cn/assetbundle/official/Android/assets/26-11-13-06-37-23-89286612/hot_update_list.json)

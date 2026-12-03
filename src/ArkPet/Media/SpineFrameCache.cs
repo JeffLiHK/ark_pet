@@ -349,7 +349,8 @@ internal static class SpineFrameCache
             string? preview = CopyOptionalImage(source, destination, $"previews/{outfit.Id}.png");
             Dictionary<string, ClipDefinition> clips = clipsByModel[outfit.ModelId];
             outfits.Add(new(outfit.Id, outfit.DisplayName, preview ?? $"{clips["idle"].Directory}/0000.png",
-                clips["idle"], clips["touch"], clips["move"], clips["sit"], clips["sleep"], portrait, outfit.MoveFacesLeft,
+                clips["idle"], clips.GetValueOrDefault("touch"), clips.GetValueOrDefault("move"),
+                clips.GetValueOrDefault("sit"), clips.GetValueOrDefault("sleep"), portrait, outfit.MoveFacesLeft,
                 icon, clips.GetValueOrDefault("attack"), clips.GetValueOrDefault("skill")));
         }
 
@@ -377,7 +378,7 @@ internal static class SpineFrameCache
         }
 
         var counts = result.Deserialize<Dictionary<string, int>>(ManagedCharacterAssets.JsonOptions);
-        if (counts is null || Animations.Keys.Any(clip => !counts.ContainsKey(clip)) ||
+        if (counts is null || !counts.ContainsKey("idle") ||
             counts.Any(clip => Animations.ContainsKey(clip.Key)
                 ? clip.Value is < 1 or > MaximumFramesPerModel
                 : clip.Key switch

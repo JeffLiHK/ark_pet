@@ -37,7 +37,7 @@ internal static class WardrobeProfessions
 
     private static Dictionary<string, string> ReadProfessions()
     {
-        // ArknightsGameResource character_table.json at f1c69646e3578c7b53230e3b76c8ced121e0bfaf.
+        // ArknightsGameResource character_table.json at 74bff017962d60be0f711dae8bd97b2e14fbd807.
         using Stream source = typeof(WardrobeProfessions).Assembly
             .GetManifestResourceStream("ArkPet.CharacterProfessions.json")!;
         return JsonSerializer.Deserialize<Dictionary<string, string>>(source)!;

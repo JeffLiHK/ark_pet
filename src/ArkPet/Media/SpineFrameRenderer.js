@@ -1,3 +1,17 @@
+function addAtlasRegionLookup(atlas) {
+    const regions = new Map(atlas.regions.map(region => [region.name, region]));
+    const encoder = new TextEncoder();
+    for (const region of atlas.regions) {
+        if (/[^\x00-\x7f]/.test(region.name)) {
+            // Spine 3.8 interprets non-ASCII bytes in binary names as signed characters.
+            const binaryName = Array.from(encoder.encode(region.name),
+                byte => String.fromCharCode(byte > 127 ? byte - 256 : byte)).join("");
+            if (!regions.has(binaryName)) regions.set(binaryName, region);
+        }
+    }
+    atlas.findRegion = name => regions.get(name.trim()) ?? null;
+}
+
 window.startRenderer = function startRenderer({ size, fps, animations, maximumBattleFrames, pixelReadback }) {
     const spine = window.spine;
     const options = { alpha: true, antialias: true, preserveDrawingBuffer: !pixelReadback };
@@ -110,6 +124,7 @@ window.startRenderer = function startRenderer({ size, fps, animations, maximumBa
                 // Ark-Models PNGs already contain premultiplied alpha.
                 return new spine.webgl.GLTexture(scene.context, image);
             });
+            addAtlasRegionLookup(textureAtlas);
             if (gl.getError() !== gl.NO_ERROR) {
                 image.close();
                 return null;
@@ -130,7 +145,10 @@ window.startRenderer = function startRenderer({ size, fps, animations, maximumBa
             for (const [key, name] of Object.entries(animations)) {
                 const animation = data.findAnimation(name);
                 if (!animation) {
-                    throw new Error(`${id} has no ${name} animation. Found: ${data.animations.map(item => item.name).join(", ")}`);
+                    if (key === "idle") {
+                        throw new Error(`${id} has no ${name} animation. Found: ${data.animations.map(item => item.name).join(", ")}`);
+                    }
+                    continue;
                 }
                 clips[key] = animation;
                 const count = Math.ceil(animation.duration * fps - 0.0001);
