@@ -558,15 +558,7 @@ internal partial class MainInterfaceWindow : Window
         return new (string Name, FrameClip? Clip)[]
         {
             ("待機", outfit.Idle), ("行走", outfit.Move), ("坐下", outfit.Sit), ("睡覺", outfit.Sleep), ("互動", outfit.Touch)
-        }.Where(pose => pose.Clip is not null).Select(pose =>
-        {
-            FrameClip clip = pose.Clip!;
-            Rect bounds = clip.FirstVisibleBounds;
-            // Keep the same offset for the whole clip so the preview preserves the motion.
-            Vector offset = bounds.IsEmpty ? default : new Vector(0.5 - (bounds.X + bounds.Width / 2),
-                0.5 - (bounds.Y + bounds.Height / 2));
-            return new Pose(pose.Name, clip, offset);
-        }).ToArray();
+        }.Where(pose => pose.Clip is not null).Select(pose => new Pose(pose.Name, pose.Clip!)).ToArray();
     }
 
     private void PoseChanged(object sender, SelectionChangedEventArgs e)
@@ -595,7 +587,7 @@ internal partial class MainInterfaceWindow : Window
             double seconds = Stopwatch.GetElapsedTime(_poseStarted).TotalSeconds;
             int outputFps = _app.Settings.AnimationFps;
             double sampled = Math.Floor(seconds * outputFps) / outputFps;
-            PreviewImage.ShowFrame(clip.Frames[(int)(sampled * clip.Fps % clip.Frames.Length)], centerOffset: pose.CenterOffset);
+            PreviewImage.ShowFrame(clip.Frames[(int)(sampled * clip.Fps % clip.Frames.Length)], centerOffset: clip.PreviewOffset);
         }
         else
         {
@@ -763,7 +755,7 @@ internal partial class MainInterfaceWindow : Window
         }
     }
 
-    private sealed record Pose(string Name, FrameClip Clip, Vector CenterOffset);
+    private sealed record Pose(string Name, FrameClip Clip);
     private sealed record MonitorOption(string Id, string Label);
     private sealed record VoiceCharacter(string Id, string Name);
     private sealed record VoiceChoice(PetVoicePlayer.VoiceLine Line)

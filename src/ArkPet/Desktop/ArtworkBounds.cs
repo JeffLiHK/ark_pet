@@ -7,18 +7,22 @@ namespace ArkPet.Windows.Desktop;
 
 internal static class ArtworkBounds
 {
-    internal static Rect FromFrame(BitmapSource frame)
+    internal static (Rect Bounds, Vector PreviewOffset) MeasureFrame(BitmapSource frame)
     {
-        Int32Rect pixels = VisiblePixels(frame);
+        Int32Rect pixels = VisiblePixels(ReadPixels(frame), frame.PixelWidth, frame.PixelHeight, minimumAlpha: 1,
+            out double centerX);
         if (pixels.IsEmpty)
         {
-            return Rect.Empty;
+            return (Rect.Empty, default);
         }
 
         Rect area = FrameArea(frame);
-        return new Rect(area.X + pixels.X * area.Width / frame.PixelWidth,
+        var bounds = new Rect(area.X + pixels.X * area.Width / frame.PixelWidth,
             area.Y + pixels.Y * area.Height / frame.PixelHeight,
             pixels.Width * area.Width / frame.PixelWidth, pixels.Height * area.Height / frame.PixelHeight);
+        // Thin details like tails contribute less to horizontal placement than the body.
+        double previewX = area.X + centerX * area.Width / frame.PixelWidth;
+        return (bounds, new Vector(0.5 - previewX, 0.5 - (bounds.Y + bounds.Height / 2)));
     }
 
     internal static Rect FrameArea(BitmapSource frame)
@@ -35,7 +39,7 @@ internal static class ArtworkBounds
         const byte minimumAlpha = 48;
         byte[] pixels = ReadPixels(frame);
         int width = frame.PixelWidth;
-        Int32Rect body = VisiblePixels(pixels, width, frame.PixelHeight, minimumAlpha);
+        Int32Rect body = VisiblePixels(pixels, width, frame.PixelHeight, minimumAlpha, out _);
         if (body.IsEmpty)
         {
             return null;
@@ -86,7 +90,7 @@ internal static class ArtworkBounds
     }
 
     internal static Int32Rect VisiblePixels(BitmapSource frame) =>
-        VisiblePixels(ReadPixels(frame), frame.PixelWidth, frame.PixelHeight, minimumAlpha: 1);
+        VisiblePixels(ReadPixels(frame), frame.PixelWidth, frame.PixelHeight, minimumAlpha: 1, out _);
 
     private static byte[] ReadPixels(BitmapSource frame)
     {
@@ -99,27 +103,33 @@ internal static class ArtworkBounds
         return pixels;
     }
 
-    private static Int32Rect VisiblePixels(byte[] pixels, int width, int height, byte minimumAlpha)
+    private static Int32Rect VisiblePixels(byte[] pixels, int width, int height, byte minimumAlpha, out double centerX)
     {
         int stride = width * 4;
         int left = width;
         int top = height;
         int right = 0;
         int bottom = 0;
+        long alphaSum = 0;
+        long weightedX = 0;
         for (int y = 0; y < height; y++)
         {
             for (int x = 0; x < width; x++)
             {
-                if (pixels[y * stride + x * 4 + 3] >= minimumAlpha)
+                byte alpha = pixels[y * stride + x * 4 + 3];
+                if (alpha >= minimumAlpha)
                 {
                     left = Math.Min(left, x);
                     top = Math.Min(top, y);
                     right = Math.Max(right, x + 1);
                     bottom = Math.Max(bottom, y + 1);
+                    alphaSum += alpha;
+                    weightedX += (long)x * alpha;
                 }
             }
         }
 
+        centerX = alphaSum == 0 ? 0 : (double)weightedX / alphaSum + 0.5;
         return right == 0 ? Int32Rect.Empty : new Int32Rect(left, top, right - left, bottom - top);
     }
 }

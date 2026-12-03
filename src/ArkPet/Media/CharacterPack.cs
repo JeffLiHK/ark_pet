@@ -365,6 +365,7 @@ internal sealed class CharacterPack
         var frames = new BitmapSource[clip.FrameCount];
         System.Windows.Point? headTop = null;
         Rect firstVisibleBounds = Rect.Empty;
+        Vector previewOffset = default;
         for (int index = 0; index < frames.Length; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -372,11 +373,12 @@ internal sealed class CharacterPack
             headTop ??= ArtworkBounds.HeadTop(frames[index]);
             if (firstVisibleBounds.IsEmpty)
             {
-                firstVisibleBounds = ArtworkBounds.FromFrame(frames[index]);
+                // Keep one offset for the whole clip so the preview preserves the motion.
+                (firstVisibleBounds, previewOffset) = ArtworkBounds.MeasureFrame(frames[index]);
             }
         }
 
-        return new FrameClip(clip.Fps, frames, headTop, firstVisibleBounds);
+        return new FrameClip(clip.Fps, frames, headTop, firstVisibleBounds, previewOffset);
     }
 
     private BitmapSource DecodeFrame(ClipDefinition clip, int index)
@@ -446,7 +448,8 @@ internal sealed record OutfitDefinition(string Id, string DisplayName, string? P
 
 internal sealed record ClipDefinition(string Directory, int Fps, int FrameCount);
 
-internal sealed record FrameClip(int Fps, BitmapSource[] Frames, System.Windows.Point? HeadTop, Rect FirstVisibleBounds);
+internal sealed record FrameClip(int Fps, BitmapSource[] Frames, System.Windows.Point? HeadTop, Rect FirstVisibleBounds,
+    Vector PreviewOffset);
 
 internal sealed record LoadedOutfit(OutfitDefinition Definition, IReadOnlyList<FrameClip> IdleClips, FrameClip? Touch,
     System.Windows.Point Anchor, Rect RestingBounds, BitmapSource? Preview, FrameClip? Move = null, FrameClip? Sleep = null, BitmapSource? Icon = null,
