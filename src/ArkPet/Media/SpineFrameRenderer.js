@@ -234,6 +234,17 @@ window.startRenderer = function startRenderer({ size, fps, animations, maximumBa
                     clipBounds.bottom < modelBounds.bottom || clipBounds.top > modelBounds.top) continue;
                 addClip(key, animation, count, clipBounds);
             }
+            if (isEnemy && !clips.touch) {
+                // Use the interaction frame budget so longer attacks can play in full.
+                const name = battleAnimations?.attack;
+                const attack = name ? data.findAnimation(name) : findEnemyAnimation(data, "attack");
+                if (attack) {
+                    const count = Math.ceil(attack.duration * fps - 0.0001);
+                    if (Number.isFinite(count) && count >= 1 && total + count <= 4096) {
+                        addClip("touch", attack, count, measure(skeleton, attack, count));
+                    }
+                }
+            }
             include(bounds, modelBounds);
             models.set(id, { skeleton, clips });
             return gl.isContextLost() ? null : counts;

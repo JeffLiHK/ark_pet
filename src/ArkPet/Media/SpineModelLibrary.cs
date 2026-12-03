@@ -12,7 +12,7 @@ internal sealed class SpineModelLibrary(string source, string cache, SpineFrameC
     bool verifySourceOnLoad = false)
 {
     private const string SourceStamp = ".source-sha256";
-    private const string VisibleEnemyIdleStamp = ".enemy-idle-v1";
+    private const string EnemyFramesStamp = ".enemy-frames-v2";
     // Asset installation takes its own gate before this one. Model operations only take this gate.
     internal static SemaphoreSlim Gate { get; } = new(1);
     private readonly Dictionary<string, string> _modelsByOutfit =
@@ -29,11 +29,11 @@ internal sealed class SpineModelLibrary(string source, string cache, SpineFrameC
     internal bool IsBuilt(string modelId)
     {
         string directory = ModelDirectory(modelId);
-        return HasCurrentEnemyIdle(directory) && File.Exists(Path.Combine(directory, "character.json"));
+        return HasCurrentEnemyFrames(directory) && File.Exists(Path.Combine(directory, "character.json"));
     }
 
-    private bool HasCurrentEnemyIdle(string directory) =>
-        !definition.IsEnemy || File.Exists(Path.Combine(directory, VisibleEnemyIdleStamp));
+    private bool HasCurrentEnemyFrames(string directory) =>
+        !definition.IsEnemy || File.Exists(Path.Combine(directory, EnemyFramesStamp));
 
     internal string CacheDirectory => cache;
     internal IEnumerable<IGrouping<string, SpineFrameCache.SourceOutfit>> ModelOutfits =>
@@ -143,7 +143,7 @@ internal sealed class SpineModelLibrary(string source, string cache, SpineFrameC
     {
         string path = CachePath(outfit);
         using IDisposable? lease = ResourceUsageLeases.TryUse(path);
-        if (lease is not null && HasCurrentEnemyIdle(path) && CharacterPack.TryOpen(path) is { } generated &&
+        if (lease is not null && HasCurrentEnemyFrames(path) && CharacterPack.TryOpen(path) is { } generated &&
             generated.Outfits.FirstOrDefault(candidate => candidate.Id == outfit.Id) is { } cached)
         {
             return generated.LoadPreview(cached);
@@ -156,7 +156,7 @@ internal sealed class SpineModelLibrary(string source, string cache, SpineFrameC
         bool hardwareAcceleration, CancellationToken token, string? outfitId = null, bool buildMissing = true)
     {
         string destination = ModelDirectory(modelId);
-        if (HasCurrentEnemyIdle(destination) && CharacterPack.TryOpen(destination) is { } existing &&
+        if (HasCurrentEnemyFrames(destination) && CharacterPack.TryOpen(destination) is { } existing &&
             (!verifySourceOnLoad || CanRegenerateCache(modelId, token)))
         {
             return (existing, null);
@@ -182,7 +182,7 @@ internal sealed class SpineModelLibrary(string source, string cache, SpineFrameC
             File.WriteAllBytes(Path.Combine(staging, ".cache-id"), generation.ToByteArray());
             if (definition.IsEnemy)
             {
-                File.WriteAllBytes(Path.Combine(staging, VisibleEnemyIdleStamp), []);
+                File.WriteAllBytes(Path.Combine(staging, EnemyFramesStamp), []);
             }
             if (validatedSource is not null && validatedSource.AsSpan().SequenceEqual(
                 SpineFrameCache.SourceFingerprint(source, modelId, token)))
