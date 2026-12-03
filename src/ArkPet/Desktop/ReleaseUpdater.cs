@@ -30,7 +30,7 @@ internal static class ReleaseUpdater
 
     internal static async Task<ReleaseCheck> CheckAsync(CancellationToken token)
     {
-        GitHubRelease? release = await GitHubReleaseSource.GetLatestAsync(Repository, token);
+        GitHubRelease? release = await GitHubReleaseSource.GetLatestAsync(Repository, token, AssetName);
         if (release is null)
         {
             return new(null, "GitHub 目前沒有可公開讀取的正式發行版本。");
