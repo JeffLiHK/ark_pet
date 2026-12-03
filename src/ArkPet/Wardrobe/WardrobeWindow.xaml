@@ -161,6 +161,13 @@
                             </ListBox.ItemTemplate>
                         </ListBox>
                         <WrapPanel Margin="0,3,0,0">
+                            <DockPanel Margin="0,0,8,0">
+                                <Label x:Name="RarityLabel" Content="星數" Target="{Binding ElementName=RarityFilter}"
+                                       Foreground="{DynamicResource UiMuted}" Padding="0,0,8,0" VerticalAlignment="Center" />
+                                <ComboBox x:Name="RarityFilter" DisplayMemberPath="Name" SelectedValuePath="Stars"
+                                          SelectionChanged="FilterCharacters" Width="84" MinHeight="34"
+                                          AutomationProperties.LabeledBy="{Binding ElementName=RarityLabel}" />
+                            </DockPanel>
                             <DockPanel x:Name="StyleFilterPanel" Margin="0,0,8,0" Visibility="Collapsed">
                                 <Label x:Name="StyleLabel" Content="風格" Target="{Binding ElementName=StyleFilter}"
                                        Foreground="{DynamicResource UiMuted}" Padding="0,0,8,0" VerticalAlignment="Center" />

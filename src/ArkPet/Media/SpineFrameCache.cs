@@ -106,6 +106,7 @@ internal static class SpineFrameCache
             pack.Id != characterId ||
             string.IsNullOrWhiteSpace(pack.DisplayName) ||
             pack.UnitType is not (null or CharacterPack.EnemyBoss or CharacterPack.EnemyOther) ||
+            pack.Rarity is < 1 or > 6 ||
             outfits.Any(outfit => outfit is null || !IsIdentifier(outfit.Id) || !IsIdentifier(outfit.ModelId) ||
                 string.IsNullOrWhiteSpace(outfit.DisplayName) || !IsValidMapping(outfit.BattleAnimations)) ||
             outfits.GroupBy(outfit => outfit.ModelId).Any(group => group.Select(outfit => outfit.BattleAnimations)
@@ -527,7 +528,7 @@ internal static class SpineFrameCache
         : Exception(message, inner);
 
     internal sealed record SourcePack(int SchemaVersion, string Id, string DisplayName, string DefaultOutfitId, SourceOutfit[] Outfits,
-        string? UnitType = null)
+        string? UnitType = null, int? Rarity = null)
     {
         internal bool IsEnemy => UnitType is CharacterPack.EnemyBoss or CharacterPack.EnemyOther;
     }

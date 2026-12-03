@@ -40,6 +40,7 @@ internal sealed class CharacterPack
     internal OutfitDefinition DefaultOutfit { get; }
     internal SpineModelLibrary? Models { get; private init; }
     internal string? UnitType { get; private init; }
+    internal int? Rarity { get; private init; }
     internal IEnumerable<OutfitDefinition> StartupOutfits => Outfits.Where(outfit => outfit != DefaultOutfit).Prepend(DefaultOutfit);
 
     internal static IEnumerable<CharacterPack> FindInstalled(AssetSnapshot? snapshot)
@@ -119,7 +120,8 @@ internal sealed class CharacterPack
             definition.DefaultOutfitId, new(1, 1, 0, 0), outfits))
         {
             Models = new(directory, cache, definition, verifySourceOnLoad: !validateFiles),
-            UnitType = definition.UnitType
+            UnitType = definition.UnitType,
+            Rarity = definition.Rarity
         };
     }
 

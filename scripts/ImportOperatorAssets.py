@@ -222,7 +222,7 @@ def import_models(args, operators):
             raise ValueError(f"{character}: invalid outfit identifiers or count")
         write_json(directory / "character.json", {
             "schemaVersion": 2, "id": identifier, "displayName": "霍爾海雅" if identifier == "hoolheyak" else info["name"],
-            "defaultOutfitId": "default", "outfits": outfits,
+            "defaultOutfitId": "default", "rarity": TIERS[info["rarity"]], "outfits": outfits,
         })
         counts.update({"characters": 1, "outfits": len(outfits), "models": len(built)})
     print(dict(counts), flush=True)

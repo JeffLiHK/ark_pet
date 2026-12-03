@@ -25,6 +25,7 @@
     <Resource Include="Desktop/PropIcons/*.png" />
     <Resource Include="Wardrobe/ProfessionIcons/*.png" />
     <EmbeddedResource Include="Wardrobe/CharacterProfessions.json" LogicalName="ArkPet.CharacterProfessions.json" />
+    <EmbeddedResource Include="Wardrobe/CharacterRarities.json" LogicalName="ArkPet.CharacterRarities.json" />
     <EmbeddedResource Include="Wardrobe/OutfitStyles.json" LogicalName="ArkPet.OutfitStyles.json" />
     <EmbeddedResource Include="Media/FurnitureCatalog.json" LogicalName="ArkPet.FurnitureCatalog.json" />
     <EmbeddedResource Include="Desktop/ApplyUpdate.ps1" LogicalName="ArkPet.ApplyUpdate.ps1" />

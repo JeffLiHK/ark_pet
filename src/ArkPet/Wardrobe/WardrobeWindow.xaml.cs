@@ -64,6 +64,8 @@ internal partial class WardrobeWindow : Window
         }
         ProfessionFilter.ItemsSource = WardrobeProfessions.Options;
         ProfessionFilter.SelectedIndex = 0;
+        RarityFilter.ItemsSource = WardrobeRarities.Options;
+        RarityFilter.SelectedIndex = 0;
         if (_session is not null)
         {
             _session.Changed += RefreshChoices;
@@ -193,8 +195,10 @@ internal partial class WardrobeWindow : Window
             BlindBoxStatus.Text = string.Empty;
             string search = CharacterSearch.Text.Trim();
             string? category = ProfessionFilter.SelectedValue as string;
+            int rarity = RarityFilter.SelectedValue is int stars ? stars : 0;
             _matchingCharacters = _characters.Where(character =>
                 (string.IsNullOrEmpty(category) || character.Category == category) &&
+                (rarity == 0 || character.Rarity == rarity) &&
                 (character.DisplayName.Contains(search, StringComparison.CurrentCultureIgnoreCase) ||
                     (character.Pack.UnitType is not null && character.Pack.Id.Contains(search, StringComparison.OrdinalIgnoreCase))) &&
                 character.Pack.Outfits.Any(outfit => MatchesStyle(character.Pack, outfit))).ToArray();
@@ -223,6 +227,7 @@ internal partial class WardrobeWindow : Window
         {
             CharacterSearch.Clear();
             ProfessionFilter.SelectedIndex = 0;
+            RarityFilter.SelectedIndex = 0;
             if (StyleFilter.Items.Count > 0)
             {
                 StyleFilter.SelectedIndex = 0;
@@ -259,7 +264,8 @@ internal partial class WardrobeWindow : Window
         PreviousPage.IsEnabled = _galleryPageIndex > 0;
         NextPage.IsEnabled = _galleryPageIndex + 1 < pageCount;
         GalleryCount.Text = _charactersLoaded || count > 0 ? $"{count} 位角色" : string.Empty;
-        ResetFiltersButton.IsEnabled = CharacterSearch.Text.Length > 0 || ProfessionFilter.SelectedIndex > 0 || StyleFilter.SelectedIndex > 0;
+        ResetFiltersButton.IsEnabled = CharacterSearch.Text.Length > 0 || ProfessionFilter.SelectedIndex > 0 ||
+            RarityFilter.SelectedIndex > 0 || StyleFilter.SelectedIndex > 0;
         CharacterListStatus.Text = _characters.Length == 0 ? "找不到可載入的角色素材。" : "沒有符合條件的角色。可重設篩選後再搜尋。";
         EmptyGallery.Visibility = count == 0 ? Visibility.Visible : Visibility.Collapsed;
         _ = LoadGalleryPortraitsAsync(_pageCharacters, ++_portraitRequest, _loading.Token);
@@ -527,7 +533,7 @@ internal partial class WardrobeWindow : Window
         BlindBoxButton.IsEnabled = count > 0 && _blindBoxRequest is null && _session.PendingSelection is null;
         IncludeUnbuiltOutfits.IsEnabled = _charactersLoaded;
         BlindBoxCandidateCount.Text = !ready ? "正在確認可抽選的造型…" : count > 0 ? $"可抽選 {count} 套造型" :
-            includeUnbuilt ? "可抽選 0 套造型。請調整名稱、職業或風格篩選。" :
+            includeUnbuilt ? "可抽選 0 套造型。請調整篩選條件。" :
             "可抽選 0 套造型。請調整篩選或包含未建置造型。";
     }
 
@@ -656,12 +662,17 @@ internal partial class WardrobeWindow : Window
 
     private void HandleShortcut(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Escape && !StyleFilter.IsDropDownOpen)
+        if (RarityFilter.IsDropDownOpen || StyleFilter.IsDropDownOpen)
+        {
+            return;
+        }
+
+        if (e.Key == Key.Escape)
         {
             e.Handled = true;
             Close();
         }
-        else if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control && !StyleFilter.IsDropDownOpen)
+        else if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control)
         {
             e.Handled = true;
             if (CharacterPage.Visibility != Visibility.Visible)
@@ -714,6 +725,7 @@ internal partial class WardrobeWindow : Window
         : CardChoice(pack, pack.DisplayName)
     {
         internal string? Category { get; } = pack.UnitType ?? WardrobeProfessions.Find(pack.Id);
+        internal int? Rarity { get; } = pack.UnitType is null ? pack.Rarity ?? WardrobeRarities.Find(pack.Id) : null;
         internal OutfitChoice[]? Outfits { get; set; }
 
         internal void Refresh(PetSession? session)
