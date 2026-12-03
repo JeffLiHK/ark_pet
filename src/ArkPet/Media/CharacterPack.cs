@@ -281,19 +281,8 @@ internal sealed class CharacterPack
                 // The desktop can derive an icon from the outfit preview.
             }
         }
-        Rect restingBounds = Rect.Empty;
-        foreach (BitmapSource frame in idleClips[0].Frames)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            restingBounds = ArtworkBounds.FromFrame(frame);
-            if (!restingBounds.IsEmpty)
-            {
-                break;
-            }
-        }
-
-        return new LoadedOutfit(outfit, idleClips, touch, anchor, restingBounds, LoadPreview(outfit), move, sleep, icon, sit,
-            attack, skill);
+        return new LoadedOutfit(outfit, idleClips, touch, anchor, idleClips[0].FirstVisibleBounds, LoadPreview(outfit),
+            move, sleep, icon, sit, attack, skill);
     }
 
     private FrameClip? LoadBattleClip(ClipDefinition? clip, int remainingFrames, CancellationToken token, bool required) =>
@@ -375,14 +364,19 @@ internal sealed class CharacterPack
     {
         var frames = new BitmapSource[clip.FrameCount];
         System.Windows.Point? headTop = null;
+        Rect firstVisibleBounds = Rect.Empty;
         for (int index = 0; index < frames.Length; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             frames[index] = DecodeFrame(clip, index);
             headTop ??= ArtworkBounds.HeadTop(frames[index]);
+            if (firstVisibleBounds.IsEmpty)
+            {
+                firstVisibleBounds = ArtworkBounds.FromFrame(frames[index]);
+            }
         }
 
-        return new FrameClip(clip.Fps, frames, headTop);
+        return new FrameClip(clip.Fps, frames, headTop, firstVisibleBounds);
     }
 
     private BitmapSource DecodeFrame(ClipDefinition clip, int index)
@@ -452,7 +446,7 @@ internal sealed record OutfitDefinition(string Id, string DisplayName, string? P
 
 internal sealed record ClipDefinition(string Directory, int Fps, int FrameCount);
 
-internal sealed record FrameClip(int Fps, BitmapSource[] Frames, System.Windows.Point? HeadTop);
+internal sealed record FrameClip(int Fps, BitmapSource[] Frames, System.Windows.Point? HeadTop, Rect FirstVisibleBounds);
 
 internal sealed record LoadedOutfit(OutfitDefinition Definition, IReadOnlyList<FrameClip> IdleClips, FrameClip? Touch,
     System.Windows.Point Anchor, Rect RestingBounds, BitmapSource? Preview, FrameClip? Move = null, FrameClip? Sleep = null, BitmapSource? Icon = null,

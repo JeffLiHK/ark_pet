@@ -9,6 +9,7 @@ public sealed class PetAnimationSurface : FrameworkElement
 {
     private readonly DrawingVisual _drawing = new();
     private bool _live;
+    private Vector _centerOffset;
 
     public PetAnimationSurface()
     {
@@ -29,14 +30,15 @@ public sealed class PetAnimationSurface : FrameworkElement
         return finalSize;
     }
 
-    internal void ShowFrame(BitmapSource? frame, bool live = false)
+    internal void ShowFrame(BitmapSource? frame, bool live = false, Vector centerOffset = default)
     {
-        if (ReferenceEquals(Frame, frame) && _live == live)
+        if (ReferenceEquals(Frame, frame) && _live == live && _centerOffset == centerOffset)
         {
             return;
         }
 
         Frame = frame;
+        _centerOffset = centerOffset;
         if (_live != live)
         {
             _live = live;
@@ -55,7 +57,9 @@ public sealed class PetAnimationSurface : FrameworkElement
             double scale = Math.Min(size.Width / frame.Width, size.Height / frame.Height);
             double width = frame.Width * scale;
             double height = frame.Height * scale;
-            context.DrawImage(frame, new Rect((size.Width - width) / 2, (size.Height - height) / 2, width, height));
+            double canvasSize = Math.Max(width, height);
+            context.DrawImage(frame, new Rect((size.Width - width) / 2 + _centerOffset.X * canvasSize,
+                (size.Height - height) / 2 + _centerOffset.Y * canvasSize, width, height));
         }
     }
 }
