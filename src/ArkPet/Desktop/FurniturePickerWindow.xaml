@@ -16,7 +16,7 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="ListBoxItem">
                         <Border x:Name="Chip" Background="{StaticResource UiSurface}" BorderBrush="{StaticResource UiControlLine}"
-                                BorderThickness="1" CornerRadius="6" Padding="10,5">
+                                BorderThickness="1" CornerRadius="8" Padding="10,5">
                             <TextBlock Text="{Binding Label}" FontSize="13" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
@@ -48,22 +48,12 @@
             </Setter>
         </Style>
 
-        <Style x:Key="ThemeCardButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-            <Setter Property="Background" Value="{StaticResource UiSurface}" />
-            <Setter Property="BorderBrush" Value="{StaticResource UiLine}" />
+        <Style x:Key="ThemeCardButton" TargetType="Button" BasedOn="{StaticResource UiGalleryButton}">
             <Setter Property="Margin" Value="0,0,10,10" />
-            <Setter Property="Padding" Value="8" />
-            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-            <Setter Property="VerticalContentAlignment" Value="Stretch" />
         </Style>
 
-        <Style x:Key="FurnitureCardButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-            <Setter Property="Background" Value="{StaticResource UiSurface}" />
-            <Setter Property="BorderBrush" Value="{StaticResource UiLine}" />
+        <Style x:Key="FurnitureCardButton" TargetType="Button" BasedOn="{StaticResource UiGalleryButton}">
             <Setter Property="Margin" Value="0,0,8,8" />
-            <Setter Property="Padding" Value="8" />
-            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-            <Setter Property="VerticalContentAlignment" Value="Stretch" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsSelected}" Value="True">
                     <Setter Property="BorderBrush" Value="{StaticResource UiAccent}" />
@@ -73,7 +63,7 @@
         </Style>
 
         <Style x:Key="PillBadge" TargetType="Border">
-            <Setter Property="Background" Value="#263847" />
+            <Setter Property="Background" Value="{StaticResource UiRaised}" />
             <Setter Property="BorderBrush" Value="{StaticResource UiLine}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="4" />
@@ -96,7 +86,7 @@
 
         <!-- Missing image pack notice -->
         <Border x:Name="MissingPackBanner" Grid.Row="0" Visibility="Collapsed"
-                Background="#2A2418" BorderBrush="{StaticResource UiWarning}" BorderThickness="0,0,0,1" Padding="18,9">
+                Background="{StaticResource UiWarningSurface}" BorderBrush="{StaticResource UiLine}" BorderThickness="0,0,0,1" Padding="18,9">
             <DockPanel>
                 <Button DockPanel.Dock="Right" Content="前往資源管理" Click="OpenResourcesClick"
                         MinHeight="30" Padding="10,4" Margin="12,0,0,0" />
@@ -106,8 +96,8 @@
         </Border>
 
         <!-- Header -->
-        <Border Grid.Row="1" Background="{StaticResource UiRail}" BorderBrush="{StaticResource UiLine}"
-                BorderThickness="0,0,0,1" Padding="18,14,18,10">
+        <Border Grid.Row="1" Background="{StaticResource UiSurface}" BorderBrush="{StaticResource UiLine}"
+                BorderThickness="0,0,0,1" Padding="22,16,22,12">
             <Grid>
                 <!-- Level 1 Header -->
                 <StackPanel x:Name="ThemeHeaderPanel">
@@ -282,7 +272,7 @@
                                     <Button Style="{StaticResource ThemeCardButton}" Click="ThemeCardClick"
                                             Loaded="ThemeCardLoaded" AutomationProperties.Name="{Binding AccessibleName}">
                                         <StackPanel>
-                                            <Border Height="156" Background="{StaticResource UiArtwork}" CornerRadius="6" ClipToBounds="True">
+                                            <Border Height="156" Background="{StaticResource UiArtwork}" CornerRadius="8" ClipToBounds="True">
                                                 <Grid>
                                                     <Image Source="{Binding Cover}" Stretch="Uniform"
                                                            HorizontalAlignment="Center" VerticalAlignment="Center"
@@ -300,23 +290,23 @@
                                                             </Style>
                                                         </TextBlock.Style>
                                                     </TextBlock>
-                                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Top" HorizontalAlignment="Left" Margin="6">
-                                                        <Border Background="#CC101820" CornerRadius="4" Padding="6,2" Margin="0,0,4,0">
-                                                            <TextBlock Text="{Binding TypeLabel}" FontSize="11" Foreground="{StaticResource UiAccent}" />
-                                                        </Border>
-                                                        <Border Background="#CC101820" CornerRadius="4" Padding="6,2">
-                                                            <TextBlock Text="{Binding CountLabel}" FontSize="11" Foreground="{StaticResource UiText}" />
-                                                        </Border>
-                                                    </StackPanel>
                                                 </Grid>
                                             </Border>
                                             <StackPanel Margin="2,8,2,2">
                                                 <TextBlock Text="{Binding Name}" FontSize="15" FontWeight="SemiBold"
                                                            TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Style="{StaticResource UiCaption}" Margin="0,2,0,0">
+                                                    <TextBlock.Text>
+                                                        <MultiBinding StringFormat="{}{0} · {1}">
+                                                            <Binding Path="TypeLabel" />
+                                                            <Binding Path="CountLabel" />
+                                                        </MultiBinding>
+                                                    </TextBlock.Text>
+                                                </TextBlock>
                                                 <TextBlock Text="{Binding Description}" Style="{StaticResource UiCaption}" Margin="0,2,0,0"
                                                            TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
-                                                <TextBlock Text="{Binding CapabilitySummary}" FontSize="12" Foreground="{StaticResource UiAccent}"
-                                                           Margin="0,4,0,0" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{Binding CapabilitySummary}" Style="{StaticResource UiCaption}"
+                                                           Margin="0,4,0,0" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                                             </StackPanel>
                                         </StackPanel>
                                     </Button>
@@ -351,7 +341,7 @@
                                             MouseDoubleClick="FurnitureCardDoubleClick" Loaded="FurnitureCardLoaded"
                                             AutomationProperties.Name="{Binding AccessibleName}">
                                         <StackPanel>
-                                            <Border Height="96" Background="{StaticResource UiArtwork}" CornerRadius="6" ClipToBounds="True">
+                                            <Border Height="96" Background="{StaticResource UiArtwork}" CornerRadius="8" ClipToBounds="True">
                                                 <Grid Margin="6">
                                                     <Image Source="{Binding Thumbnail}" Stretch="Uniform"
                                                            RenderOptions.BitmapScalingMode="HighQuality" />
@@ -390,7 +380,7 @@
         </Grid>
 
         <!-- Bottom Placement Bar -->
-        <Border x:Name="PlacementBar" Grid.Row="3" Visibility="Collapsed" Background="{StaticResource UiRail}"
+        <Border x:Name="PlacementBar" Grid.Row="3" Visibility="Collapsed" Background="{StaticResource UiSurface}"
                 BorderBrush="{StaticResource UiLine}" BorderThickness="0,1,0,0" Padding="18,12">
             <StackPanel>
                 <Grid>

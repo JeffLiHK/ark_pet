@@ -220,10 +220,10 @@ internal partial class MainInterfaceWindow : Window
         Grid.SetColumnSpan(Pages, _narrow ? 2 : 1);
         Grid.SetRow(Pages, _narrow ? 1 : 0);
         Grid.SetRowSpan(Pages, _narrow ? 1 : 2);
-        Pages.Margin = _narrow ? new Thickness(16, 14, 13, 12) : new Thickness(23, 20, 20, 14);
+        Pages.Margin = _narrow ? new Thickness(16, 14, 13, 12) : new Thickness(28, 24, 24, 18);
         ListColumn.Width = new GridLength(_narrow ? 0 : 326);
         Grid.SetColumn(PetListPanel, _narrow ? 1 : 0);
-        DetailsScroll.Margin = _narrow ? new Thickness(0) : new Thickness(16, 0, 0, 0);
+        DetailsScroll.Margin = _narrow ? new Thickness(0) : new Thickness(20, 0, 0, 0);
         PetListPanel.Visibility = ShowWhen(!_narrow || !_showDetails || _app.InstalledPacks.Count == 0);
         DetailsScroll.Visibility = ShowWhen(SelectedPet is not null && _app.InstalledPacks.Count > 0 && (!_narrow || _showDetails));
         BackButton.Visibility = ShowWhen(_narrow);

@@ -40,10 +40,10 @@
         </Storyboard>
     </UserControl.Resources>
     <Canvas>
-        <Border Style="{StaticResource WaveBar}" Canvas.Left="12.5" Background="#9DE8DC">
+        <Border Style="{StaticResource WaveBar}" Canvas.Left="12.5" Background="#A8CBFF">
             <Border.RenderTransform><ScaleTransform x:Name="FirstBar" /></Border.RenderTransform>
         </Border>
-        <Border Style="{StaticResource WaveBar}" Canvas.Left="20.5" Background="#B6F4E8">
+        <Border Style="{StaticResource WaveBar}" Canvas.Left="20.5" Background="#BAD8FF">
             <Border.RenderTransform><ScaleTransform x:Name="SecondBar" /></Border.RenderTransform>
         </Border>
         <Border Style="{StaticResource WaveBar}" Canvas.Left="28.5" Background="#C8E9FF">
@@ -55,7 +55,7 @@
         <Border Style="{StaticResource WaveBar}" Canvas.Left="44.5" Background="#E7C8F6">
             <Border.RenderTransform><ScaleTransform x:Name="FifthBar" /></Border.RenderTransform>
         </Border>
-        <Path x:Name="LeftSparkle" Canvas.Left="11" Canvas.Top="19" Opacity="0" Fill="#C8FFF1"
+        <Path x:Name="LeftSparkle" Canvas.Left="11" Canvas.Top="19" Opacity="0" Fill="#E5F1FF"
               Stroke="#A72A2543" StrokeThickness="0.7" StrokeLineJoin="Round"
               Data="M4,0 Q4.7,3.3 8,4 Q4.7,4.7 4,8 Q3.3,4.7 0,4 Q3.3,3.3 4,0 Z">
             <Path.RenderTransform><TranslateTransform x:Name="LeftSparkleDrift" /></Path.RenderTransform>

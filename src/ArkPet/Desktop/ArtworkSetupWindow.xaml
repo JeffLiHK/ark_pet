@@ -5,10 +5,10 @@
         Background="{StaticResource UiBackground}" Foreground="{StaticResource UiText}"
         WindowStartupLocation="CenterScreen" FontFamily="{StaticResource UiFont}" FontSize="14" UseLayoutRounding="True">
     <Grid>
-        <Border Style="{StaticResource UiCard}" Margin="16" Padding="18">
+        <Border Style="{StaticResource UiCard}" Margin="18" Padding="22">
             <StackPanel>
                 <Image Source="/ArkPet;component/Media/ArkPet.ico" Width="28" Height="28" HorizontalAlignment="Left" Margin="0,0,0,10" />
-                <TextBlock x:Name="Heading" Text="正在準備模型和配音" Style="{StaticResource UiPageTitle}" FontSize="22" Margin="0,0,0,10" />
+                <TextBlock x:Name="Heading" Text="正在準備模型和配音" Style="{StaticResource UiPageTitle}" FontSize="24" Margin="0,0,0,10" />
                 <TextBlock x:Name="Status" Text="正在檢查資源版本…" Style="{StaticResource UiCaption}"
                            AutomationProperties.LiveSetting="Polite" />
                 <ProgressBar Height="5" Margin="0,14,0,14" Foreground="{StaticResource UiAccent}" IsIndeterminate="True"

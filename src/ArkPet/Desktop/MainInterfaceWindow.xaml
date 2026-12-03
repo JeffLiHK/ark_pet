@@ -11,8 +11,8 @@
                       ViewportUnits="Absolute" Viewbox="0,0,24,24" ViewboxUnits="Absolute">
             <DrawingBrush.Drawing>
                 <DrawingGroup>
-                    <GeometryDrawing Brush="#35424A" Geometry="M0,0 H24 V24 H0 Z" />
-                    <GeometryDrawing Brush="#27323A" Geometry="M0,0 H12 V12 H0 Z M12,12 H24 V24 H12 Z" />
+                    <GeometryDrawing Brush="#F4F4F6" Geometry="M0,0 H24 V24 H0 Z" />
+                    <GeometryDrawing Brush="#E2E2E7" Geometry="M0,0 H12 V12 H0 Z M12,12 H24 V24 H12 Z" />
                 </DrawingGroup>
             </DrawingBrush.Drawing>
         </DrawingBrush>
@@ -37,8 +37,8 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ListBoxItem">
-                        <Border x:Name="Card" Background="{StaticResource UiSurface}" CornerRadius="10"
-                                BorderBrush="{StaticResource UiLine}" BorderThickness="1" Padding="9">
+                        <Border x:Name="Card" Background="{StaticResource UiSurface}" CornerRadius="12"
+                                BorderBrush="{StaticResource UiLine}" BorderThickness="1" Padding="10">
                             <ContentPresenter />
                         </Border>
                         <ControlTemplate.Triggers>
@@ -69,7 +69,7 @@
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
                 <Border Background="{StaticResource UiArtwork}" CornerRadius="7" Margin="0,0,10,0">
-                    <Grid ClipToBounds="True" MinHeight="92">
+                    <Grid ClipToBounds="True" MinHeight="88">
                         <Image Source="{Binding Portrait}" Margin="2" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" />
                     </Grid>
                 </Border>
@@ -80,7 +80,7 @@
                         <DockPanel>
                             <Path DockPanel.Dock="Right" Data="M0,0 L4,4 L0,8" Style="{StaticResource UiIcon}" Width="5" Height="9"
                                   Margin="6,0,1,0" />
-                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding Name}" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                         </DockPanel>
                     </Button>
                     <TextBlock Text="{Binding OutfitName}" Foreground="{StaticResource UiMuted}" FontSize="13"
@@ -112,8 +112,8 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        <Border Background="{StaticResource UiRail}" BorderBrush="{StaticResource UiLine}"
-                BorderThickness="0,0,0,1" Padding="19,11">
+        <Border Background="{StaticResource UiSurface}" BorderBrush="{StaticResource UiLine}"
+                BorderThickness="0,0,0,1" Padding="20,12">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
@@ -125,24 +125,23 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
-                    <Border Width="36" Height="36" Background="{StaticResource UiSelection}" BorderBrush="{StaticResource UiLine}"
-                            BorderThickness="1" CornerRadius="9" Margin="0,0,10,0">
+                    <Border Width="36" Height="36" Background="{StaticResource UiBackground}" CornerRadius="9" Margin="0,0,10,0">
                         <Image Source="/ArkPet;component/Media/ArkPet.ico" Width="23" Height="23" />
                     </Border>
-                    <TextBlock Text="ArkPet" FontFamily="Segoe UI" FontWeight="SemiBold" FontSize="23" VerticalAlignment="Center" />
+                    <TextBlock Text="ArkPet" FontWeight="SemiBold" FontSize="21" VerticalAlignment="Center" />
                 </StackPanel>
-                <Border x:Name="ScenarioNavigation" Grid.Column="1" Background="{StaticResource UiBackground}"
-                        BorderBrush="{StaticResource UiLine}" BorderThickness="1" CornerRadius="9" Padding="4"
+                <Border x:Name="ScenarioNavigation" Grid.Column="1" Background="{StaticResource UiRail}"
+                        CornerRadius="11" Padding="3"
                         HorizontalAlignment="Center">
                     <StackPanel Orientation="Horizontal" AutomationProperties.Name="桌面情境">
                         <Button x:Name="Daily" Content="日常" Tag="Daily" Click="SwitchScenario"
-                                Style="{StaticResource UiNavigationButton}" MinHeight="32"
+                                Style="{StaticResource UiSegmentButton}"
                                 ToolTip="依平常的桌面設定活動" />
                         <Button x:Name="FocusMode" Content="專注" Tag="Focus" Click="SwitchScenario"
-                                Style="{StaticResource UiNavigationButton}" MinHeight="32" Margin="4,0"
+                                Style="{StaticResource UiSegmentButton}" Margin="2,0"
                                 ToolTip="暫停散步、桌面語音和字幕" />
                         <Button x:Name="HideMode" Content="暫時隱藏" Tag="Hidden" Click="SwitchScenario"
-                                Style="{StaticResource UiNavigationButton}" MinHeight="32"
+                                Style="{StaticResource UiSegmentButton}"
                                 ToolTip="暫時收起所有小人，切回日常即可恢復" />
                     </StackPanel>
                 </Border>
@@ -213,23 +212,27 @@
                     </WrapPanel>
                 </ScrollViewer>
             </Border>
-            <Grid x:Name="Pages" Grid.Column="1" Grid.RowSpan="2" Margin="23,20,20,14">
+            <Grid x:Name="Pages" Grid.Column="1" Grid.RowSpan="2" Margin="28,24,24,18">
                 <Grid x:Name="PetsPage">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition x:Name="ListColumn" Width="326" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
-                    <DockPanel x:Name="PetListPanel">
-                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
-                            <Button x:Name="AddButton" DockPanel.Dock="Right" Style="{StaticResource UiPrimaryButton}" Click="AddPet"
-                                    VerticalAlignment="Center" AutomationProperties.Name="新增小人">
-                                <StackPanel Orientation="Horizontal">
-                                    <Path Data="{StaticResource IconPlus}" Style="{StaticResource UiIcon}" Margin="0,0,7,0" />
-                                    <TextBlock Text="新增小人" />
-                                </StackPanel>
-                            </Button>
-                            <TextBlock Text="我的小人" Style="{StaticResource UiPageTitle}" Margin="0,0,12,0" VerticalAlignment="Center" />
-                        </DockPanel>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <DockPanel Grid.ColumnSpan="2" Margin="0,0,0,17" Visibility="{Binding Visibility, ElementName=PetListPanel}">
+                        <Button x:Name="AddButton" DockPanel.Dock="Right" Style="{StaticResource UiPrimaryButton}" Click="AddPet"
+                                VerticalAlignment="Center" AutomationProperties.Name="新增小人">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Data="{StaticResource IconPlus}" Style="{StaticResource UiIcon}" Margin="0,0,7,0" />
+                                <TextBlock Text="新增小人" />
+                            </StackPanel>
+                        </Button>
+                        <TextBlock Text="我的小人" Style="{StaticResource UiPageTitle}" Margin="0,0,12,0" VerticalAlignment="Center" />
+                    </DockPanel>
+                    <DockPanel x:Name="PetListPanel" Grid.Row="1">
                         <Border x:Name="EmptyResources" DockPanel.Dock="Top" Style="{StaticResource UiCard}" Visibility="Collapsed">
                             <StackPanel>
                                 <TextBlock Text="尚未安裝角色資源" Style="{StaticResource UiSectionTitle}" />
@@ -243,10 +246,15 @@
                                  PreviewKeyDown="OpenSelectedPetWithKeyboard"
                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="桌面小人" />
                     </DockPanel>
-                    <ScrollViewer x:Name="DetailsScroll" Grid.Column="1" Margin="16,0,0,0" VerticalScrollBarVisibility="Auto">
-                        <StackPanel x:Name="DetailsPanel">
-                            <Button x:Name="BackButton" Content="← 返回我的小人" Visibility="Collapsed" Click="BackToPets"
-                                    Style="{StaticResource UiQuietButton}" HorizontalAlignment="Left" Margin="0,0,0,8" />
+                    <ScrollViewer x:Name="DetailsScroll" Grid.Row="1" Grid.Column="1" Margin="20,0,0,0" VerticalScrollBarVisibility="Auto">
+                        <StackPanel x:Name="DetailsPanel" Margin="0,0,7,0">
+                            <Button x:Name="BackButton" Visibility="Collapsed" Click="BackToPets" AutomationProperties.Name="返回我的小人"
+                                    Style="{StaticResource UiQuietButton}" HorizontalAlignment="Left" Margin="0,0,0,8">
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Data="{StaticResource IconBack}" Style="{StaticResource UiIcon}" Margin="0,0,7,0" />
+                                    <TextBlock Text="返回我的小人" />
+                                </StackPanel>
+                            </Button>
                             <Border x:Name="EmptyOutfit" Style="{StaticResource UiCard}">
                                 <StackPanel>
                                     <TextBlock Text="尚未選取造型" Style="{StaticResource UiSectionTitle}" />
@@ -254,32 +262,34 @@
                                 </StackPanel>
                             </Border>
                             <StackPanel x:Name="OutfitDetails">
-                                <Border Style="{StaticResource UiCard}" Padding="0" Background="{StaticResource UiArtwork}">
+                                <Border Style="{StaticResource UiCard}" Padding="9">
                                     <Grid ClipToBounds="True">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="52*" />
                                             <ColumnDefinition Width="48*" />
                                         </Grid.ColumnDefinitions>
-                                        <StackPanel DataContext="{Binding SelectedItem, ElementName=PetList}" Margin="17,16,3,16" VerticalAlignment="Center">
+                                        <StackPanel DataContext="{Binding SelectedItem, ElementName=PetList}" Margin="15,14,8,14" VerticalAlignment="Center">
                                             <TextBlock Text="{Binding SlotLabel}" Style="{StaticResource PetStatus}" Margin="0,0,0,5" />
                                             <TextBlock Text="{Binding CharacterName}" Style="{StaticResource UiPageTitle}" Margin="0,0,0,4" />
                                             <TextBlock Text="{Binding OutfitName}" Style="{StaticResource UiCaption}" Margin="0,0,0,14" />
                                             <ComboBox x:Name="PosePicker" DisplayMemberPath="Name" SelectionChanged="PoseChanged"
                                                       AutomationProperties.Name="預覽動作" HorizontalAlignment="Left" MinWidth="92" Margin="0,0,0,3" />
                                         </StackPanel>
-                                        <Grid Grid.Column="1">
-                                            <Grid.RowDefinitions>
-                                                <RowDefinition Height="*" />
-                                                <RowDefinition Height="Auto" />
-                                            </Grid.RowDefinitions>
-                                            <Grid MinHeight="212" ClipToBounds="True">
-                                                <Ellipse Height="155" Width="155" Stroke="#54757B" Opacity="0.6" IsHitTestVisible="False" />
-                                                <Ellipse Height="127" Width="127" Stroke="#507176" Opacity="0.55" IsHitTestVisible="False" />
-                                                <media:PetAnimationSurface x:Name="PreviewImage" Margin="4" MaxHeight="218" />
+                                        <Border Grid.Column="1" Background="{StaticResource UiArtwork}" CornerRadius="12">
+                                            <Grid>
+                                                <Grid.RowDefinitions>
+                                                    <RowDefinition Height="*" />
+                                                    <RowDefinition Height="Auto" />
+                                                </Grid.RowDefinitions>
+                                                <Grid MinHeight="210" ClipToBounds="True">
+                                                    <Ellipse Height="148" Width="148" Fill="{StaticResource UiSurface}"
+                                                             Stroke="{StaticResource UiLine}" IsHitTestVisible="False" />
+                                                    <media:PetAnimationSurface x:Name="PreviewImage" Margin="4" MaxHeight="218" />
+                                                </Grid>
+                                                <TextBlock x:Name="PreviewLabel" Grid.Row="1" HorizontalAlignment="Center" Margin="8,0,8,11"
+                                                           Style="{StaticResource UiCaption}" IsHitTestVisible="False" />
                                             </Grid>
-                                            <TextBlock x:Name="PreviewLabel" Grid.Row="1" HorizontalAlignment="Center" Margin="0,0,0,13"
-                                                       Style="{StaticResource UiCaption}" IsHitTestVisible="False" />
-                                        </Grid>
+                                        </Border>
                                     </Grid>
                                 </Border>
                                 <Border Style="{StaticResource UiCard}">
