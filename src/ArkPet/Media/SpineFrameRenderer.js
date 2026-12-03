@@ -65,10 +65,16 @@ window.startRenderer = function startRenderer({ size, fps, animations, maximumBa
         skeleton.updateWorldTransform();
     }
 
-    function measure(skeleton, animation, count) {
+    function measure(skeleton, animation, count, requireVisible = false) {
         const area = { left: 0, right: 0, top: 0, bottom: 0 };
         for (let index = 0; index < count; index++) {
             pose(skeleton, animation, index);
+            if (requireVisible && !skeleton.drawOrder.some(slot => {
+                const attachment = slot.getAttachment();
+                return slot.bone.active && slot.color.a > 0 &&
+                    (attachment instanceof spine.RegionAttachment || attachment instanceof spine.MeshAttachment) &&
+                    attachment.color.a > 0;
+            })) continue;
             skeleton.getBounds(offset, extent, vertices);
             if (!Number.isFinite(offset.x + offset.y + extent.x + extent.y)) continue;
             area.left = Math.min(area.left, offset.x);
@@ -184,7 +190,7 @@ window.startRenderer = function startRenderer({ size, fps, animations, maximumBa
                             if (!animation) continue;
                             const count = Math.max(1, Math.ceil(animation.duration * fps - 0.0001));
                             if (!Number.isFinite(count) || count > 4096) continue;
-                            const area = measure(skeleton, animation, count);
+                            const area = measure(skeleton, animation, count, true);
                             if (area.right <= area.left || area.top <= area.bottom) continue;
                             addClip("idle", animation, count, area);
                             break restingPose;
