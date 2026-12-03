@@ -23,6 +23,26 @@
                     <Setter Property="Width" Value="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=WrapPanel}}" />
                     <Setter Property="Margin" Value="0,2" />
                 </DataTrigger>
+                <DataTrigger Binding="{Binding Orientation, RelativeSource={RelativeSource AncestorType=WrapPanel}}" Value="Horizontal">
+                    <Setter Property="MinHeight" Value="32" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="SubpageButton" TargetType="Button" BasedOn="{StaticResource PageButton}">
+            <Setter Property="MinHeight" Value="32" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Padding" Value="11,4" />
+        </Style>
+        <Style x:Key="SectionChevron" TargetType="Path" BasedOn="{StaticResource UiIcon}">
+            <Setter Property="Data" Value="M0,0 L4,4 L0,8" />
+            <Setter Property="Width" Value="8" />
+            <Setter Property="Height" Value="8" />
+            <Setter Property="Margin" Value="8,0,2,0" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Path=(AutomationProperties.ItemStatus), RelativeSource={RelativeSource AncestorType=Button}}"
+                             Value="已選取">
+                    <Setter Property="Data" Value="M0,0 L4,4 L8,0" />
+                </DataTrigger>
             </Style.Triggers>
         </Style>
         <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
@@ -116,21 +136,17 @@
                 BorderThickness="0,0,0,1" Padding="20,12">
             <Grid>
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" MinWidth="110" />
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
                     <Border Width="36" Height="36" Background="{DynamicResource UiBackground}" CornerRadius="9" Margin="0,0,10,0">
                         <Image Source="/ArkPet;component/Media/ArkPet.ico" Width="23" Height="23" />
                     </Border>
                     <TextBlock Text="ArkPet" FontWeight="SemiBold" FontSize="21" VerticalAlignment="Center" />
                 </StackPanel>
-                <Border x:Name="ScenarioNavigation" Grid.Column="1" Background="{DynamicResource UiRail}"
+                <Border Grid.Column="1" Background="{DynamicResource UiRail}"
                         CornerRadius="11" Padding="3"
                         HorizontalAlignment="Center">
                     <StackPanel Orientation="Horizontal" AutomationProperties.Name="桌面情境">
@@ -145,20 +161,6 @@
                                 ToolTip="暫時收起所有小人，切回日常即可恢復" />
                     </StackPanel>
                 </Border>
-                <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                    <Button Click="ResourcesClick" AutomationProperties.Name="資源管理" Style="{StaticResource UiQuietButton}" Padding="9,6">
-                        <StackPanel Orientation="Horizontal">
-                            <Path Data="{StaticResource IconResources}" Style="{StaticResource UiIcon}" Margin="0,0,7,0" />
-                            <TextBlock Text="資源管理" />
-                        </StackPanel>
-                    </Button>
-                    <Button Click="SettingsClick" AutomationProperties.Name="設定" Style="{StaticResource UiQuietButton}" Padding="9,6">
-                        <StackPanel Orientation="Horizontal">
-                            <Path Data="{StaticResource IconSettings}" Style="{StaticResource UiIcon}" Margin="0,0,7,0" />
-                            <TextBlock Text="設定" />
-                        </StackPanel>
-                    </Button>
-                </StackPanel>
             </Grid>
         </Border>
         <Grid Grid.Row="1">
@@ -173,43 +175,91 @@
             <Border x:Name="Rail" Grid.RowSpan="2" Background="{DynamicResource UiRail}" BorderBrush="{DynamicResource UiLine}"
                     BorderThickness="0,0,1,0" Padding="12,18">
                 <ScrollViewer x:Name="PageNavigationScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
-                    <WrapPanel x:Name="PageNavigation" Orientation="Vertical" AutomationProperties.Name="主介面導覽">
-                        <Button x:Name="PetsPageButton" Tag="Pets" Click="SwitchPage" Style="{StaticResource PageButton}"
-                                AutomationProperties.Name="我的小人">
-                            <StackPanel Orientation="Horizontal">
-                                <Path Data="{StaticResource IconPets}" Style="{StaticResource UiIcon}" Margin="0,0,10,0" />
-                                <TextBlock Text="我的小人" />
-                            </StackPanel>
-                        </Button>
-                        <Button x:Name="VoicesPageButton" Tag="Voices" Click="SwitchPage" Style="{StaticResource PageButton}"
-                                AutomationProperties.Name="語音收藏">
-                            <StackPanel Orientation="Horizontal">
-                                <Path Data="{StaticResource IconVoice}" Style="{StaticResource UiIcon}" Margin="0,0,10,0" />
-                                <TextBlock Text="語音收藏" />
-                            </StackPanel>
-                        </Button>
-                        <Button x:Name="LayoutPageButton" Tag="Layout" Click="SwitchPage" Style="{StaticResource PageButton}"
-                                AutomationProperties.Name="桌面配置">
-                            <StackPanel Orientation="Horizontal">
-                                <Path Data="{StaticResource IconLayout}" Style="{StaticResource UiIcon}" Margin="0,0,10,0" />
-                                <TextBlock Text="桌面配置" />
-                            </StackPanel>
-                        </Button>
-                        <Button x:Name="PhotoPageButton" Tag="Photo" Click="SwitchPage" Style="{StaticResource PageButton}"
-                                AutomationProperties.Name="桌面合照">
-                            <StackPanel Orientation="Horizontal">
-                                <Path Data="{StaticResource IconPhoto}" Style="{StaticResource UiIcon}" Margin="0,0,10,0" />
-                                <TextBlock Text="桌面合照" />
-                            </StackPanel>
-                        </Button>
-                        <Button x:Name="GamesPageButton" Tag="Games" Click="SwitchPage" Style="{StaticResource PageButton}"
-                                AutomationProperties.Name="追逐與賽跑">
-                            <StackPanel Orientation="Horizontal">
-                                <Path Data="{StaticResource IconGames}" Style="{StaticResource UiIcon}" Margin="0,0,10,0" />
-                                <TextBlock Text="追逐與賽跑" />
-                            </StackPanel>
-                        </Button>
-                    </WrapPanel>
+                    <StackPanel AutomationProperties.Name="主介面導覽">
+                        <WrapPanel x:Name="PageNavigation" Orientation="Vertical">
+                            <Button x:Name="PetsPageButton" Tag="Pets" Click="SwitchPage" Style="{StaticResource PageButton}"
+                                    AutomationProperties.Name="我的小人">
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Data="{StaticResource IconPets}" Style="{StaticResource UiIcon}" Margin="0,0,10,0" />
+                                    <TextBlock Text="我的小人" />
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="VoicesPageButton" Tag="Voices" Click="SwitchPage" Style="{StaticResource PageButton}"
+                                    AutomationProperties.Name="語音收藏">
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Data="{StaticResource IconVoice}" Style="{StaticResource UiIcon}" Margin="0,0,10,0" />
+                                    <TextBlock Text="語音收藏" />
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="LayoutPageButton" Tag="Layout" Click="SwitchPage" Style="{StaticResource PageButton}"
+                                    AutomationProperties.Name="桌面配置">
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Data="{StaticResource IconLayout}" Style="{StaticResource UiIcon}" Margin="0,0,10,0" />
+                                    <TextBlock Text="桌面配置" />
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="PhotoPageButton" Tag="Photo" Click="SwitchPage" Style="{StaticResource PageButton}"
+                                    AutomationProperties.Name="桌面合照">
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Data="{StaticResource IconPhoto}" Style="{StaticResource UiIcon}" Margin="0,0,10,0" />
+                                    <TextBlock Text="桌面合照" />
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="GamesPageButton" Tag="Games" Click="SwitchPage" Style="{StaticResource PageButton}"
+                                    AutomationProperties.Name="追逐與賽跑">
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Data="{StaticResource IconGames}" Style="{StaticResource UiIcon}" Margin="0,0,10,0" />
+                                    <TextBlock Text="追逐與賽跑" />
+                                </StackPanel>
+                            </Button>
+                        </WrapPanel>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition x:Name="ResourceNavigationColumn" Width="0" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <Button x:Name="SettingsPageButton" Grid.Row="0" Tag="General" Click="SwitchPage" Margin="0,2"
+                                    Style="{StaticResource PageButton}" HorizontalContentAlignment="Stretch"
+                                    AutomationProperties.Name="設定">
+                                <DockPanel>
+                                    <Path DockPanel.Dock="Right" Style="{StaticResource SectionChevron}" />
+                                    <Path DockPanel.Dock="Left" Data="{StaticResource IconSettings}" Style="{StaticResource UiIcon}"
+                                          Margin="0,0,10,0" />
+                                    <TextBlock Text="設定" />
+                                </DockPanel>
+                            </Button>
+                            <WrapPanel x:Name="SettingsNavigation" Grid.Row="1" Grid.ColumnSpan="2" Margin="21,0,0,4"
+                                       Orientation="{Binding Orientation, ElementName=PageNavigation}" Visibility="Collapsed">
+                                <Button Content="一般" Tag="General" Click="SwitchPage" Style="{StaticResource SubpageButton}" />
+                                <Button Content="桌面互動" Tag="DesktopInteraction" Click="SwitchPage" Style="{StaticResource SubpageButton}" />
+                                <Button Content="外觀" Tag="Appearance" Click="SwitchPage" Style="{StaticResource SubpageButton}" />
+                                <Button Content="語音與字幕" Tag="VoiceSettings" Click="SwitchPage" Style="{StaticResource SubpageButton}" />
+                                <Button Content="更新" Tag="ProgramUpdate" Click="SwitchPage" Style="{StaticResource SubpageButton}" />
+                            </WrapPanel>
+                            <Button x:Name="ResourcesPageButton" Grid.Row="2" Tag="ResourceModels" Click="SwitchPage" Margin="0,2"
+                                    Style="{StaticResource PageButton}" HorizontalContentAlignment="Stretch"
+                                    AutomationProperties.Name="資源管理">
+                                <DockPanel>
+                                    <Path DockPanel.Dock="Right" Style="{StaticResource SectionChevron}" />
+                                    <Path DockPanel.Dock="Left" Data="{StaticResource IconResources}" Style="{StaticResource UiIcon}"
+                                          Margin="0,0,10,0" />
+                                    <TextBlock Text="資源管理" />
+                                </DockPanel>
+                            </Button>
+                            <WrapPanel x:Name="ResourcesNavigation" Grid.Row="3" Grid.ColumnSpan="2" Margin="21,0,0,4"
+                                       Orientation="{Binding Orientation, ElementName=PageNavigation}" Visibility="Collapsed">
+                                <Button Content="模型與立繪" Tag="ResourceModels" Click="SwitchPage" Style="{StaticResource SubpageButton}" />
+                                <Button Content="配音" Tag="ResourceVoices" Click="SwitchPage" Style="{StaticResource SubpageButton}" />
+                                <Button Content="快取清理" Tag="ResourceCache" Click="SwitchPage" Style="{StaticResource SubpageButton}" />
+                            </WrapPanel>
+                        </Grid>
+                    </StackPanel>
                 </ScrollViewer>
             </Border>
             <Grid x:Name="Pages" Grid.Column="1" Grid.RowSpan="2" Margin="28,24,24,18">
@@ -301,7 +351,7 @@
                                             <Button x:Name="PlayPreviewVoice" Content="播放" Click="PlayPreview" Margin="0,0,7,5"
                                                     Style="{StaticResource UiPrimaryButton}" IsEnabled="False" />
                                             <Button x:Name="FavoritePreviewVoice" Content="收藏" Margin="0,0,7,5" Click="TogglePreviewFavorite" />
-                                            <Button Content="資源管理" Margin="0,0,7,5" Click="ResourcesClick" />
+                                            <Button Content="資源管理" Margin="0,0,7,5" Tag="ResourceModels" Click="SwitchPage" />
                                         </WrapPanel>
                                         <TextBlock x:Name="PreviewVoiceStatus" Style="{StaticResource UiCaption}" />
                                         <TextBlock x:Name="PreviewSubtitle" Style="{StaticResource UiCaption}" Foreground="{DynamicResource UiAccent}"
@@ -675,6 +725,8 @@
                         </Border>
                     </StackPanel>
                 </ScrollViewer>
+                <ContentControl x:Name="SettingsHost" Visibility="Collapsed" Focusable="False"
+                                HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
             </Grid>
         </Grid>
     </Grid>

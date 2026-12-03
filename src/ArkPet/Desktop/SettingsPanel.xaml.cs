@@ -11,13 +11,13 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Threading;
 using ArkPet.Windows.Media;
 using ArkPet.Windows.Wardrobe;
+using Page = ArkPet.Windows.Desktop.MainInterfaceWindow.Page;
 
 namespace ArkPet.Windows.Desktop;
 
-internal partial class SettingsWindow : Window
+internal partial class SettingsPanel : UserControl, IDisposable
 {
     private PetSettings _settings;
     private readonly CancellationTokenSource _updates = new();
@@ -28,14 +28,15 @@ internal partial class SettingsWindow : Window
     private bool _checkingProgram;
     private bool _installing;
     private int _storageRefresh;
+    private FrameworkElement? _visibleSection;
+    private bool _loadPendingModels;
 
-    internal SettingsWindow(PetSettings settings, AssetSnapshot? artwork, Action stopVoice)
+    internal SettingsPanel(PetSettings settings, AssetSnapshot? artwork, Action stopVoice)
     {
         _settings = settings;
         _installedArtwork = artwork?.Installation;
         _stopVoice = stopVoice;
         InitializeComponent();
-        SourceInitialized += (_, _) => WindowPlacement.CenterInWorkingArea(this);
 
         SizeOptions.ItemsSource = PetSettings.Sizes.ToArray();
         SizeOptions.SelectedItem = settings.SizePercent;
@@ -85,20 +86,8 @@ internal partial class SettingsWindow : Window
         CurrentVersionText.Text = $"程式 {ReleaseUpdater.CurrentVersion.ToString(3)}";
         RefreshAssetVersion();
         _modelPacks = artwork?.Packs ?? [];
+        _loadPendingModels = AssetReleaseUpdater.Pending is not null;
         RefreshResourceControls();
-        Activated += async (_, _) =>
-        {
-            RefreshResourceControls();
-            await RefreshStorageUsageAsync(_updates.Token);
-        };
-        if (AssetReleaseUpdater.Pending is not null)
-        {
-            Loaded += async (_, _) =>
-            {
-                CancellationToken token = _updates.Token;
-                await LoadInstalledModelsAsync(token);
-            };
-        }
 
         SizeOptions.SelectionChanged += ApplySelections;
         FrameRateOptions.SelectionChanged += ApplySelections;
@@ -123,56 +112,48 @@ internal partial class SettingsWindow : Window
         NightThemeOption.Checked += ApplySelections;
         VoiceVolume.ValueChanged += ApplySelections;
         IdleLoopsInput.LostKeyboardFocus += (_, _) => CommitIdleLoops();
-        Closing += (_, _) => CommitIdleLoops();
     }
 
     internal event Action<PetSettings>? SettingsSelected;
 
-    private void ResizeSettings(object sender, SizeChangedEventArgs e)
+    internal void ShowSection(Page page)
     {
-        if (SettingsTabs is not null)
+        FrameworkElement section = page switch
         {
-            SettingsTabs.TabStripPlacement = e.NewSize.Width < 640 ? Dock.Top : Dock.Left;
+            Page.General => GeneralSettings,
+            Page.DesktopInteraction => DesktopSettings,
+            Page.Appearance => AppearanceSettings,
+            Page.VoiceSettings => VoiceSettings,
+            Page.ProgramUpdate => ProgramUpdate,
+            Page.ResourceModels => Models,
+            Page.ResourceVoices => VoicePacks,
+            Page.ResourceCache => CacheCleanup,
+            _ => throw new ArgumentOutOfRangeException(nameof(page))
+        };
+        if (_visibleSection == section)
+        {
+            return;
         }
+
+        if (_visibleSection is not null)
+        {
+            _visibleSection.Visibility = Visibility.Collapsed;
+        }
+        _visibleSection = section;
+        section.Visibility = Visibility.Visible;
+        SettingsScroll.ScrollToHome();
     }
 
-    private void SettingsCategoryChanged(object sender, SelectionChangedEventArgs e)
+    internal async Task RefreshResourcesAsync()
     {
-        if (e.Source == sender && sender is TabControl tabs &&
-            tabs.Template?.FindName("SettingsScroll", tabs) is ScrollViewer scroll)
+        CancellationToken token = _updates.Token;
+        RefreshResourceControls();
+        if (_loadPendingModels)
         {
-            scroll.ScrollToHome();
+            _loadPendingModels = false;
+            await LoadInstalledModelsAsync(token);
         }
-    }
-
-    internal void BringToFront()
-    {
-        // Let the context menu finish closing before asking Windows to activate settings.
-        _ = Dispatcher.InvokeAsync(() =>
-        {
-            if (!IsVisible)
-            {
-                return;
-            }
-
-            if (WindowState == WindowState.Minimized)
-            {
-                WindowState = WindowState.Normal;
-            }
-
-            if (!Activate())
-            {
-                Topmost = true;
-                try
-                {
-                    Activate();
-                }
-                finally
-                {
-                    Topmost = false;
-                }
-            }
-        }, DispatcherPriority.Background);
+        await RefreshStorageUsageAsync(token);
     }
 
     private void ApplySelections(object sender, RoutedEventArgs e)
@@ -268,11 +249,10 @@ internal partial class SettingsWindow : Window
         StartupStatus.Visibility = Visibility.Visible;
     }
 
-    protected override void OnClosed(EventArgs e)
+    public void Dispose()
     {
         _updates.Cancel();
         _updates.Dispose();
-        base.OnClosed(e);
     }
 
     private async void CheckForUpdate(object sender, RoutedEventArgs e)
@@ -306,7 +286,6 @@ internal partial class SettingsWindow : Window
 
     internal Task InstallStartupUpdateAsync(ReleaseCheck result)
     {
-        UpdateTab.IsSelected = true;
         ShowProgramUpdate(result);
         return InstallProgramUpdateAsync();
     }
@@ -361,14 +340,7 @@ internal partial class SettingsWindow : Window
     internal event Action<string>? AssetStatusChanged;
     internal event Action? VoiceAssetsChanged;
 
-    internal void OpenResources(bool download)
-    {
-        ResourceTab.IsSelected = true;
-        if (download && !_installing)
-        {
-            CheckForAssets(this, new RoutedEventArgs());
-        }
-    }
+    internal event Action? VoiceResourcesRequested;
 
     private void SetAssetStatus(string message)
     {
@@ -376,8 +348,15 @@ internal partial class SettingsWindow : Window
         AssetStatusChanged?.Invoke(message);
     }
 
-    private async void CheckForAssets(object sender, RoutedEventArgs e)
+    private async void CheckForAssets(object sender, RoutedEventArgs e) => await DownloadAssetsAsync();
+
+    internal async Task DownloadAssetsAsync()
     {
+        if (_installing)
+        {
+            return;
+        }
+
         CancellationToken token = _updates.Token;
         _installing = true;
         RefreshUpdateButtons();
@@ -400,12 +379,11 @@ internal partial class SettingsWindow : Window
                 hardwareAcceleration), token);
             await LoadInstalledModelsAsync(token);
             RefreshAssetVersion();
-            SetAssetStatus("全部模型已下載。請重新啟動以載入新的角色清單。");
+            bool needsJapaneseVoice = update.Manifest.HasSplitResources && !VoiceLibrary.HasChoice(PetSettings.Japanese);
+            SetAssetStatus(needsJapaneseVoice
+                ? "全部模型已下載。請重新啟動以載入新的角色清單。日語配音可在「配音」重試下載。"
+                : "全部模型已下載。請重新啟動以載入新的角色清單。");
             VoiceAssetsChanged?.Invoke();
-            if (update.Manifest.HasSplitResources && !VoiceLibrary.HasChoice(PetSettings.Japanese))
-            {
-                VoicePackStatus.Text = "日語配音尚未安裝，可在此重試下載。";
-            }
         }
         catch (InvalidDataException error)
         {
@@ -445,15 +423,16 @@ internal partial class SettingsWindow : Window
 
     private void OpenModelManager(object sender, RoutedEventArgs e)
     {
+        Window owner = Window.GetWindow(this);
         var manager = new WardrobeWindow(null, _modelPacks, () => _settings.HardwareAccelerationEnabled)
         {
-            Owner = this,
-            Icon = Icon
+            Owner = owner,
+            Icon = owner.Icon
         };
         manager.ShowDialog();
     }
 
-    private void OpenVoiceResources(object sender, RoutedEventArgs e) => OpenResources(download: false);
+    private void OpenVoiceResources(object sender, RoutedEventArgs e) => VoiceResourcesRequested?.Invoke();
 
     private async void DownloadVoice(object sender, RoutedEventArgs e) => await ManageVoiceAsync(sender, remove: false);
     private async void DeleteVoice(object sender, RoutedEventArgs e) => await ManageVoiceAsync(sender, remove: true);
@@ -581,7 +560,7 @@ internal partial class SettingsWindow : Window
         }
     }
 
-    private void CommitIdleLoops()
+    internal void CommitIdleLoops()
     {
         if (TryReadIdleLoops(out int idleLoops))
         {
@@ -619,14 +598,5 @@ internal partial class SettingsWindow : Window
         }
 
         e.Handled = true;
-    }
-
-    private void CloseOnEscape(object sender, KeyEventArgs e)
-    {
-        if (e.Key == Key.Escape)
-        {
-            e.Handled = true;
-            Close();
-        }
     }
 }

@@ -9,6 +9,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using ArkPet.Windows.Media;
 using static ArkPet.Windows.App;
 using Screen = System.Windows.Forms.Screen;
@@ -17,11 +18,17 @@ namespace ArkPet.Windows.Desktop;
 
 internal partial class MainInterfaceWindow : Window
 {
-    private enum Page { Pets, Voices, Layout, Photo, Games }
+    internal enum Page
+    {
+        Pets, Voices, Layout, Photo, Games,
+        General, DesktopInteraction, Appearance, VoiceSettings, ProgramUpdate,
+        ResourceModels, ResourceVoices, ResourceCache
+    }
     private readonly App _app;
     private readonly PetVoicePlayer _voice;
     private readonly ObservableCollection<PetCard> _cards = [];
     private Page _page;
+    private SettingsPanel? _settingsPanel;
     private bool _narrow;
     private bool _showDetails;
     private bool _refreshing;
@@ -47,10 +54,19 @@ internal partial class MainInterfaceWindow : Window
         PetList.ItemsSource = _cards;
         PhotoPets.ItemsSource = _photoPets;
         SourceInitialized += (_, _) => WindowPlacement.CenterInWorkingArea(this);
-        Activated += (_, _) => RefreshVoiceAssets();
+        Activated += async (_, _) =>
+        {
+            RefreshVoiceAssets();
+            if (IsResourcePage(_page) && _settingsPanel is { } settings)
+            {
+                await settings.RefreshResourcesAsync();
+            }
+        };
+        Closing += (_, _) => _settingsPanel?.CommitIdleLoops();
         Closed += (_, _) =>
         {
             _closed = true;
+            _settingsPanel?.Dispose();
             _raceSetupTimer.Stop();
             _app.FinishRace();
             _layoutSharingOperation?.Cancel();
@@ -204,18 +220,17 @@ internal partial class MainInterfaceWindow : Window
         }
 
         _narrow = width < 940;
-        bool stackedHeader = width < 660;
-        Grid.SetColumn(ScenarioNavigation, stackedHeader ? 0 : 1);
-        Grid.SetRow(ScenarioNavigation, stackedHeader ? 1 : 0);
-        Grid.SetColumnSpan(ScenarioNavigation, stackedHeader ? 3 : 1);
-        ScenarioNavigation.Margin = stackedHeader ? new Thickness(0, 9, 0, 0) : new Thickness(0);
         RailColumn.Width = new GridLength(_narrow ? 0 : 176);
         Grid.SetColumnSpan(Rail, _narrow ? 2 : 1);
         Grid.SetRowSpan(Rail, _narrow ? 1 : 2);
         Rail.BorderThickness = _narrow ? new Thickness(0, 0, 0, 1) : new Thickness(0, 0, 1, 0);
         Rail.Padding = _narrow ? new Thickness(12, 4, 12, 6) : new Thickness(12, 18, 12, 18);
-        PageNavigationScroll.VerticalScrollBarVisibility = _narrow ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
+        PageNavigationScroll.MaxHeight = _narrow ? ActualHeight * 0.34 : double.PositiveInfinity;
         PageNavigation.Orientation = _narrow ? Orientation.Horizontal : Orientation.Vertical;
+        ResourceNavigationColumn.Width = _narrow ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+        Grid.SetColumn(ResourcesPageButton, _narrow ? 1 : 0);
+        Grid.SetRow(ResourcesPageButton, _narrow ? 0 : 2);
+        Grid.SetRow(ResourcesNavigation, _narrow ? 1 : 3);
         Grid.SetColumn(Pages, _narrow ? 0 : 1);
         Grid.SetColumnSpan(Pages, _narrow ? 2 : 1);
         Grid.SetRow(Pages, _narrow ? 1 : 0);
@@ -241,9 +256,23 @@ internal partial class MainInterfaceWindow : Window
     private void SwitchPage(object sender, RoutedEventArgs e) =>
         NavigateTo(Enum.Parse<Page>((string)((Button)sender).Tag));
 
+    private static bool IsSettingsPage(Page page) =>
+        page is Page.General or Page.DesktopInteraction or Page.Appearance or Page.VoiceSettings or Page.ProgramUpdate;
+
+    private static bool IsResourcePage(Page page) =>
+        page is Page.ResourceModels or Page.ResourceVoices or Page.ResourceCache;
+
     private void NavigateTo(Page page)
     {
+        bool enteringResources = IsResourcePage(page) && !IsResourcePage(_page);
         _page = page;
+        bool settingsPage = IsSettingsPage(page);
+        bool resourcePage = IsResourcePage(page);
+        if (settingsPage || resourcePage)
+        {
+            GetSettingsPanel().ShowSection(page);
+        }
+        SettingsHost.Visibility = ShowWhen(settingsPage || resourcePage);
         PetsPage.Visibility = ShowWhen(_page == Page.Pets);
         VoicesPage.Visibility = ShowWhen(_page == Page.Voices);
         LayoutPage.Visibility = ShowWhen(_page == Page.Layout);
@@ -254,6 +283,14 @@ internal partial class MainInterfaceWindow : Window
         StyleSelected(LayoutPageButton, _page == Page.Layout);
         StyleSelected(PhotoPageButton, _page == Page.Photo);
         StyleSelected(GamesPageButton, _page == Page.Games);
+        StyleSelected(SettingsPageButton, settingsPage);
+        StyleSelected(ResourcesPageButton, resourcePage);
+        UpdateSubmenu(SettingsNavigation, settingsPage, page);
+        UpdateSubmenu(ResourcesNavigation, resourcePage, page);
+        if (enteringResources)
+        {
+            _ = GetSettingsPanel().RefreshResourcesAsync();
+        }
         UpdatePreviewAnimation();
         RefreshVoiceAssets();
         if (_page == Page.Layout)
@@ -268,6 +305,53 @@ internal partial class MainInterfaceWindow : Window
         {
             OpenDesktopGames();
         }
+    }
+
+    private void UpdateSubmenu(WrapPanel menu, bool visible, Page page)
+    {
+        menu.Visibility = ShowWhen(visible);
+        if (!visible)
+        {
+            return;
+        }
+
+        string tag = page.ToString();
+        foreach (Button button in menu.Children)
+        {
+            bool selected = Equals(button.Tag, tag);
+            StyleSelected(button, selected);
+            if (selected)
+            {
+                _ = Dispatcher.InvokeAsync(() =>
+                {
+                    if (_page == page && button.IsVisible)
+                    {
+                        button.BringIntoView();
+                    }
+                }, DispatcherPriority.Loaded);
+            }
+        }
+    }
+
+    private SettingsPanel GetSettingsPanel()
+    {
+        if (_settingsPanel is null)
+        {
+            _settingsPanel = _app.CreateSettingsPanel();
+            _settingsPanel.VoiceResourcesRequested += () => NavigateTo(Page.ResourceVoices);
+            SettingsHost.Content = _settingsPanel;
+        }
+        return _settingsPanel;
+    }
+
+    internal void OpenSettings() => NavigateTo(Page.General);
+
+    internal void OpenResources() => NavigateTo(Page.ResourceModels);
+
+    internal Task InstallStartupUpdateAsync(ReleaseCheck result)
+    {
+        NavigateTo(Page.ProgramUpdate);
+        return GetSettingsPanel().InstallStartupUpdateAsync(result);
     }
 
     private void PetInteractionClick(object sender, RoutedEventArgs e) =>
@@ -476,9 +560,11 @@ internal partial class MainInterfaceWindow : Window
         ? card.Pet
         : SelectedPet;
 
-    private void SettingsClick(object sender, RoutedEventArgs e) => _app.OpenSettings();
-    private void ResourcesClick(object sender, RoutedEventArgs e) => _app.OpenResources();
-    private void DownloadResources(object sender, RoutedEventArgs e) => _app.OpenResources(download: true);
+    private async void DownloadResources(object sender, RoutedEventArgs e)
+    {
+        OpenResources();
+        await GetSettingsPanel().DownloadAssetsAsync();
+    }
 
     private void AddPet(object sender, RoutedEventArgs e)
     {

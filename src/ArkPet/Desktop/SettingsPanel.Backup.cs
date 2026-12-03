@@ -9,7 +9,7 @@ using Microsoft.Win32;
 
 namespace ArkPet.Windows.Desktop;
 
-internal partial class SettingsWindow
+internal partial class SettingsPanel
 {
     private const string BackupFilter = "ArkPet 個人備份 (*.arkpet-backup.json)|*.arkpet-backup.json";
     private App? _backupApp;
@@ -37,7 +37,7 @@ internal partial class SettingsWindow
             DefaultExt = PersonalBackups.FileExtension,
             FileName = $"ArkPet-{DateTime.Today:yyyy-MM-dd}{PersonalBackups.FileExtension}"
         };
-        if (dialog.ShowDialog(this) != true)
+        if (dialog.ShowDialog(Window.GetWindow(this)) != true)
         {
             return;
         }
@@ -62,7 +62,7 @@ internal partial class SettingsWindow
             return;
         }
         var dialog = new OpenFileDialog { Title = "選擇要還原的個人備份", Filter = BackupFilter };
-        if (dialog.ShowDialog(this) != true)
+        if (dialog.ShowDialog(Window.GetWindow(this)) != true)
         {
             return;
         }

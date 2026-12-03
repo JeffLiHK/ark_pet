@@ -2,7 +2,7 @@ using System.Windows;
 
 namespace ArkPet.Windows.Desktop;
 
-internal partial class SettingsWindow
+internal partial class SettingsPanel
 {
     private static readonly AvoidanceOption[] AvoidanceOptions =
     [

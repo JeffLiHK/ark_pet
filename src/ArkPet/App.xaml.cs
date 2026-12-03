@@ -26,7 +26,6 @@ public partial class App : Application
     private AssetSnapshot? _artwork;
     private PortalArtwork? _portalArtwork;
     private FurnitureLibrary _furnitureLibrary = FurnitureLibrary.Load(null);
-    private SettingsWindow? _settingsWindow;
     private bool _exiting;
     private MainInterfaceWindow? _mainInterface;
     private FurniturePickerWindow? _furniturePicker;
@@ -259,10 +258,10 @@ public partial class App : Application
         if (MessageBox.Show($"有新版 ArkPet {update.Version.ToString(3)}。要下載更新並重新啟動嗎？",
                 "ArkPet", MessageBoxButton.YesNo, MessageBoxImage.Information, MessageBoxResult.No) == MessageBoxResult.Yes)
         {
-            OpenSettings();
-            if (_settingsWindow is { } settings)
+            OpenMainInterface();
+            if (_mainInterface is { } window)
             {
-                await settings.InstallStartupUpdateAsync(result);
+                await window.InstallStartupUpdateAsync(result);
             }
         }
     }
@@ -398,9 +397,9 @@ public partial class App : Application
         if (pet == _primary)
         {
             _tray?.SetCharacterIcon(icon);
-            if (_settingsWindow is { } settings)
+            if (_mainInterface is { } window)
             {
-                settings.Icon = _artwork?.AppIcon ?? icon;
+                window.Icon = _artwork?.AppIcon ?? icon;
             }
         }
 
@@ -410,37 +409,31 @@ public partial class App : Application
         }
     }
 
-    internal void OpenSettings() => ShowSettings();
-
-    internal void OpenResources(bool download = false) => ShowSettings(resources: true, download);
-
-    private void ShowSettings(bool resources = false, bool download = false)
+    private void OpenSettings()
     {
-        if (_settingsWindow is { } open)
-        {
-            if (resources)
-            {
-                open.OpenResources(download);
-            }
-            open.BringToFront();
-            return;
-        }
+        OpenMainInterface();
+        _mainInterface?.OpenSettings();
+    }
 
-        var settingsWindow = new SettingsWindow(_settings, _artwork, () =>
+    internal void OpenResources()
+    {
+        OpenMainInterface();
+        _mainInterface?.OpenResources();
+    }
+
+    internal SettingsPanel CreateSettingsPanel()
+    {
+        var panel = new SettingsPanel(_settings, _artwork, () =>
         {
             foreach (PetEntry pet in _pets)
             {
                 pet.Window.StopVoice();
             }
             _mainInterface?.StopVoice();
-        })
-        {
-            Icon = _artwork?.AppIcon ?? _primary?.Window.Icon
-        };
-        _settingsWindow = settingsWindow;
-        settingsWindow.ConnectPersonalBackup(this);
-        settingsWindow.ConnectResourceCleanup(this);
-        settingsWindow.SettingsSelected += settings => UpdateSettings(settings with
+        });
+        panel.ConnectPersonalBackup(this);
+        panel.ConnectResourceCleanup(this);
+        panel.SettingsSelected += settings => UpdateSettings(settings with
         {
             VoiceFavorites = _settings.VoiceFavorites,
             PreferFavoriteVoices = _settings.PreferFavoriteVoices,
@@ -455,19 +448,13 @@ public partial class App : Application
             DailyFortune = _settings.DailyFortune,
             LastAppliedRestoreId = _settings.LastAppliedRestoreId
         }, applyToPets: true);
-        settingsWindow.VoiceAssetsChanged += () => _mainInterface?.RefreshVoiceAssets();
-        settingsWindow.AssetStatusChanged += message =>
+        panel.VoiceAssetsChanged += () => _mainInterface?.RefreshVoiceAssets();
+        panel.AssetStatusChanged += message =>
         {
             _assetStatus = message;
             _mainInterface?.Refresh();
         };
-        settingsWindow.Closed += (_, _) => _settingsWindow = null;
-        settingsWindow.Show();
-        if (resources)
-        {
-            settingsWindow.OpenResources(download);
-        }
-        settingsWindow.BringToFront();
+        return panel;
     }
 
     private void OpenMainInterface()

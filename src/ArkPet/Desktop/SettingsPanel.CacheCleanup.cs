@@ -7,7 +7,7 @@ using ArkPet.Windows.Media;
 
 namespace ArkPet.Windows.Desktop;
 
-internal partial class SettingsWindow
+internal partial class SettingsPanel
 {
     private Func<AssetSnapshot?>? _cleanupArtwork;
     private CancellationTokenSource? _cleanupOperation;
