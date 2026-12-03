@@ -78,8 +78,7 @@ try {
         const clips = await page.evaluate(args => window.renderer.load(args), {
             id: outfit.id,
             atlas,
-            texture,
-            png: await readFile(texturePath, "base64"),
+            textures: { [texture]: await readFile(texturePath, "base64") },
             skeletonData: await readFile(model + ".skel", "base64"),
         });
         if (!clips) throw new Error(`WebGL could not load ${outfit.name}.`);

@@ -95,6 +95,17 @@ pwsh -File scripts/BuildArtworkAssetRelease.ps1 -AssetVersion 1.5.0 -MinAppVersi
 
 可用 `--only models` 或 `--only voices` 分開執行。配音匯入會依原始資源包的摘要重用已完成的目錄。`--previous-release <目錄>` 可補入上一版收錄的季節台詞。若另外取得上游的日語或普通話語音 ZIP，可用 `--voice-mirror ja <ZIP>` 或 `--voice-mirror zh-CN <ZIP>` 補齊其餘台詞。更新角色表快照時，指定新的 `--character-directory` 和 `--voice-directory`，將對應目錄傳給打包腳本。完整角色素材包沿用現有的三個 ZIP 格式。最低程式版本為 2.0.1，讓原作缺少部分基建動作的模型也能載入。
 
+### 敵方單位素材匯入
+
+在專案根目錄準備 `Ark-Models` 和 `ArknightsGameResource`，再執行以下指令。開發版會從 `local-data/enemy-characters` 讀取匯入結果，首次套用時會將影格建置到 `local-data/model-cache`。
+
+```powershell
+python -m pip install opencc-python-reimplemented
+python -X utf8 scripts/ImportEnemyAssets.py
+```
+
+匯入會使用可用的敵方 Spine 模型及遊戲資料所指定的共用模型，並依敵人圖鑑的領袖標記分類。未列入圖鑑的單位使用敵人資料庫的等級。打包時向 `BuildArtworkAssetRelease.ps1` 傳入 `-EnemyDirectory local-data/enemy-characters`，即可將敵方和幹員素材一起收錄。打包腳本會用資源格式 6 標記含敵方模型或超過 1,024 個角色的資源包，讓舊程式略過不支援的版本。`-MinAppVersion` 應設為第一個支援此格式的程式版本。
+
 ### 跨螢幕傳送門素材
 
 在專案根目錄執行以下指令，從《明日方舟》Android 客戶端的地圖特效包讀取紅、藍門共用的立體網格、兩色警示貼圖和光帶。匯入工具會核對原始資源包的 SHA-256，用桌面視角渲染透明的門框 PNG，並匯出兩張光帶貼圖。[客戶端資源清單](https://ak.hycdn.cn/assetbundle/official/Android/assets/26-11-13-06-37-23-89286612/hot_update_list.json)

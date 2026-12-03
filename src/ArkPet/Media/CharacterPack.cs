@@ -15,6 +15,8 @@ namespace ArkPet.Windows.Media;
 internal sealed class CharacterPack
 {
     internal const int SupportedSchemaVersion = 1;
+    internal const string EnemyBoss = "enemy-boss";
+    internal const string EnemyOther = "enemy-other";
     private const string CharacterFolder = "霍爾海雅";
     private const string LegacyCharacterFolder = "hoolheyak";
     private const int MaximumOutfitFrames = 4096;
@@ -37,6 +39,7 @@ internal sealed class CharacterPack
     internal IReadOnlyList<OutfitDefinition> Outfits { get; }
     internal OutfitDefinition DefaultOutfit { get; }
     internal SpineModelLibrary? Models { get; private init; }
+    internal string? UnitType { get; private init; }
     internal IEnumerable<OutfitDefinition> StartupOutfits => Outfits.Where(outfit => outfit != DefaultOutfit).Prepend(DefaultOutfit);
 
     internal static IEnumerable<CharacterPack> FindInstalled(AssetSnapshot? snapshot)
@@ -76,18 +79,47 @@ internal sealed class CharacterPack
                 yield return pack;
             }
         }
+
+        if (ProjectStorage.DevelopmentEnemiesDirectory is { } sources)
+        {
+            var managedIds = (snapshot?.Packs ?? []).Select(pack => pack.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (string directory in FindCharacterDirectories(sources))
+            {
+                string id = Path.GetFileName(directory);
+                if (id == ArtworkCatalog.RetiredCharacterId || !SpineFrameCache.IsIdentifier(id) || managedIds.Contains(id))
+                {
+                    continue;
+                }
+                CharacterPack pack;
+                try
+                {
+                    pack = OpenSpineSource(directory, Path.Combine(ProjectStorage.DataDirectory, "model-cache", id),
+                        id, CancellationToken.None, validateFiles: false);
+                }
+                catch (Exception error) when (IsAssetError(error))
+                {
+                    continue;
+                }
+                yield return pack;
+            }
+        }
     }
 
-    internal static CharacterPack OpenSpineSource(string directory, string cache, string characterId, CancellationToken token)
+    internal static CharacterPack OpenSpineSource(string directory, string cache, string characterId, CancellationToken token,
+        bool validateFiles = true)
     {
         var definition = SpineFrameCache.ReadSourcePack(directory, characterId);
-        SpineFrameCache.ValidateSource(directory, definition, token);
+        if (validateFiles)
+        {
+            SpineFrameCache.ValidateSource(directory, definition, token);
+        }
         var outfits = definition.Outfits.Select(outfit => new OutfitDefinition(outfit.Id, outfit.DisplayName,
             $"previews/{outfit.Id}.png", null, null, null, null, null, $"portraits/{outfit.Id}.png", outfit.MoveFacesLeft)).ToArray();
         return new CharacterPack(directory, new(SupportedSchemaVersion, characterId, definition.DisplayName,
             definition.DefaultOutfitId, new(1, 1, 0, 0), outfits))
         {
-            Models = new(directory, cache, definition)
+            Models = new(directory, cache, definition, verifySourceOnLoad: !validateFiles),
+            UnitType = definition.UnitType
         };
     }
 

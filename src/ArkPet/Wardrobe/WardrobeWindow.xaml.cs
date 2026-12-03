@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.IO;
 using System.Linq;
@@ -8,7 +7,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media.Imaging;
@@ -20,17 +18,22 @@ namespace ArkPet.Windows.Wardrobe;
 
 internal partial class WardrobeWindow : Window
 {
+    private const int CharactersPerPage = 48;
     private readonly PetSession? _session;
     private readonly Func<bool> _hardwareAccelerationEnabled;
     private readonly IReadOnlyList<CharacterPack> _installedPacks;
     private readonly Random _blindBoxRandom;
-    private readonly ObservableCollection<CharacterChoice> _characters = [];
+    private CharacterChoice[] _characters = [];
+    private CharacterChoice[] _matchingCharacters = [];
+    private CharacterChoice[] _pageCharacters = [];
     private readonly CancellationTokenSource _loading = new();
     private readonly HashSet<(CharacterPack Pack, OutfitDefinition Outfit)> _failedWardrobeSelections = [];
     private HashSet<(CharacterPack Pack, OutfitDefinition Outfit)>? _builtOutfits;
     private CancellationTokenSource? _blindBoxRequest;
     private int _readinessScan;
     private int _selectionRevision;
+    private int _galleryPageIndex;
+    private int _portraitRequest;
     private OutfitChoice[] _outfits = [];
     private Button? _lastCharacterButton;
     private OutfitChoice? _modelSelection;
@@ -61,12 +64,6 @@ internal partial class WardrobeWindow : Window
         }
         ProfessionFilter.ItemsSource = WardrobeProfessions.Options;
         ProfessionFilter.SelectedIndex = 0;
-        Characters.ItemsSource = _characters;
-        CollectionViewSource.GetDefaultView(_characters).Filter = item =>
-            item is CharacterChoice character &&
-            (ProfessionFilter.SelectedValue is not string { Length: > 0 } profession || character.Profession == profession) &&
-            character.DisplayName.Contains(CharacterSearch.Text.Trim(), StringComparison.CurrentCultureIgnoreCase) &&
-            character.Pack.Outfits.Any(outfit => MatchesStyle(character.Pack, outfit));
         if (_session is not null)
         {
             _session.Changed += RefreshChoices;
@@ -143,36 +140,39 @@ internal partial class WardrobeWindow : Window
     {
         Loaded -= LoadCharacters;
         CancellationToken token = _loading.Token;
-        CharacterPack? activePack = _session?.Pack;
-        if (activePack is not null && _session?.Outfit is not null)
-        {
-            AddCharacter(new CharacterChoice(activePack));
-        }
-
+        CharacterPack? activePack = _session?.Outfit is null ? null : _session.Pack;
         try
         {
-            if (_characters.FirstOrDefault() is { } activeCharacter)
+            _characters = await Task.Run(() =>
             {
-                BitmapSource? portrait = await Task.Run(() => LoadCharacterPortrait(activeCharacter.Pack, token), token);
-                token.ThrowIfCancellationRequested();
-                activeCharacter.SetImages(portrait);
-            }
-
-            foreach (var group in _installedPacks.Where(pack => _session is not null || pack.Models is not null)
-                         .GroupBy(pack => pack.Id, StringComparer.OrdinalIgnoreCase))
-            {
-                if (StringComparer.OrdinalIgnoreCase.Equals(group.Key, activePack?.Id))
+                var choices = new List<CharacterChoice>();
+                if (activePack is not null)
                 {
-                    continue;
+                    choices.Add(new(activePack));
                 }
-
-                CharacterChoice? character = await Task.Run(() => FindCharacter(group, token), token);
-                token.ThrowIfCancellationRequested();
-                if (character is not null)
+                foreach (var group in _installedPacks.Where(pack => _session is not null || pack.Models is not null)
+                             .GroupBy(pack => pack.Id, StringComparer.OrdinalIgnoreCase))
                 {
-                    AddCharacter(character);
+                    token.ThrowIfCancellationRequested();
+                    if (!StringComparer.OrdinalIgnoreCase.Equals(group.Key, activePack?.Id) &&
+                        group.FirstOrDefault(pack => pack.Models is not null || pack.FindLoadableOutfit(token) is not null) is { } pack)
+                    {
+                        choices.Add(new(pack));
+                    }
                 }
-            }
+                foreach (var group in choices.Where(choice => choice.Pack.UnitType is not null).GroupBy(choice => choice.DisplayName))
+                {
+                    if (group.Count() > 1)
+                    {
+                        foreach (CharacterChoice choice in group)
+                        {
+                            choice.ModelCode = choice.Pack.Id;
+                        }
+                    }
+                }
+                return choices.ToArray();
+            }, token);
+            token.ThrowIfCancellationRequested();
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
@@ -180,19 +180,26 @@ internal partial class WardrobeWindow : Window
         }
 
         _charactersLoaded = true;
-        UpdateCharacterStatus();
+        RefreshChoices(this, EventArgs.Empty);
+        FilterCharacters(sender, e);
         await RefreshBlindBoxReadinessAsync();
     }
 
     private void FilterCharacters(object sender, RoutedEventArgs e)
     {
-        if (!_resettingFilters && Characters?.ItemsSource is { } items)
+        if (!_resettingFilters && _charactersLoaded)
         {
             _blindBoxRequest?.Cancel();
             BlindBoxStatus.Text = string.Empty;
-            CollectionViewSource.GetDefaultView(items).Refresh();
-            UpdateCharacterStatus();
-            CardsScroll.ScrollToTop();
+            string search = CharacterSearch.Text.Trim();
+            string? category = ProfessionFilter.SelectedValue as string;
+            _matchingCharacters = _characters.Where(character =>
+                (string.IsNullOrEmpty(category) || character.Category == category) &&
+                (character.DisplayName.Contains(search, StringComparison.CurrentCultureIgnoreCase) ||
+                    (character.Pack.UnitType is not null && character.Pack.Id.Contains(search, StringComparison.OrdinalIgnoreCase))) &&
+                character.Pack.Outfits.Any(outfit => MatchesStyle(character.Pack, outfit))).ToArray();
+            _galleryPageIndex = 0;
+            ShowGalleryPage();
             UpdateBlindBoxActions();
         }
     }
@@ -229,36 +236,52 @@ internal partial class WardrobeWindow : Window
         CharacterSearch.Focus();
     }
 
-    private void UpdateCharacterStatus()
+    private void ChangeGalleryPage(object sender, RoutedEventArgs e)
     {
-        int count = Characters.Items.Count;
+        _galleryPageIndex += ReferenceEquals(sender, NextPage) ? 1 : -1;
+        ShowGalleryPage();
+    }
+
+    private void ShowGalleryPage()
+    {
+        foreach (CharacterChoice character in _pageCharacters)
+        {
+            character.ResetImages();
+        }
+        _pageCharacters = _matchingCharacters.Skip(_galleryPageIndex * CharactersPerPage).Take(CharactersPerPage).ToArray();
+        Characters.ItemsSource = _pageCharacters;
+        CardsScroll.ScrollToTop();
+
+        int count = _matchingCharacters.Length;
+        int pageCount = (count + CharactersPerPage - 1) / CharactersPerPage;
+        GalleryPaging.Visibility = pageCount > 1 ? Visibility.Visible : Visibility.Collapsed;
+        GalleryPageStatus.Text = $"{_galleryPageIndex + 1} / {pageCount}";
+        PreviousPage.IsEnabled = _galleryPageIndex > 0;
+        NextPage.IsEnabled = _galleryPageIndex + 1 < pageCount;
         GalleryCount.Text = _charactersLoaded || count > 0 ? $"{count} 位角色" : string.Empty;
         ResetFiltersButton.IsEnabled = CharacterSearch.Text.Length > 0 || ProfessionFilter.SelectedIndex > 0 || StyleFilter.SelectedIndex > 0;
-        CharacterListStatus.Text = !_charactersLoaded ? "讀取角色素材…" :
-            _characters.Count == 0 ? "找不到可載入的角色素材。" : "沒有符合條件的角色。可重設篩選後再搜尋。";
+        CharacterListStatus.Text = _characters.Length == 0 ? "找不到可載入的角色素材。" : "沒有符合條件的角色。可重設篩選後再搜尋。";
         EmptyGallery.Visibility = count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        _ = LoadGalleryPortraitsAsync(_pageCharacters, ++_portraitRequest, _loading.Token);
     }
 
-    private static CharacterChoice? FindCharacter(IEnumerable<CharacterPack> candidates, CancellationToken token)
+    private async Task LoadGalleryPortraitsAsync(CharacterChoice[] page, int request, CancellationToken token)
     {
-        foreach (CharacterPack pack in candidates)
+        try
         {
-            if (pack.Models is not null || pack.FindLoadableOutfit(token) is not null)
+            foreach (CharacterChoice character in page)
             {
-                var character = new CharacterChoice(pack);
-                character.SetImages(LoadCharacterPortrait(pack, token));
-                return character;
+                BitmapSource? portrait = await Task.Run(() => LoadCharacterPortrait(character.Pack, token), token);
+                if (request != _portraitRequest || token.IsCancellationRequested)
+                {
+                    return;
+                }
+                character.SetImages(portrait);
             }
         }
-
-        return null;
-    }
-
-    private void AddCharacter(CharacterChoice character)
-    {
-        character.Refresh(_session);
-        _characters.Add(character);
-        UpdateCharacterStatus();
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+        }
     }
 
     private async void ShowOutfits(object sender, RoutedEventArgs e)
@@ -310,7 +333,7 @@ internal partial class WardrobeWindow : Window
             var (preview, portrait) = await Task.Run(
                 () => (LoadChibi(choice.Pack, choice.Outfit), choice.Pack.LoadPortrait(choice.Outfit)), token);
             token.ThrowIfCancellationRequested();
-            choice.SetImages(portrait, preview);
+            choice.SetImages(portrait ?? (choice.Pack.UnitType is not null ? preview : null), preview);
         }
     }
 
@@ -348,7 +371,7 @@ internal partial class WardrobeWindow : Window
             }
         }
 
-        return null;
+        return pack.UnitType is not null ? LoadChibi(pack, pack.DefaultOutfit) : null;
     }
 
     private void RefreshChoices(object? sender, EventArgs e)
@@ -420,7 +443,12 @@ internal partial class WardrobeWindow : Window
                 BitmapSource? image = await Task.Run(() => LoadChibi(pack, outfit), token);
                 if (!token.IsCancellationRequested)
                 {
-                    card.SetImages(card.Portrait, image);
+                    card.SetImages(card.Portrait ?? (pack.UnitType is not null ? image : null), image);
+                    if (pack.UnitType is not null && image is not null &&
+                        _pageCharacters.FirstOrDefault(character => character.Pack == pack && character.Portrait is null) is { } character)
+                    {
+                        character.SetImages(image);
+                    }
                 }
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -469,7 +497,7 @@ internal partial class WardrobeWindow : Window
     {
         var activePack = _session?.Pack;
         var activeOutfit = _session?.Outfit?.Definition;
-        return Characters.Items.OfType<CharacterChoice>()
+        return _matchingCharacters
             .SelectMany(character => character.Pack.Outfits.Select(outfit => (Pack: character.Pack, Outfit: outfit)))
             .Where(choice => MatchesStyle(choice.Pack, choice.Outfit) &&
                 !(StringComparer.OrdinalIgnoreCase.Equals(activePack?.Id, choice.Pack.Id) &&
@@ -649,6 +677,7 @@ internal partial class WardrobeWindow : Window
     {
         internal CharacterPack Pack { get; } = pack;
         public string DisplayName { get; } = displayName;
+        public string? ModelCode { get; internal set; }
         public BitmapSource? Preview { get; private set; }
         public BitmapSource? Portrait { get; private set; }
         public bool IsCurrent { get; protected set; }
@@ -656,7 +685,8 @@ internal partial class WardrobeWindow : Window
         public string Status { get; protected set; } = string.Empty;
         public string PreviewStatus => Preview is not null ? string.Empty : ImagesLoaded ? "暫無小人預覽" : "讀取中…";
         public string PortraitStatus => Portrait is not null ? string.Empty : ImagesLoaded ? "暫無立繪" : "讀取中…";
-        public string AccessibleName => string.IsNullOrEmpty(Status) ? DisplayName : $"{DisplayName}，{Status}";
+        public string AccessibleName => string.Join("，",
+            new[] { DisplayName, ModelCode, Status }.Where(value => !string.IsNullOrEmpty(value)));
         private bool ImagesLoaded { get; set; }
 
         public event PropertyChangedEventHandler? PropertyChanged;
@@ -669,13 +699,21 @@ internal partial class WardrobeWindow : Window
             NotifyChanged();
         }
 
+        internal void ResetImages()
+        {
+            Portrait = null;
+            Preview = null;
+            ImagesLoaded = false;
+            NotifyChanged();
+        }
+
         protected void NotifyChanged() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
     }
 
     private sealed class CharacterChoice(CharacterPack pack)
         : CardChoice(pack, pack.DisplayName)
     {
-        internal string? Profession { get; } = WardrobeProfessions.Find(pack.Id);
+        internal string? Category { get; } = pack.UnitType ?? WardrobeProfessions.Find(pack.Id);
         internal OutfitChoice[]? Outfits { get; set; }
 
         internal void Refresh(PetSession? session)

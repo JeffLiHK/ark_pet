@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
+using ArkPet.Windows.Media;
 
 namespace ArkPet.Windows.Wardrobe;
 
@@ -9,7 +10,7 @@ internal static class WardrobeProfessions
 {
     internal static readonly ProfessionOption[] Options =
     [
-        new("", "全部"),
+        new("", "全部", HasIcon: false),
         new("pioneer", "先鋒"),
         new("warrior", "近衛"),
         new("tank", "重裝"),
@@ -17,7 +18,9 @@ internal static class WardrobeProfessions
         new("caster", "術師"),
         new("medic", "醫療"),
         new("support", "輔助"),
-        new("special", "特種")
+        new("special", "特種"),
+        new(CharacterPack.EnemyBoss, "敵方領袖單位", HasIcon: false),
+        new(CharacterPack.EnemyOther, "敵方非領袖單位", HasIcon: false)
     ];
 
     private static readonly Dictionary<string, string> ByCharacter = ReadProfessions();
@@ -43,10 +46,10 @@ internal static class WardrobeProfessions
         return JsonSerializer.Deserialize<Dictionary<string, string>>(source)!;
     }
 
-    internal sealed record ProfessionOption(string Id, string Name)
+    internal sealed record ProfessionOption(string Id, string Name, bool HasIcon = true)
     {
         // In-game icons from MooncellWiki/prts-design at 38b02e40eee09d92e2314e234020f825eda75e2b.
-        public Uri? Icon => Id.Length == 0 ? null : new Uri(
+        public Uri? Icon => !HasIcon ? null : new Uri(
             $"pack://application:,,,/ArkPet;component/Wardrobe/ProfessionIcons/{Id}.png");
     }
 }

@@ -13,7 +13,8 @@ param(
     [string] $ImageDirectory = (Join-Path $PSScriptRoot '../local-data/release-images'),
     [string] $VoiceDirectory = (Join-Path $PSScriptRoot '../local-data/voices'),
     [string] $AppIcon = (Join-Path $PSScriptRoot '../src/ArkPet/Media/ArkPet.ico'),
-    [string] $OutputDirectory = (Join-Path $PSScriptRoot "../artifacts/assets-v$AssetVersion")
+    [string] $OutputDirectory = (Join-Path $PSScriptRoot "../artifacts/assets-v$AssetVersion"),
+    [string] $EnemyDirectory
 )
 
 $ErrorActionPreference = 'Stop'
@@ -126,9 +127,15 @@ $manifestPath = Join-Path $result 'assets-manifest.json'
 $imageGlobs = @('*.png', '*.jpg', '*.jpeg', '*.ico', '*.gif', '*.bmp', '*.tif', '*.tiff', '*.webp')
 try {
     $sources = [ordered]@{}
-    if (Test-Path -LiteralPath $CharacterDirectory -PathType Container) {
-        $CharacterDirectory = (Resolve-Path -LiteralPath $CharacterDirectory).ProviderPath
-        foreach ($entry in (Get-ReleaseFiles $CharacterDirectory @('character.json'))) {
+    if ($EnemyDirectory -and -not (Test-Path -LiteralPath $EnemyDirectory -PathType Container)) {
+        throw "Enemy model directory does not exist: $EnemyDirectory"
+    }
+    foreach ($directory in @($CharacterDirectory, $EnemyDirectory)) {
+        if (-not $directory -or -not (Test-Path -LiteralPath $directory -PathType Container)) {
+            continue
+        }
+        $directory = (Resolve-Path -LiteralPath $directory).ProviderPath
+        foreach ($entry in (Get-ReleaseFiles $directory @('character.json'))) {
             $id = [IO.Path]::GetDirectoryName($entry)
             if ($id -cnotmatch '\A[a-z0-9][a-z0-9-]{0,39}\z') {
                 throw "Expected a character manifest in an immediate character ID folder: $entry"
@@ -136,7 +143,10 @@ try {
             if ($id -eq 'sprout') {
                 continue
             }
-            $sources[$id] = Join-Path $CharacterDirectory $id
+            if ($sources.Contains($id)) {
+                throw "Duplicate character ID in the artwork package: $id"
+            }
+            $sources[$id] = Join-Path $directory $id
         }
     }
 
@@ -174,6 +184,7 @@ try {
             }
             $characters.Add(@{ id = 'hoolheyak'; schemaVersion = 2 })
         }
+        $hasEnemies = $false
         foreach ($source in $sources.GetEnumerator() | Sort-Object @{ Expression = { $_.Key -ne 'hoolheyak' } }, Key) {
             $id = $source.Key
             $folder = $source.Value
@@ -182,6 +193,9 @@ try {
             if ($definition.id -cne $id -or $definition.schemaVersion -notin @(1, 2)) {
                 throw "Invalid character ID or schema in $definitionPath."
             }
+            if ($definition.unitType -in @('enemy-boss', 'enemy-other')) {
+                $hasEnemies = $true
+            }
             $characters.Add(@{ id = $id; schemaVersion = $definition.schemaVersion })
             Add-ReleaseFile $archive $definitionPath "characters/$id/character.json"
             foreach ($file in (Get-ReleaseFiles $folder ($imageGlobs + @('*.skel', '*.atlas')))) {
@@ -189,8 +203,8 @@ try {
             }
         }
 
-        if ($characters.Count -gt 1024) {
-            throw 'The artwork package exceeds the 1024-character limit.'
+        if ($characters.Count -gt 4096) {
+            throw 'The artwork package exceeds the 4096-character limit.'
         }
         $voiceRoot = (Resolve-Path -LiteralPath $VoiceDirectory).ProviderPath
         foreach ($character in $characters) {
@@ -231,7 +245,7 @@ try {
     [ordered]@{
         packId = 'artpet'
         assetVersion = $AssetVersion
-        schemaVersion = 5
+        schemaVersion = $(if ($hasEnemies -or $characters.Count -gt 1024) { 6 } else { 5 })
         minAppVersion = $MinAppVersion
     } | ConvertTo-Json | Set-Content -LiteralPath $manifestPath -Encoding utf8NoBOM
 

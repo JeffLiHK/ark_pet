@@ -8,7 +8,8 @@ using System.Windows.Media.Imaging;
 
 namespace ArkPet.Windows.Media;
 
-internal sealed class SpineModelLibrary(string source, string cache, SpineFrameCache.SourcePack definition)
+internal sealed class SpineModelLibrary(string source, string cache, SpineFrameCache.SourcePack definition,
+    bool verifySourceOnLoad = false)
 {
     private const string SourceStamp = ".source-sha256";
     // Asset installation takes its own gate before this one. Model operations only take this gate.
@@ -147,7 +148,8 @@ internal sealed class SpineModelLibrary(string source, string cache, SpineFrameC
         bool hardwareAcceleration, CancellationToken token, string? outfitId = null, bool buildMissing = true)
     {
         string destination = ModelDirectory(modelId);
-        if (CharacterPack.TryOpen(destination) is { } existing)
+        if (CharacterPack.TryOpen(destination) is { } existing &&
+            (!verifySourceOnLoad || CanRegenerateCache(modelId, token)))
         {
             return (existing, null);
         }
@@ -161,7 +163,8 @@ internal sealed class SpineModelLibrary(string source, string cache, SpineFrameC
         try
         {
             bool managed = ResourceUsageLeases.IsInside(ManagedCharacterAssets.RootDirectory, destination);
-            byte[]? validatedSource = managed ? SpineFrameCache.SourceFingerprint(source, modelId, token) : null;
+            byte[]? validatedSource = managed || verifySourceOnLoad
+                ? SpineFrameCache.SourceFingerprint(source, modelId, token) : null;
             await SpineFrameCache.GenerateAsync(source, staging, definition.Id, hardwareAcceleration, token, modelId);
             var built = CharacterPack.TryOpen(staging) ?? throw new InvalidDataException("模型建置缺少動畫清單。");
             OutfitDefinition? selected = outfitId is null ? null : built.Outfits.Single(candidate => candidate.Id == outfitId);

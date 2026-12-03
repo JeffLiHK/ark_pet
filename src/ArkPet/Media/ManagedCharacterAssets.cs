@@ -15,15 +15,15 @@ internal sealed record AssetReleaseManifest(string PackId, Version AssetVersion,
 {
     internal bool IsCatalog => SchemaVersion >= ArtworkCatalog.SchemaVersion;
     internal bool HasVoiceAssets => SchemaVersion == ArtworkCatalog.VoiceSchemaVersion;
-    internal bool HasSplitResources => SchemaVersion == ArtworkCatalog.SplitResourceSchemaVersion;
+    internal bool HasSplitResources => ArtworkCatalog.IsSplitResourceSchema(SchemaVersion);
 
     internal bool IsValid => PackId == (IsCatalog ? ArtworkCatalog.PackId : ManagedCharacterAssets.LegacyPackId) &&
         IsReleaseVersion(AssetVersion) &&
         SchemaVersion > 0 && IsReleaseVersion(MinAppVersion);
 
     internal bool Supports(Version appVersion) =>
-        SchemaVersion is (CharacterPack.SupportedSchemaVersion or SpineFrameCache.SchemaVersion or
-            ArtworkCatalog.SchemaVersion or ArtworkCatalog.VoiceSchemaVersion or ArtworkCatalog.SplitResourceSchemaVersion) &&
+        (SchemaVersion is (CharacterPack.SupportedSchemaVersion or SpineFrameCache.SchemaVersion or
+            ArtworkCatalog.SchemaVersion or ArtworkCatalog.VoiceSchemaVersion) || HasSplitResources) &&
         MinAppVersion <= appVersion;
 
     internal static bool IsReleaseVersion(Version? version) => version is { Build: >= 0, Revision: -1 };

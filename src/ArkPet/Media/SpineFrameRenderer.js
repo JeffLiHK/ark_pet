@@ -12,6 +12,19 @@ function addAtlasRegionLookup(atlas) {
     atlas.findRegion = name => regions.get(name.trim()) ?? null;
 }
 
+function findEnemyAnimation(data, ...names) {
+    for (const name of names) {
+        const exact = data.animations.find(animation => animation.name.toLowerCase() === name);
+        if (exact) return exact;
+        const variant = new RegExp(`(^|_)${name}\\d*(_|$)`, "i");
+        const candidates = data.animations.filter(animation => variant.test(animation.name) &&
+            !/(^|_)(begin|start|end|exit|out)(_|$)/i.test(animation.name));
+        const match = candidates.find(animation => /(^|_)loop(_|$)/i.test(animation.name)) ?? candidates[0];
+        if (match) return match;
+    }
+    return null;
+}
+
 window.startRenderer = function startRenderer({ size, fps, animations, maximumBattleFrames, pixelReadback }) {
     const spine = window.spine;
     const options = { alpha: true, antialias: true, preserveDrawingBuffer: !pixelReadback };
@@ -108,25 +121,29 @@ window.startRenderer = function startRenderer({ size, fps, animations, maximumBa
     }
 
     window.renderer = {
-        async load({ id, atlas, texture, png, skeletonData, battleAnimations }) {
+        async load({ id, atlas, textures, skeletonData, battleAnimations, isEnemy }) {
             if (gl.isContextLost()) return null;
-            const bytes = Uint8Array.from(atob(png), char => char.charCodeAt(0));
-            // Decode without waiting for a visible document or multiplying the texture's alpha again.
-            const image = await createImageBitmap(new Blob([bytes], { type: "image/png" }), { premultiplyAlpha: "none" });
             const maxTextureSize = gl.getParameter(gl.MAX_TEXTURE_SIZE);
-            if (gl.isContextLost() || image.width > maxTextureSize || image.height > maxTextureSize) {
-                image.close();
-                return null;
+            const images = new Map();
+            for (const [file, png] of Object.entries(textures)) {
+                const bytes = Uint8Array.from(atob(png), char => char.charCodeAt(0));
+                // Ark-Models PNGs already contain premultiplied alpha.
+                const image = await createImageBitmap(new Blob([bytes], { type: "image/png" }), { premultiplyAlpha: "none" });
+                images.set(file, image);
+                if (gl.isContextLost() || image.width > maxTextureSize || image.height > maxTextureSize) {
+                    for (const bitmap of images.values()) bitmap.close();
+                    return null;
+                }
             }
 
             const textureAtlas = new spine.TextureAtlas(atlas, file => {
-                if (file !== texture) throw new Error(`Unexpected atlas page ${file}`);
-                // Ark-Models PNGs already contain premultiplied alpha.
+                const image = images.get(file);
+                if (!image) throw new Error(`Unexpected atlas page ${file}`);
                 return new spine.webgl.GLTexture(scene.context, image);
             });
             addAtlasRegionLookup(textureAtlas);
             if (gl.getError() !== gl.NO_ERROR) {
-                image.close();
+                for (const bitmap of images.values()) bitmap.close();
                 return null;
             }
 
@@ -142,24 +159,65 @@ window.startRenderer = function startRenderer({ size, fps, animations, maximumBa
             const counts = {};
             const modelBounds = { left: 0, right: 0, top: 0, bottom: 0 };
             let total = 0;
-            for (const [key, name] of Object.entries(animations)) {
-                const animation = data.findAnimation(name);
+            function addClip(key, animation, count, clipBounds) {
+                clips[key] = animation;
+                counts[key] = count;
+                total += count;
+                include(modelBounds, clipBounds);
+            }
+
+            if (isEnemy) {
+                const setup = new spine.Animation("Setup pose", [], 0);
+                const standing = [
+                    findEnemyAnimation(data, "idle", "idile", "stand", "relax"),
+                    findEnemyAnimation(data, "default"),
+                    setup
+                ];
+                const normalSkin = data.skins.find(skin => skin.name.toLowerCase() === "normal");
+                const skins = new Set([null, normalSkin ?? null, ...data.skins.filter(skin => skin !== data.defaultSkin)]);
+                // A few enemies have no visible attachments until a named skin is selected.
+                restingPose:
+                for (const candidates of [standing, data.animations]) {
+                    for (const skin of skins) {
+                        skeleton.setSkin(skin);
+                        for (const animation of new Set(candidates)) {
+                            if (!animation) continue;
+                            const count = Math.max(1, Math.ceil(animation.duration * fps - 0.0001));
+                            if (!Number.isFinite(count) || count > 4096) continue;
+                            const area = measure(skeleton, animation, count);
+                            if (area.right <= area.left || area.top <= area.bottom) continue;
+                            addClip("idle", animation, count, area);
+                            break restingPose;
+                        }
+                    }
+                }
+                if (!clips.idle) throw new Error(`${id} has no visible resting pose.`);
+            }
+
+            const restingAnimations = isEnemy ? {
+                move: findEnemyAnimation(data, "move", "walk", "run"),
+                sit: findEnemyAnimation(data, "sit"),
+                sleep: findEnemyAnimation(data, "sleep"),
+                touch: findEnemyAnimation(data, "interact")
+            } : Object.fromEntries(Object.entries(animations).map(([key, name]) => [key, data.findAnimation(name)]));
+
+            for (const [key, animation] of Object.entries(restingAnimations)) {
                 if (!animation) {
                     if (key === "idle") {
-                        throw new Error(`${id} has no ${name} animation. Found: ${data.animations.map(item => item.name).join(", ")}`);
+                        throw new Error(`${id} has no ${animations.idle} animation. Found: ${data.animations.map(item => item.name).join(", ")}`);
                     }
                     continue;
                 }
-                clips[key] = animation;
                 const count = Math.ceil(animation.duration * fps - 0.0001);
-                total += count;
-                if (!Number.isFinite(count) || count < 1 || total > 4096) throw new Error(`Invalid duration for ${id}/${name}`);
-                counts[key] = count;
-                include(modelBounds, measure(skeleton, animation, count));
+                if (!Number.isFinite(count) || count < 1 || total + count > 4096) {
+                    if (isEnemy) continue;
+                    throw new Error(`Invalid duration for ${id}/${animation.name}`);
+                }
+                addClip(key, animation, count, measure(skeleton, animation, count));
             }
             for (const key of ["attack", "skill"]) {
                 const name = battleAnimations?.[key];
-                const animation = name && data.findAnimation(name);
+                const animation = name ? data.findAnimation(name) : isEnemy ? findEnemyAnimation(data, key) : null;
                 if (!animation) continue;
                 const count = Math.ceil(animation.duration * fps - 0.0001);
                 if (!Number.isFinite(count) || count < 1 || count > maximumBattleFrames || total + count > 4096) continue;
@@ -168,9 +226,7 @@ window.startRenderer = function startRenderer({ size, fps, animations, maximumBa
                 const clipBounds = measure(skeleton, animation, count);
                 if (clipBounds.left < modelBounds.left || clipBounds.right > modelBounds.right ||
                     clipBounds.bottom < modelBounds.bottom || clipBounds.top > modelBounds.top) continue;
-                total += count;
-                clips[key] = animation;
-                counts[key] = count;
+                addClip(key, animation, count, clipBounds);
             }
             include(bounds, modelBounds);
             models.set(id, { skeleton, clips });

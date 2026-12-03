@@ -66,6 +66,17 @@
         <DataTemplate x:Key="CardCaption">
             <StackPanel Margin="6,10,6,6">
                 <TextBlock Text="{Binding DisplayName}" Style="{StaticResource UiSectionTitle}" Margin="0,0,0,2" />
+                <TextBlock Text="{Binding ModelCode}">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock" BasedOn="{StaticResource UiCaption}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding ModelCode}" Value="{x:Null}">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
                 <TextBlock Text="{Binding Status}" Style="{StaticResource CardStatus}" />
             </StackPanel>
         </DataTemplate>
@@ -125,7 +136,7 @@
                     </Grid>
                     <StackPanel Margin="0,10,0,0">
                         <ListBox x:Name="ProfessionFilter" Padding="0" Background="Transparent" BorderThickness="0" HorizontalAlignment="Left"
-                                 SelectedValuePath="Id" SelectionChanged="FilterCharacters" AutomationProperties.Name="職業篩選"
+                                 SelectedValuePath="Id" SelectionChanged="FilterCharacters" AutomationProperties.Name="角色類別篩選"
                                  ItemContainerStyle="{StaticResource ProfessionFilterItem}" Margin="0,0,8,0"
                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled">
                             <ListBox.ItemsPanel>
@@ -137,13 +148,13 @@
                                 <DataTemplate>
                                     <Grid>
                                         <Image x:Name="ProfessionIcon" Source="{Binding Icon}" Width="18" Height="18" />
-                                        <TextBlock x:Name="AllLabel" Text="{Binding Name}" FontSize="13" Visibility="Collapsed"
+                                        <TextBlock x:Name="FilterLabel" Text="{Binding Name}" FontSize="13" Visibility="Collapsed"
                                                    VerticalAlignment="Center" HorizontalAlignment="Center" />
                                     </Grid>
                                     <DataTemplate.Triggers>
-                                        <DataTrigger Binding="{Binding Id}" Value="">
+                                        <DataTrigger Binding="{Binding HasIcon}" Value="False">
                                             <Setter TargetName="ProfessionIcon" Property="Visibility" Value="Collapsed" />
-                                            <Setter TargetName="AllLabel" Property="Visibility" Value="Visible" />
+                                            <Setter TargetName="FilterLabel" Property="Visibility" Value="Visible" />
                                         </DataTrigger>
                                     </DataTemplate.Triggers>
                                 </DataTemplate>
@@ -160,6 +171,13 @@
                             <Button x:Name="ResetFiltersButton" Content="重設篩選" Click="ResetFilters"
                                     Style="{StaticResource UiQuietButton}" MinHeight="28" Padding="8,3" IsEnabled="False" />
                             <TextBlock x:Name="GalleryCount" Style="{StaticResource UiCaption}" Margin="9,0,0,0" VerticalAlignment="Center" />
+                            <StackPanel x:Name="GalleryPaging" Orientation="Horizontal" Margin="9,0,0,0" Visibility="Collapsed">
+                                <Button x:Name="PreviousPage" Content="上一頁" Click="ChangeGalleryPage"
+                                        Style="{StaticResource UiQuietButton}" MinHeight="28" Padding="8,3" />
+                                <TextBlock x:Name="GalleryPageStatus" Style="{StaticResource UiCaption}" Margin="5,0" VerticalAlignment="Center" />
+                                <Button x:Name="NextPage" Content="下一頁" Click="ChangeGalleryPage"
+                                        Style="{StaticResource UiQuietButton}" MinHeight="28" Padding="8,3" />
+                            </StackPanel>
                         </WrapPanel>
                     </StackPanel>
                 </StackPanel>

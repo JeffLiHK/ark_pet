@@ -20,6 +20,8 @@ internal static class ProjectStorage
         PublishedInstallDirectory is null ? "assets" : "imported-assets");
     internal static string ImportedVoicesDirectory { get; } = Path.Combine(AssetDataDirectory, "voices");
     internal static string ManagedAssetsDirectory { get; } = Path.Combine(AssetDataDirectory, "managed-assets");
+    internal static string? DevelopmentEnemiesDirectory { get; } = PublishedInstallDirectory is null
+        ? Path.Combine(DataDirectory, "enemy-characters") : null;
 
     private static string? FindPublishedInstallDirectory()
     {

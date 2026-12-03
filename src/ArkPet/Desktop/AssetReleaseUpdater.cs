@@ -303,10 +303,11 @@ internal static class AssetReleaseUpdater
     private static bool IsAllowedAsset(string path, int schemaVersion)
     {
         string extension = Path.GetExtension(path).ToLowerInvariant();
-        if (schemaVersion is ArtworkCatalog.SchemaVersion or ArtworkCatalog.VoiceSchemaVersion or ArtworkCatalog.SplitResourceSchemaVersion)
+        bool splitResources = ArtworkCatalog.IsSplitResourceSchema(schemaVersion);
+        if (schemaVersion is ArtworkCatalog.SchemaVersion or ArtworkCatalog.VoiceSchemaVersion || splitResources)
         {
             if (schemaVersion != ArtworkCatalog.SchemaVersion &&
-                VoiceAssets.IsPackageFile(path, subtitlesOnly: schemaVersion == ArtworkCatalog.SplitResourceSchemaVersion))
+                VoiceAssets.IsPackageFile(path, subtitlesOnly: splitResources))
             {
                 return true;
             }

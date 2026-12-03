@@ -12,17 +12,22 @@ internal sealed record ArtworkCatalog(ArtworkCharacter[] Characters)
     internal const int SchemaVersion = 3;
     internal const int VoiceSchemaVersion = 4;
     internal const int SplitResourceSchemaVersion = 5;
+    internal const int EnemyResourceSchemaVersion = 6;
     internal const string PackId = "artpet";
     internal const string CatalogName = "catalog.json";
     internal const string IconName = "app.ico";
     internal const string RetiredCharacterId = "sprout";
+    internal const int MaximumCharacters = 4096;
+
+    internal static bool IsSplitResourceSchema(int version) =>
+        version is SplitResourceSchemaVersion or EnemyResourceSchemaVersion;
 
     internal static ArtworkCatalog Read(string directory)
     {
         using FileStream file = File.OpenRead(Path.Combine(directory, CatalogName));
-        if (file.Length > 128 * 1024 ||
+        if (file.Length > 512 * 1024 ||
             JsonSerializer.Deserialize<ArtworkCatalog>(file, ManagedCharacterAssets.JsonOptions) is not
-                { Characters: { Length: > 0 and <= 1024 } characters } catalog ||
+                { Characters: { Length: > 0 and <= MaximumCharacters } characters } catalog ||
             characters.Any(character => character is null || !SpineFrameCache.IsIdentifier(character.Id) ||
                 character.SchemaVersion is not (CharacterPack.SupportedSchemaVersion or SpineFrameCache.SchemaVersion)) ||
             characters.Select(character => character.Id).Distinct(StringComparer.Ordinal).Count() != characters.Length ||
