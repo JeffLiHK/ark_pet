@@ -101,10 +101,11 @@ internal sealed class SpineModelLibrary(string source, string cache, SpineFrameC
         await Gate.WaitAsync(token);
         try
         {
+            string modelId = _modelsByOutfit[outfit.Id];
             var (generated, decoded) = await GetOrBuildAsync(
-                _modelsByOutfit[outfit.Id], hardwareAcceleration, token, outfit.Id, buildMissing);
+                modelId, hardwareAcceleration, token, outfit.Id, buildMissing);
             decoded ??= generated.LoadOutfit(generated.Outfits.Single(candidate => candidate.Id == outfit.Id), token);
-            return decoded with { Definition = outfit };
+            return decoded with { Definition = outfit, SpineSource = generated.PlaybackSource(source, definition, modelId) };
         }
         finally
         {

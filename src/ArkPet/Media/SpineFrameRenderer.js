@@ -11,6 +11,8 @@ window.startRenderer = function startRenderer({ size, fps, animations, maximumBa
     const offset = new spine.Vector2();
     const extent = new spine.Vector2();
     const vertices = [];
+    let readback;
+    let outputPixels;
 
     function pose(skeleton, animation, index) {
         skeleton.setToSetupPose();
@@ -37,6 +39,15 @@ window.startRenderer = function startRenderer({ size, fps, animations, maximumBa
         area.right = Math.max(area.right, other.right);
         area.bottom = Math.min(area.bottom, other.bottom);
         area.top = Math.max(area.top, other.top);
+    }
+
+    function draw(skeleton, animation, index) {
+        pose(skeleton, animation, index);
+        gl.clearColor(0, 0, 0, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        scene.begin();
+        scene.drawSkeleton(skeleton, true);
+        scene.end();
     }
 
     window.renderer = {
@@ -126,15 +137,44 @@ window.startRenderer = function startRenderer({ size, fps, animations, maximumBa
             const { skeleton, clips } = models.get(id);
             const frames = [];
             for (let index = start; index < end; index++) {
-                pose(skeleton, clips[clip], index);
-                gl.clearColor(0, 0, 0, 0);
-                gl.clear(gl.COLOR_BUFFER_BIT);
-                scene.begin();
-                scene.drawSkeleton(skeleton, true);
-                scene.end();
+                draw(skeleton, clips[clip], index);
                 frames.push(canvas.toDataURL("image/png").split(",", 2)[1]);
             }
             return gl.isContextLost() || gl.getError() !== gl.NO_ERROR ? null : frames;
+        },
+        preparePixels(outputSize) {
+            // Keep the camera established by frame() and change only the output pixel density.
+            canvas.width = canvas.height = outputSize;
+            gl.viewport(0, 0, outputSize, outputSize);
+            readback = new Uint8Array(outputSize * outputSize * 4);
+            outputPixels = new Promise(resolve => {
+                window.chrome.webview.addEventListener("sharedbufferreceived", event => {
+                    resolve(new Uint32Array(event.getBuffer()));
+                }, { once: true });
+            });
+            return true;
+        },
+        async renderPixels({ id, clip, indices }) {
+            const pixels = await outputPixels;
+            const width = canvas.width;
+            const area = width * width;
+            if (gl.isContextLost() || indices.length * area > pixels.length) return false;
+            const { skeleton, clips } = models.get(id);
+            const rgba = new Uint32Array(readback.buffer);
+            let destination = 0;
+            for (const index of indices) {
+                draw(skeleton, clips[clip], index);
+                gl.readPixels(0, 0, width, width, gl.RGBA, gl.UNSIGNED_BYTE, readback);
+                // WebGL gives bottom-up premultiplied RGBA. WPF expects top-down premultiplied BGRA.
+                for (let y = width - 1; y >= 0; y--) {
+                    const end = (y + 1) * width;
+                    for (let source = y * width; source < end; source++) {
+                        const color = rgba[source];
+                        pixels[destination++] = (color & 0xff00ff00) | ((color & 0xff) << 16) | ((color >>> 16) & 0xff);
+                    }
+                }
+            }
+            return !gl.isContextLost() && gl.getError() === gl.NO_ERROR;
         },
     };
     return true;

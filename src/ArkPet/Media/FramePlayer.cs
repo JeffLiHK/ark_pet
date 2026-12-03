@@ -19,9 +19,14 @@ internal sealed class FramePlayer
 {
     private const double ActionTransitionSeconds = 0.16;
     private const double TouchTransitionSeconds = 0.10;
+    private const int PlaybackSizeStep = 64;
+    private const int MaximumPlaybackSize = 1024;
     private readonly Image _image;
     private readonly FrameworkElement _breeze;
     private LoadedOutfit? _outfit;
+    private SpinePlayback? _spine;
+    private int _requestedPlaybackSize;
+    private long _playbackSizeChanged;
     private FrameClip? _clip;
     private FrameTransition? _transition;
     private long _started;
@@ -119,7 +124,7 @@ internal sealed class FramePlayer
         _breeze.Opacity = 0;
         if (_playingTouch)
         {
-            Stop();
+            StopAnimation();
             Start();
         }
     }
@@ -150,6 +155,14 @@ internal sealed class FramePlayer
     }
 
     internal void Stop()
+    {
+        StopAnimation();
+        _spine?.Dispose();
+        _spine = null;
+        _requestedPlaybackSize = 0;
+    }
+
+    private void StopAnimation()
     {
         if (_clip is not null)
         {
@@ -206,8 +219,11 @@ internal sealed class FramePlayer
 
     private void BeginClip(FrameClip clip, bool playingTouch, long now)
     {
-        if (_clip is not null && _image.Source is BitmapSource outgoing)
+        if (_clip is { } previous && _image.Source is BitmapSource displayed)
         {
+            // Transitions use poses on the same canvas, including when live rendering is still warming up.
+            BitmapSource outgoing = displayed.PixelWidth == previous.Frames[_index].PixelWidth
+                ? displayed : previous.Frames[_index];
             double duration = _playingTouch || playingTouch ? TouchTransitionSeconds : ActionTransitionSeconds;
             // Leave time for even very short clips to reach full opacity.
             duration = Math.Min(duration, (double)clip.Frames.Length / clip.Fps / 3);
@@ -279,15 +295,45 @@ internal sealed class FramePlayer
         double sourceFramesInLoop = elapsedSourceFrames % frameCount;
         int displayedFrame = (int)(sourceFramesInLoop * playbackRate / clip.Fps);
         int index = displayedFrame * clip.Fps / playbackRate;
+        BitmapSource? liveFrame = GetSpineFrame(outfit, clip, index, clip.Fps / playbackRate, now);
         if (_transition is { IsActive: true } transition)
         {
-            _index = index;
             _image.Source = transition.Blend(clip.Frames[index], now);
         }
-        else if (index != _index)
+        else
         {
-            _index = index;
-            _image.Source = clip.Frames[index];
+            BitmapSource frame = liveFrame ?? clip.Frames[index];
+            if (!ReferenceEquals(_image.Source, frame))
+            {
+                _image.Source = frame;
+            }
         }
+        _index = index;
+    }
+
+    private BitmapSource? GetSpineFrame(LoadedOutfit outfit, FrameClip clip, int index, int step, long now)
+    {
+        if (outfit.SpineSource is not { } source)
+        {
+            return null;
+        }
+
+        DpiScale dpi = VisualTreeHelper.GetDpi(_image);
+        double pixels = Math.Max(_image.RenderSize.Width * dpi.DpiScaleX, _image.RenderSize.Height * dpi.DpiScaleY);
+        int size = pixels > source.Width
+            ? Math.Min(MaximumPlaybackSize, (int)Math.Ceiling(pixels / PlaybackSizeStep) * PlaybackSizeStep) : 0;
+        if (size != _requestedPlaybackSize)
+        {
+            _requestedPlaybackSize = size;
+            _playbackSizeChanged = now;
+        }
+
+        if ((_spine?.Size ?? 0) != size &&
+            (size == 0 || Stopwatch.GetElapsedTime(_playbackSizeChanged, now).TotalMilliseconds >= 200))
+        {
+            _spine?.Dispose();
+            _spine = size == 0 ? null : new SpinePlayback(outfit, source, size);
+        }
+        return _spine?.GetFrame(clip, index, step);
     }
 }

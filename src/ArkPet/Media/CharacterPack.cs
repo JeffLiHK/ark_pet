@@ -98,6 +98,9 @@ internal sealed class CharacterPack
         Models is { } models ? models.LoadAsync(outfit, hardwareAcceleration, token, buildMissing) :
             Task.FromResult(LoadOutfit(outfit, token));
 
+    internal SpinePlaybackSource PlaybackSource(string directory, SpineFrameCache.SourcePack definition, string modelId) =>
+        new(directory, definition, modelId, _canvas.Width, _canvas.Height, _canvas.AnchorX, _canvas.AnchorY);
+
     private static IEnumerable<string> FindCharacterDirectories(string assets)
     {
         try
@@ -456,4 +459,5 @@ internal sealed record LoadedOutfit(OutfitDefinition Definition, IReadOnlyList<F
     FrameClip? Sit = null, FrameClip? Attack = null, FrameClip? Skill = null)
 {
     internal FrameClip Idle => IdleClips[0];
+    internal SpinePlaybackSource? SpineSource { get; init; }
 }

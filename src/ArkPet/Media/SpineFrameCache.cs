@@ -19,8 +19,8 @@ internal static class SpineFrameCache
 {
     internal const int SchemaVersion = 2;
     internal const long MaximumSourceFileSize = 8L * 1024 * 1024;
+    internal const int Fps = 60;
     private const int CanvasSize = 320;
-    private const int Fps = 60;
     private const int MaximumFramesPerModel = 4096;
     internal const int MaximumBattleFrames = 180;
     private static readonly IReadOnlyDictionary<string, string> Animations = new Dictionary<string, string>
@@ -36,7 +36,23 @@ internal static class SpineFrameCache
         string? modelId = null)
     {
         SourcePack pack = ReadSourcePack(source, characterId);
+        await RunOnRendererThreadAsync(async () =>
+        {
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+            deadline.CancelAfter(TimeSpan.FromMinutes(10));
+            try
+            {
+                await RenderWithFallbackAsync(pack, source, destination, modelId, hardwareAcceleration, deadline.Token);
+            }
+            catch (OperationCanceledException error) when (!token.IsCancellationRequested)
+            {
+                throw new InvalidDataException("產生動畫影格逾時。", error);
+            }
+        }, token);
+    }
 
+    internal static Task RunOnRendererThreadAsync(Func<Task> renderAsync, CancellationToken token)
+    {
         // WebView2 needs an STA with a message pump. Keep rendering and disk I/O off the pet's dispatcher.
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var thread = new Thread(() =>
@@ -46,16 +62,7 @@ internal static class SpineFrameCache
             {
                 try
                 {
-                    using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
-                    deadline.CancelAfter(TimeSpan.FromMinutes(10));
-                    try
-                    {
-                        await RenderWithFallbackAsync(pack, source, destination, modelId, hardwareAcceleration, deadline.Token);
-                    }
-                    catch (OperationCanceledException error) when (!token.IsCancellationRequested)
-                    {
-                        throw new InvalidDataException("產生動畫影格逾時。", error);
-                    }
+                    await renderAsync();
                     completion.SetResult();
                 }
                 catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -72,10 +79,10 @@ internal static class SpineFrameCache
                 }
             });
             Dispatcher.Run();
-        }) { IsBackground = true, Name = "Spine frame generation" };
+        }) { IsBackground = true, Name = "Spine renderer" };
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
-        await completion.Task;
+        return completion.Task;
     }
 
     internal static SourcePack ReadSourcePack(string source, string characterId)
@@ -154,8 +161,13 @@ internal static class SpineFrameCache
         }
     }
 
-    private static async Task RenderAsync(SourcePack pack, string source, string destination, string? modelId, bool useGpu,
-        CancellationToken token)
+    private static Task RenderAsync(SourcePack pack, string source, string destination, string? modelId, bool useGpu,
+        CancellationToken token) =>
+        WithRendererAsync(useGpu, (_, webView, renderToken) =>
+            ExportPackAsync(webView, pack, source, destination, modelId, renderToken), token);
+
+    internal static async Task WithRendererAsync(bool useGpu,
+        Func<CoreWebView2Environment, CoreWebView2, CancellationToken, Task> renderAsync, CancellationToken token)
     {
         try
         {
@@ -219,7 +231,7 @@ internal static class SpineFrameCache
                         throw new RendererUnavailableException("WebGL 無法啟動，未能產生動畫影格。");
                     }
 
-                    await ExportPackAsync(webView, pack, source, destination, modelId, render.Token);
+                    await renderAsync(environment, webView, render.Token);
                 }
                 catch (OperationCanceledException error) when (render.IsCancellationRequested && !token.IsCancellationRequested)
                 {
@@ -249,8 +261,8 @@ internal static class SpineFrameCache
         }
     }
 
-    private static async Task ExportPackAsync(CoreWebView2 webView, SourcePack pack, string source,
-        string destination, string? modelId, CancellationToken token)
+    internal static async Task<Dictionary<string, Dictionary<string, int>>> LoadModelsAsync(CoreWebView2 webView,
+        SourcePack pack, string source, string? modelId, CancellationToken token)
     {
         var models = new Dictionary<string, Dictionary<string, int>>(StringComparer.Ordinal);
         foreach (IGrouping<string, SourceOutfit> group in pack.Outfits.GroupBy(outfit => outfit.ModelId, StringComparer.Ordinal))
@@ -268,6 +280,13 @@ internal static class SpineFrameCache
             }
         }
 
+        return models;
+    }
+
+    private static async Task ExportPackAsync(CoreWebView2 webView, SourcePack pack, string source,
+        string destination, string? modelId, CancellationToken token)
+    {
+        var models = await LoadModelsAsync(webView, pack, source, modelId, token);
         JsonElement canvas = await EvaluateAsync(webView, "window.renderer.frame()", token);
         if (canvas.ValueKind == JsonValueKind.Null)
         {
@@ -443,7 +462,7 @@ internal static class SpineFrameCache
         return relative;
     }
 
-    private static async Task<JsonElement> EvaluateAsync(CoreWebView2 webView, string expression, CancellationToken token)
+    internal static async Task<JsonElement> EvaluateAsync(CoreWebView2 webView, string expression, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         string response = await webView.CallDevToolsProtocolMethodAsync("Runtime.evaluate",
@@ -463,7 +482,7 @@ internal static class SpineFrameCache
         return result.TryGetProperty("value", out JsonElement value) ? value.Clone() : default;
     }
 
-    private static string Json<T>(T value) => JsonSerializer.Serialize(value, ManagedCharacterAssets.JsonOptions);
+    internal static string Json<T>(T value) => JsonSerializer.Serialize(value, ManagedCharacterAssets.JsonOptions);
 
     private static string ReadScript(string name)
     {
@@ -473,7 +492,7 @@ internal static class SpineFrameCache
         return reader.ReadToEnd();
     }
 
-    private sealed class RendererUnavailableException(string message, Exception? inner = null)
+    internal sealed class RendererUnavailableException(string message, Exception? inner = null)
         : Exception(message, inner);
 
     internal sealed record SourcePack(int SchemaVersion, string Id, string DisplayName, string DefaultOutfitId, SourceOutfit[] Outfits);
