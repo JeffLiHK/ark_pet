@@ -195,7 +195,10 @@ internal partial class WardrobeWindow : Window
             BlindBoxStatus.Text = string.Empty;
             string search = CharacterSearch.Text.Trim();
             string? category = ProfessionFilter.SelectedValue as string;
-            int rarity = RarityFilter.SelectedValue is int stars ? stars : 0;
+            bool filteringEnemies = IsEnemyCategorySelected;
+            RarityFilter.IsEnabled = !filteringEnemies;
+            StyleFilter.IsEnabled = !filteringEnemies;
+            int rarity = !filteringEnemies && RarityFilter.SelectedValue is int stars ? stars : 0;
             _matchingCharacters = _characters.Where(character =>
                 (string.IsNullOrEmpty(category) || character.Category == category) &&
                 (rarity == 0 || character.Rarity == rarity) &&
@@ -208,8 +211,10 @@ internal partial class WardrobeWindow : Window
         }
     }
 
+    private bool IsEnemyCategorySelected => ProfessionFilter.SelectedValue is CharacterPack.EnemyBoss or CharacterPack.EnemyOther;
+
     private bool MatchesStyle(CharacterPack pack, OutfitDefinition outfit) =>
-        WardrobeStyles.Matches(pack.Id, outfit.Id, StyleFilter.SelectedValue as string ?? string.Empty);
+        IsEnemyCategorySelected || WardrobeStyles.Matches(pack.Id, outfit.Id, StyleFilter.SelectedValue as string ?? string.Empty);
 
     private void ResizeGallery(object sender, SizeChangedEventArgs e) =>
         SetValue(GalleryColumnsProperty, Math.Clamp((int)((e.NewSize.Width - 12) / 216), 1, 5));
