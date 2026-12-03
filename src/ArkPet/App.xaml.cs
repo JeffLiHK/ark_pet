@@ -435,6 +435,7 @@ public partial class App : Application
         panel.ConnectResourceCleanup(this);
         panel.SettingsSelected += settings => UpdateSettings(settings with
         {
+            FavoriteCharacterIds = _settings.FavoriteCharacterIds,
             VoiceFavorites = _settings.VoiceFavorites,
             PreferFavoriteVoices = _settings.PreferFavoriteVoices,
             RememberDesktopLayout = _settings.RememberDesktopLayout,
@@ -583,6 +584,19 @@ public partial class App : Application
         _mainInterface?.RefreshVoiceHistory();
     }
 
+    private void ToggleCharacterFavorite(string characterId)
+    {
+        string[] current = _settings.FavoriteCharacterIds;
+        string[] remaining = current.Where(id => !StringComparer.OrdinalIgnoreCase.Equals(id, characterId)).ToArray();
+        string[] favorites = remaining.Length == current.Length ? [.. remaining, characterId] : remaining;
+        _settings = _settings with { FavoriteCharacterIds = favorites };
+        SaveSettings();
+        foreach (PetEntry pet in _pets)
+        {
+            pet.Wardrobe?.SetCharacterFavorites(favorites);
+        }
+    }
+
     internal void OpenWardrobe(PetEntry pet)
     {
         if (pet.Wardrobe is { } open)
@@ -600,6 +614,8 @@ public partial class App : Application
         {
             Icon = pet.Window.Icon
         };
+        wardrobe.SetCharacterFavorites(_settings.FavoriteCharacterIds);
+        wardrobe.CharacterFavoriteToggled += ToggleCharacterFavorite;
         pet.Wardrobe = wardrobe;
         wardrobe.Closed += (_, _) => pet.Wardrobe = null;
         wardrobe.ShowNear(pet.Window);

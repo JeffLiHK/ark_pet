@@ -23,6 +23,7 @@ internal partial class WardrobeWindow : Window
     private readonly Func<bool> _hardwareAccelerationEnabled;
     private readonly IReadOnlyList<CharacterPack> _installedPacks;
     private readonly Random _blindBoxRandom;
+    private HashSet<string> _favoriteCharacterIds = new(StringComparer.OrdinalIgnoreCase);
     private CharacterChoice[] _characters = [];
     private CharacterChoice[] _matchingCharacters = [];
     private CharacterChoice[] _pageCharacters = [];
@@ -41,11 +42,15 @@ internal partial class WardrobeWindow : Window
     private bool _resettingFilters;
     private bool _managingModel;
     private bool _charactersLoaded;
+    private bool _favoritesChanged;
 
     public static readonly DependencyProperty GalleryColumnsProperty = DependencyProperty.Register(
         nameof(GalleryColumns), typeof(int), typeof(WardrobeWindow), new PropertyMetadata(1));
 
     public int GalleryColumns => (int)GetValue(GalleryColumnsProperty);
+    public bool CanFavoriteCharacters => _session is not null;
+
+    internal event Action<string>? CharacterFavoriteToggled;
 
     internal WardrobeWindow(PetSession? session, IReadOnlyList<CharacterPack> installedPacks,
         Func<bool> hardwareAccelerationEnabled, Random? blindBoxRandom = null)
@@ -182,6 +187,7 @@ internal partial class WardrobeWindow : Window
         }
 
         _charactersLoaded = true;
+        RefreshCharacterFavorites();
         RefreshChoices(this, EventArgs.Empty);
         FilterCharacters(sender, e);
         await RefreshBlindBoxReadinessAsync();
@@ -252,14 +258,67 @@ internal partial class WardrobeWindow : Window
         ShowGalleryPage();
     }
 
+    internal void SetCharacterFavorites(IEnumerable<string> favorites)
+    {
+        _favoriteCharacterIds = favorites.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        RefreshCharacterFavorites();
+        if (_charactersLoaded)
+        {
+            _favoritesChanged = true;
+            if (CharacterPage.Visibility == Visibility.Visible)
+            {
+                _galleryPageIndex = 0;
+                ShowGalleryPage();
+            }
+        }
+    }
+
+    private void RefreshCharacterFavorites()
+    {
+        foreach (CharacterChoice character in _characters)
+        {
+            character.SetFavorite(_favoriteCharacterIds.Contains(character.Pack.Id));
+        }
+    }
+
+    private void ToggleCharacterFavorite(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: CharacterChoice character } button)
+        {
+            return;
+        }
+
+        bool restoreFocus = button.IsKeyboardFocused;
+        CharacterFavoriteToggled?.Invoke(character.Pack.Id);
+        if (restoreFocus && !button.IsKeyboardFocused)
+        {
+            Characters.UpdateLayout();
+            if (Characters.ItemContainerGenerator.ContainerFromItem(character) is ContentPresenter container &&
+                container.ContentTemplate.FindName("FavoriteButton", container) is Button favoriteButton)
+            {
+                favoriteButton.Focus();
+            }
+            else
+            {
+                CharacterSearch.Focus();
+            }
+        }
+    }
+
     private void ShowGalleryPage()
     {
-        foreach (CharacterChoice character in _pageCharacters)
+        _favoritesChanged = false;
+        CharacterChoice[] page = _matchingCharacters.OrderByDescending(character => character.IsFavorite)
+            .Skip(_galleryPageIndex * CharactersPerPage).Take(CharactersPerPage).ToArray();
+        foreach (CharacterChoice character in _pageCharacters.Except(page))
         {
             character.ResetImages();
         }
-        _pageCharacters = _matchingCharacters.Skip(_galleryPageIndex * CharactersPerPage).Take(CharactersPerPage).ToArray();
-        Characters.ItemsSource = _pageCharacters;
+        if (!_pageCharacters.SequenceEqual(page))
+        {
+            _pageCharacters = page;
+            Characters.ItemsSource = _pageCharacters;
+        }
         CardsScroll.ScrollToTop();
 
         int count = _matchingCharacters.Length;
@@ -282,6 +341,10 @@ internal partial class WardrobeWindow : Window
         {
             foreach (CharacterChoice character in page)
             {
+                if (character.ImagesLoaded)
+                {
+                    continue;
+                }
                 BitmapSource? portrait = await Task.Run(() => LoadCharacterPortrait(character.Pack, token), token);
                 if (request != _portraitRequest || token.IsCancellationRequested)
                 {
@@ -361,6 +424,16 @@ internal partial class WardrobeWindow : Window
         _outfits = [];
         _modelSelection = null;
         ModelActions.Visibility = Visibility.Collapsed;
+        if (_favoritesChanged)
+        {
+            _galleryPageIndex = 0;
+            ShowGalleryPage();
+            if (restoreFocus)
+            {
+                CharacterSearch.Focus();
+            }
+            return;
+        }
         CardsScroll.ScrollToVerticalOffset(_characterScrollOffset);
         if (restoreFocus)
         {
@@ -703,7 +776,7 @@ internal partial class WardrobeWindow : Window
         public string PortraitStatus => Portrait is not null ? string.Empty : ImagesLoaded ? "暫無立繪" : "讀取中…";
         public string AccessibleName => string.Join("，",
             new[] { DisplayName, ModelCode, Status }.Where(value => !string.IsNullOrEmpty(value)));
-        private bool ImagesLoaded { get; set; }
+        internal bool ImagesLoaded { get; private set; }
 
         public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -732,6 +805,18 @@ internal partial class WardrobeWindow : Window
         internal string? Category { get; } = pack.UnitType ?? WardrobeProfessions.Find(pack.Id);
         internal int? Rarity { get; } = pack.UnitType is null ? pack.Rarity ?? WardrobeRarities.Find(pack.Id) : null;
         internal OutfitChoice[]? Outfits { get; set; }
+        public bool IsFavorite { get; private set; }
+        public string FavoriteAction => IsFavorite ? "取消收藏" : "加入收藏";
+        public string FavoriteAccessibleName => $"{FavoriteAction}：{DisplayName}";
+
+        internal void SetFavorite(bool isFavorite)
+        {
+            if (IsFavorite != isFavorite)
+            {
+                IsFavorite = isFavorite;
+                NotifyChanged();
+            }
+        }
 
         internal void Refresh(PetSession? session)
         {

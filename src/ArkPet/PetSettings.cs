@@ -63,6 +63,7 @@ internal sealed record PetSettings
     public int SubtitleSize { get; init; } = DefaultSubtitleSize;
     public string SubtitlePosition { get; init; } = OverheadSubtitlePosition;
 
+    public string[] FavoriteCharacterIds { get; init; } = [];
     public VoiceFavorite[] VoiceFavorites { get; init; } = [];
     public bool PreferFavoriteVoices { get; init; }
 
@@ -117,6 +118,9 @@ internal sealed class PetSettingsStore(string filePath)
     {
         return settings with
         {
+            FavoriteCharacterIds = (settings.FavoriteCharacterIds ?? [])
+                .Where(id => !string.IsNullOrWhiteSpace(id))
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToArray(),
             VoiceFavorites = settings.VoiceFavorites is { } favorites
                 ? Array.FindAll(favorites, favorite => favorite is { CharacterId.Length: > 0, LineId.Length: > 0 })
                 : [],

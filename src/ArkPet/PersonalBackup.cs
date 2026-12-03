@@ -190,6 +190,7 @@ internal static class PersonalBackups
                 DesktopLayout = settings.DesktopLayout,
                 DesktopConfigurations = settings.DesktopConfigurations,
                 Furniture = settings.Furniture,
+                FavoriteCharacterIds = settings.FavoriteCharacterIds,
                 VoiceFavorites = settings.VoiceFavorites,
                 RotationCandidates = settings.RotationCandidates,
                 DailyOutfit = settings.DailyOutfit
@@ -197,7 +198,14 @@ internal static class PersonalBackups
         {
             throw new InvalidDataException("備份包含無效的設定值。");
         }
-        return backup with { Settings = settings with { Furniture = normalized.Furniture } };
+        return backup with
+        {
+            Settings = settings with
+            {
+                Furniture = normalized.Furniture,
+                FavoriteCharacterIds = normalized.FavoriteCharacterIds
+            }
+        };
     }
 
     private static bool IsFurnitureValid(DesktopFurniture[]? furniture)

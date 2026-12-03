@@ -17,6 +17,19 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
+        <Style x:Key="FavoriteButtonStyle" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Foreground" Value="{DynamicResource UiMuted}" />
+            <Setter Property="Background" Value="{DynamicResource UiSurface}" />
+            <Setter Property="Visibility" Value="Collapsed" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding CanFavoriteCharacters, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                    <Setter Property="Visibility" Value="Visible" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsFavorite}" Value="True">
+                    <Setter Property="Foreground" Value="{DynamicResource UiDanger}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
         <Style x:Key="ProfessionFilterItem" TargetType="ListBoxItem">
             <Setter Property="Foreground" Value="{DynamicResource UiMuted}" />
             <Setter Property="FocusVisualStyle" Value="{StaticResource UiFocusRing}" />
@@ -199,19 +212,37 @@
                                   KeyboardNavigation.DirectionalNavigation="Cycle">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Button Style="{StaticResource CardButton}" Click="ShowOutfits"
-                                        AutomationProperties.Name="{Binding AccessibleName}"
-                                        AutomationProperties.HelpText="{Binding PortraitStatus}">
-                                    <StackPanel>
-                                        <Border Height="212" Background="{DynamicResource UiArtwork}" CornerRadius="8">
-                                            <Grid Margin="5" ClipToBounds="True">
-                                                <Image Source="{Binding Portrait}" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" />
-                                                <TextBlock Style="{StaticResource ImageStatus}" Text="{Binding PortraitStatus}" />
-                                            </Grid>
-                                        </Border>
-                                        <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource CardCaption}" />
-                                    </StackPanel>
-                                </Button>
+                                <Grid>
+                                    <Button Style="{StaticResource CardButton}" Click="ShowOutfits"
+                                            AutomationProperties.Name="{Binding AccessibleName}"
+                                            AutomationProperties.HelpText="{Binding PortraitStatus}">
+                                        <StackPanel>
+                                            <Border Height="212" Background="{DynamicResource UiArtwork}" CornerRadius="8">
+                                                <Grid Margin="5" ClipToBounds="True">
+                                                    <Image Source="{Binding Portrait}" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" />
+                                                    <TextBlock Style="{StaticResource ImageStatus}" Text="{Binding PortraitStatus}" />
+                                                </Grid>
+                                            </Border>
+                                            <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource CardCaption}" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button x:Name="FavoriteButton" Style="{StaticResource FavoriteButtonStyle}" Click="ToggleCharacterFavorite"
+                                            HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,15,27,0"
+                                            Width="32" MinHeight="32" Padding="0" ToolTip="{Binding FavoriteAction}"
+                                            AutomationProperties.Name="{Binding FavoriteAccessibleName}">
+                                        <Path Data="M12,21 L4.1,13.2 C-2,7.2 6.6,0.8 12,7.1 C17.4,0.8 26,7.2 19.9,13.2 Z">
+                                            <Path.Style>
+                                                <Style TargetType="Path" BasedOn="{StaticResource UiIcon}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsFavorite}" Value="True">
+                                                            <Setter Property="Fill" Value="{DynamicResource UiDanger}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Path.Style>
+                                        </Path>
+                                    </Button>
+                                </Grid>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
