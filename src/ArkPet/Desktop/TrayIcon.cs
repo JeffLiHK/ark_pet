@@ -19,10 +19,7 @@ internal sealed class TrayIcon : IDisposable
         Action addPet, Func<IEnumerable<TrayPet>> getPets, BitmapSource? appIcon, Action<TreatKind> dropTreat,
         Action<TreatKind> chase, Action stopChase, Func<bool> isChasing, Action openFurniture)
     {
-        if (!SystemInformation.HighContrast)
-        {
-            _menu.Renderer = new TrayMenuRenderer();
-        }
+        RefreshTheme();
 
         if (appIcon is null)
         {
@@ -141,6 +138,14 @@ internal sealed class TrayIcon : IDisposable
             }
 
             menu.DropDownItems.Add(entry);
+        }
+    }
+
+    internal void RefreshTheme()
+    {
+        if (!SystemInformation.HighContrast)
+        {
+            _menu.Renderer = new TrayMenuRenderer();
         }
     }
 

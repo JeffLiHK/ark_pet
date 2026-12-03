@@ -4,20 +4,20 @@
         xmlns:local="clr-namespace:ArkPet.Windows.Desktop"
         Title="ArkPet 設定" Width="860" Height="720" MinWidth="420" MinHeight="390"
         SizeChanged="ResizeSettings" KeyDown="CloseOnEscape"
-        Background="{StaticResource UiBackground}" Foreground="{StaticResource UiText}"
+        Background="{DynamicResource UiBackground}" Foreground="{DynamicResource UiText}"
         FontFamily="{StaticResource UiFont}" FontSize="14" UseLayoutRounding="True">
     <Window.Resources>
         <Style x:Key="SettingsCard" TargetType="Border" BasedOn="{StaticResource UiCard}">
             <Setter Property="Padding" Value="20,15" />
         </Style>
         <Style x:Key="SettingRow" TargetType="Border">
-            <Setter Property="BorderBrush" Value="{StaticResource UiLine}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource UiLine}" />
             <Setter Property="BorderThickness" Value="0,1,0,0" />
             <Setter Property="Padding" Value="0,10" />
         </Style>
         <Style TargetType="Label">
             <Setter Property="Padding" Value="0,0,8,0" />
-            <Setter Property="Foreground" Value="{StaticResource UiText}" />
+            <Setter Property="Foreground" Value="{DynamicResource UiText}" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
         <Style x:Key="Hint" TargetType="TextBlock" BasedOn="{StaticResource UiCaption}">
@@ -31,10 +31,69 @@
             <Setter Property="Width" Value="32" />
             <Setter Property="Padding" Value="0" />
             <Setter Property="FontSize" Value="17" />
-            <Setter Property="Foreground" Value="{StaticResource UiAccent}" />
+            <Setter Property="Foreground" Value="{DynamicResource UiAccent}" />
+        </Style>
+        <Style x:Key="ThemeOption" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="{DynamicResource UiText}" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource UiFocusRing}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Width" Value="138" />
+            <Setter Property="Margin" Value="0,0,10,0" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Tile" Background="{DynamicResource UiBackground}" BorderBrush="{DynamicResource UiControlLine}"
+                                BorderThickness="1" CornerRadius="11" Padding="8" SnapsToDevicePixels="True">
+                            <StackPanel>
+                                <Border x:Name="Preview" Height="59" Background="#F5F5F7" BorderBrush="{DynamicResource UiControlLine}"
+                                        BorderThickness="1" CornerRadius="6" Padding="7" IsHitTestVisible="False">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="26" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Border x:Name="PreviewRail" Background="#EFEFF2" CornerRadius="3" Margin="0,0,6,0">
+                                            <Border x:Name="PreviewSelection" Height="5" Margin="3,7,3,0" VerticalAlignment="Top"
+                                                    CornerRadius="2" Background="#C2D9FB" />
+                                        </Border>
+                                        <StackPanel Grid.Column="1" Margin="0,2,0,0">
+                                            <Border x:Name="PreviewHeading" Background="#55555E" CornerRadius="2" Width="28" Height="4"
+                                                    HorizontalAlignment="Left" Margin="0,1,0,5" />
+                                            <Border x:Name="PreviewCard" Background="#FFFFFF" CornerRadius="3" Height="25" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                                <DockPanel Margin="1,7,1,1">
+                                    <Path x:Name="Check" DockPanel.Dock="Right" Data="{StaticResource IconCheck}" Width="12" Height="12"
+                                          Stretch="Uniform" Stroke="{DynamicResource UiAccent}" StrokeThickness="1.5"
+                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" VerticalAlignment="Center" Visibility="Hidden" />
+                                    <ContentPresenter RecognizesAccessKey="True" />
+                                </DockPanel>
+                            </StackPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="Tag" Value="Night">
+                                <Setter TargetName="Preview" Property="Background" Value="#202022" />
+                                <Setter TargetName="PreviewRail" Property="Background" Value="#303033" />
+                                <Setter TargetName="PreviewSelection" Property="Background" Value="#90BAF2" />
+                                <Setter TargetName="PreviewHeading" Property="Background" Value="#D3D3D8" />
+                                <Setter TargetName="PreviewCard" Property="Background" Value="#38383C" />
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Tile" Property="Background" Value="{DynamicResource UiRaised}" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Tile" Property="Background" Value="{DynamicResource UiSelection}" />
+                                <Setter TargetName="Tile" Property="BorderBrush" Value="{DynamicResource UiAccent}" />
+                                <Setter TargetName="Check" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
         <Style TargetType="TabItem">
-            <Setter Property="Foreground" Value="{StaticResource UiMuted}" />
+            <Setter Property="Foreground" Value="{DynamicResource UiMuted}" />
             <Setter Property="FocusVisualStyle" Value="{StaticResource UiFocusRing}" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="HeaderTemplate">
@@ -62,12 +121,12 @@
                                 <Setter TargetName="NavigationTile" Property="MinHeight" Value="34" />
                             </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="NavigationTile" Property="Background" Value="{StaticResource UiRaised}" />
+                                <Setter TargetName="NavigationTile" Property="Background" Value="{DynamicResource UiRaised}" />
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
-                                <Setter Property="Foreground" Value="{StaticResource UiAccent}" />
+                                <Setter Property="Foreground" Value="{DynamicResource UiAccent}" />
                                 <Setter TargetName="HeaderPresenter" Property="TextElement.FontWeight" Value="SemiBold" />
-                                <Setter TargetName="NavigationTile" Property="Background" Value="{StaticResource UiSelection}" />
+                                <Setter TargetName="NavigationTile" Property="Background" Value="{DynamicResource UiSelection}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -82,9 +141,9 @@
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-        <Border Background="{StaticResource UiSurface}" Padding="20,12" BorderBrush="{StaticResource UiLine}" BorderThickness="0,0,0,1">
+        <Border Background="{DynamicResource UiSurface}" Padding="20,12" BorderBrush="{DynamicResource UiLine}" BorderThickness="0,0,0,1">
             <StackPanel Orientation="Horizontal">
-                <Border Width="36" Height="36" Background="{StaticResource UiBackground}" CornerRadius="9" Margin="0,0,10,0">
+                <Border Width="36" Height="36" Background="{DynamicResource UiBackground}" CornerRadius="9" Margin="0,0,10,0">
                     <Image Source="/ArkPet;component/Media/ArkPet.ico" Width="23" Height="23" />
                 </Border>
                 <TextBlock Text="設定" FontSize="21" FontWeight="SemiBold" VerticalAlignment="Center" />
@@ -103,8 +162,8 @@
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
-                        <Border x:Name="TabRail" Grid.RowSpan="2" Background="{StaticResource UiRail}"
-                                BorderBrush="{StaticResource UiLine}" BorderThickness="0,0,1,0" Padding="12,16">
+                        <Border x:Name="TabRail" Grid.RowSpan="2" Background="{DynamicResource UiRail}"
+                                BorderBrush="{DynamicResource UiLine}" BorderThickness="0,0,1,0" Padding="12,16">
                             <ScrollViewer x:Name="TabNavigationScroll" VerticalScrollBarVisibility="Auto"
                                           HorizontalScrollBarVisibility="Disabled" Focusable="False">
                                 <WrapPanel x:Name="TabNavigation" IsItemsHost="True" Orientation="Vertical" ItemWidth="151"
@@ -137,7 +196,7 @@
                 </ControlTemplate>
             </TabControl.Template>
             <TabItem Header="一般" Tag="{StaticResource IconSettings}">
-                <StackPanel TextElement.Foreground="{StaticResource UiText}">
+                <StackPanel TextElement.Foreground="{DynamicResource UiText}">
                     <TextBlock Text="一般" Style="{StaticResource UiPageTitle}" />
                     <Border Style="{StaticResource SettingsCard}">
                         <StackPanel>
@@ -180,7 +239,7 @@
                                 </DockPanel>
                             </Border>
                             <TextBlock x:Name="IdleLoopsError" Text="請輸入 1 到 100 的整數。"
-                                       Foreground="{StaticResource UiDanger}" FontSize="13" Margin="0,0,0,8" Visibility="Collapsed"
+                                       Foreground="{DynamicResource UiDanger}" FontSize="13" Margin="0,0,0,8" Visibility="Collapsed"
                                        AutomationProperties.LiveSetting="Polite" />
                             <Border Style="{StaticResource SettingRow}">
                                 <StackPanel>
@@ -224,7 +283,7 @@
                 </StackPanel>
             </TabItem>
             <TabItem Header="桌面互動" Tag="{StaticResource IconPets}">
-                <StackPanel TextElement.Foreground="{StaticResource UiText}">
+                <StackPanel TextElement.Foreground="{DynamicResource UiText}">
                     <TextBlock Text="桌面互動" Style="{StaticResource UiPageTitle}" />
                     <Border Style="{StaticResource SettingsCard}">
                         <StackPanel>
@@ -312,8 +371,19 @@
                 </StackPanel>
             </TabItem>
             <TabItem Header="外觀" Tag="{StaticResource IconAppearance}">
-                <StackPanel TextElement.Foreground="{StaticResource UiText}">
+                <StackPanel TextElement.Foreground="{DynamicResource UiText}">
                     <TextBlock Text="外觀" Style="{StaticResource UiPageTitle}" />
+                    <Border Style="{StaticResource SettingsCard}">
+                        <StackPanel>
+                            <TextBlock Text="介面主題" Style="{StaticResource UiSectionTitle}" />
+                            <StackPanel Orientation="Horizontal" Margin="0,3,0,1" AutomationProperties.Name="介面主題">
+                                <RadioButton x:Name="LightThemeOption" GroupName="InterfaceTheme" Content="淺色"
+                                             Style="{StaticResource ThemeOption}" />
+                                <RadioButton x:Name="NightThemeOption" GroupName="InterfaceTheme" Content="夜間" Tag="Night"
+                                             Style="{StaticResource ThemeOption}" Margin="0" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
                     <Border Style="{StaticResource SettingsCard}">
                         <StackPanel>
                             <TextBlock Text="描邊與陰影" Style="{StaticResource UiSectionTitle}" />
@@ -342,7 +412,7 @@
                 </StackPanel>
             </TabItem>
             <TabItem Header="語音與字幕" Tag="{StaticResource IconVoice}">
-                <StackPanel TextElement.Foreground="{StaticResource UiText}">
+                <StackPanel TextElement.Foreground="{DynamicResource UiText}">
                     <TextBlock Text="語音與字幕" Style="{StaticResource UiPageTitle}" />
                     <Border Style="{StaticResource SettingsCard}">
                         <StackPanel>
@@ -373,7 +443,7 @@
                     <Border Style="{StaticResource SettingsCard}">
                         <StackPanel>
                             <TextBlock Text="字幕顯示" Style="{StaticResource UiSectionTitle}" />
-                            <Border Padding="11" Background="{StaticResource UiArtwork}" CornerRadius="8" Margin="0,0,0,8">
+                            <Border Padding="11" Background="{DynamicResource UiArtwork}" CornerRadius="8" Margin="0,0,0,8">
                                 <Grid MinHeight="100">
                                     <local:SubtitleBubble x:Name="SubtitleSample" HorizontalAlignment="Center" VerticalAlignment="Top" />
                                     <TextBlock x:Name="SubtitlesOffPreview" Text="字幕已關閉" Style="{StaticResource UiCaption}"
@@ -435,7 +505,7 @@
                 </StackPanel>
             </TabItem>
             <TabItem x:Name="ResourceTab" Header="資源管理" Tag="{StaticResource IconResources}">
-                <StackPanel TextElement.Foreground="{StaticResource UiText}">
+                <StackPanel TextElement.Foreground="{DynamicResource UiText}">
                     <TextBlock Text="資源管理" Style="{StaticResource UiPageTitle}" />
                     <Border Style="{StaticResource SettingsCard}">
                         <StackPanel>
@@ -514,7 +584,7 @@
                 </StackPanel>
             </TabItem>
             <TabItem x:Name="UpdateTab" Header="更新" Tag="{StaticResource IconUpdate}">
-                <StackPanel TextElement.Foreground="{StaticResource UiText}">
+                <StackPanel TextElement.Foreground="{DynamicResource UiText}">
                     <TextBlock Text="更新" Style="{StaticResource UiPageTitle}" />
                     <Border Style="{StaticResource SettingsCard}">
                         <StackPanel>
@@ -533,10 +603,10 @@
                 </StackPanel>
             </TabItem>
         </TabControl>
-        <Border Grid.Row="2" Background="{StaticResource UiRail}" BorderBrush="{StaticResource UiLine}"
+        <Border Grid.Row="2" Background="{DynamicResource UiRail}" BorderBrush="{DynamicResource UiLine}"
                 BorderThickness="0,1,0,0" Padding="20,9">
             <StackPanel Orientation="Horizontal">
-                <Path Data="{StaticResource IconCheck}" Style="{StaticResource UiIcon}" Stroke="{StaticResource UiAccent}"
+                <Path Data="{StaticResource IconCheck}" Style="{StaticResource UiIcon}" Stroke="{DynamicResource UiAccent}"
                       Width="13" Height="13" Margin="0,0,7,0" />
                 <TextBlock Text="設定會自動儲存" Style="{StaticResource UiCaption}" />
             </StackPanel>

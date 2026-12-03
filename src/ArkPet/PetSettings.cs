@@ -19,6 +19,8 @@ internal sealed record PetSettings
     internal const string Mandarin = "zh-CN";
     internal const string TraditionalChinese = "zh-TW";
     internal const string SubtitlesOff = "off";
+    internal const string LightInterfaceTheme = "light";
+    internal const string NightInterfaceTheme = "night";
     internal const string ClassicSubtitleTheme = "classic";
     internal const string RhodesSubtitleTheme = "rhodes";
     internal const string ComicSubtitleTheme = "comic";
@@ -52,6 +54,7 @@ internal sealed record PetSettings
     public int OutlineLevel { get; init; }
     public int ShadowLevel { get; init; }
     public bool FollowWindowsAppearance { get; init; }
+    public string InterfaceTheme { get; init; } = LightInterfaceTheme;
     public int VoiceVolumePercent { get; init; } = 100;
     public string VoiceLanguage { get; init; } = Japanese;
     public string SubtitleLanguage { get; init; } = TraditionalChinese;
@@ -142,6 +145,8 @@ internal sealed class PetSettingsStore(string filePath)
             WalkingSpeedPercent = PetSettings.WalkingSpeeds.Contains(settings.WalkingSpeedPercent)
                 ? settings.WalkingSpeedPercent
                 : PetSettings.DefaultWalkingSpeedPercent,
+            InterfaceTheme = settings.InterfaceTheme == PetSettings.NightInterfaceTheme
+                ? PetSettings.NightInterfaceTheme : PetSettings.LightInterfaceTheme,
             OutlineLevel = Math.Clamp(settings.OutlineLevel, 0, 3),
             ShadowLevel = Math.Clamp(settings.ShadowLevel, 0, 3),
             VoiceVolumePercent = Math.Clamp(settings.VoiceVolumePercent, 0, 100),

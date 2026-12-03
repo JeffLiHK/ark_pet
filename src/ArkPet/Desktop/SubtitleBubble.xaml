@@ -6,8 +6,8 @@
     <UserControl.Resources>
         <Style x:Key="BubbleFrame" TargetType="Border">
             <Setter Property="Padding" Value="13,8" />
-            <Setter Property="Background" Value="{StaticResource UiOverlay}" />
-            <Setter Property="BorderBrush" Value="{StaticResource UiLine}" />
+            <Setter Property="Background" Value="{DynamicResource UiOverlay}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource UiLine}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="12" />
             <Style.Triggers>
@@ -32,15 +32,15 @@
             </Style.Triggers>
         </Style>
         <Style x:Key="BubbleText" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{StaticResource UiText}" />
+            <Setter Property="Foreground" Value="{DynamicResource UiText}" />
             <Setter Property="TextWrapping" Value="Wrap" />
             <Setter Property="TextAlignment" Value="Center" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding Theme, RelativeSource={RelativeSource AncestorType=local:SubtitleBubble}}" Value="rhodes">
-                    <Setter Property="Foreground" Value="{StaticResource UiAccentInk}" />
+                    <Setter Property="Foreground" Value="White" />
                 </DataTrigger>
                 <DataTrigger Binding="{Binding Theme, RelativeSource={RelativeSource AncestorType=local:SubtitleBubble}}" Value="minimal">
-                    <Setter Property="Foreground" Value="{StaticResource UiAccentInk}" />
+                    <Setter Property="Foreground" Value="White" />
                 </DataTrigger>
                 <DataTrigger Binding="{Binding Theme, RelativeSource={RelativeSource AncestorType=local:SubtitleBubble}}" Value="comic">
                     <Setter Property="Foreground" Value="#272432" />

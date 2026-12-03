@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:media="clr-namespace:ArkPet.Windows.Media"
         x:ClassModifier="internal" Title="我的小人 · ArkPet" Width="1180" Height="760" MinWidth="392" MinHeight="340"
-        Background="{StaticResource UiBackground}" Foreground="{StaticResource UiText}"
+        Background="{DynamicResource UiBackground}" Foreground="{DynamicResource UiText}"
         FontFamily="{StaticResource UiFont}" FontSize="14" UseLayoutRounding="True"
         SizeChanged="ResizeLayout" StateChanged="WindowStateChanged">
     <Window.Resources>
@@ -11,8 +11,8 @@
                       ViewportUnits="Absolute" Viewbox="0,0,24,24" ViewboxUnits="Absolute">
             <DrawingBrush.Drawing>
                 <DrawingGroup>
-                    <GeometryDrawing Brush="#F4F4F6" Geometry="M0,0 H24 V24 H0 Z" />
-                    <GeometryDrawing Brush="#E2E2E7" Geometry="M0,0 H12 V12 H0 Z M12,12 H24 V24 H12 Z" />
+                    <GeometryDrawing Brush="{DynamicResource UiCheckerLight}" Geometry="M0,0 H24 V24 H0 Z" />
+                    <GeometryDrawing Brush="{DynamicResource UiCheckerDark}" Geometry="M0,0 H12 V12 H0 Z M12,12 H24 V24 H12 Z" />
                 </DrawingGroup>
             </DrawingBrush.Drawing>
         </DrawingBrush>
@@ -37,17 +37,17 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ListBoxItem">
-                        <Border x:Name="Card" Background="{StaticResource UiSurface}" CornerRadius="12"
-                                BorderBrush="{StaticResource UiLine}" BorderThickness="1" Padding="10">
+                        <Border x:Name="Card" Background="{DynamicResource UiSurface}" CornerRadius="12"
+                                BorderBrush="{DynamicResource UiLine}" BorderThickness="1" Padding="10">
                             <ContentPresenter />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Card" Property="Background" Value="{StaticResource UiRaised}" />
+                                <Setter TargetName="Card" Property="Background" Value="{DynamicResource UiRaised}" />
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="Card" Property="BorderBrush" Value="{StaticResource UiAccent}" />
-                                <Setter TargetName="Card" Property="Background" Value="{StaticResource UiSelection}" />
+                                <Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource UiAccent}" />
+                                <Setter TargetName="Card" Property="Background" Value="{DynamicResource UiSelection}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -58,7 +58,7 @@
             <Setter Property="FontWeight" Value="SemiBold" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsShown}" Value="True">
-                    <Setter Property="Foreground" Value="{StaticResource UiAccent}" />
+                    <Setter Property="Foreground" Value="{DynamicResource UiAccent}" />
                 </DataTrigger>
             </Style.Triggers>
         </Style>
@@ -68,7 +68,7 @@
                     <ColumnDefinition Width="67" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
-                <Border Background="{StaticResource UiArtwork}" CornerRadius="7" Margin="0,0,10,0">
+                <Border Background="{DynamicResource UiArtwork}" CornerRadius="7" Margin="0,0,10,0">
                     <Grid ClipToBounds="True" MinHeight="88">
                         <Image Source="{Binding Portrait}" Margin="2" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" />
                     </Grid>
@@ -83,7 +83,7 @@
                             <TextBlock Text="{Binding Name}" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                         </DockPanel>
                     </Button>
-                    <TextBlock Text="{Binding OutfitName}" Foreground="{StaticResource UiMuted}" FontSize="13"
+                    <TextBlock Text="{Binding OutfitName}" Foreground="{DynamicResource UiMuted}" FontSize="13"
                                TextTrimming="CharacterEllipsis" Margin="5,0,0,3" />
                     <TextBlock Text="{Binding Status}" Style="{StaticResource PetStatus}" Margin="5,0,0,7" />
                     <WrapPanel>
@@ -112,7 +112,7 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        <Border Background="{StaticResource UiSurface}" BorderBrush="{StaticResource UiLine}"
+        <Border Background="{DynamicResource UiSurface}" BorderBrush="{DynamicResource UiLine}"
                 BorderThickness="0,0,0,1" Padding="20,12">
             <Grid>
                 <Grid.ColumnDefinitions>
@@ -125,12 +125,12 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
-                    <Border Width="36" Height="36" Background="{StaticResource UiBackground}" CornerRadius="9" Margin="0,0,10,0">
+                    <Border Width="36" Height="36" Background="{DynamicResource UiBackground}" CornerRadius="9" Margin="0,0,10,0">
                         <Image Source="/ArkPet;component/Media/ArkPet.ico" Width="23" Height="23" />
                     </Border>
                     <TextBlock Text="ArkPet" FontWeight="SemiBold" FontSize="21" VerticalAlignment="Center" />
                 </StackPanel>
-                <Border x:Name="ScenarioNavigation" Grid.Column="1" Background="{StaticResource UiRail}"
+                <Border x:Name="ScenarioNavigation" Grid.Column="1" Background="{DynamicResource UiRail}"
                         CornerRadius="11" Padding="3"
                         HorizontalAlignment="Center">
                     <StackPanel Orientation="Horizontal" AutomationProperties.Name="桌面情境">
@@ -170,7 +170,7 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
-            <Border x:Name="Rail" Grid.RowSpan="2" Background="{StaticResource UiRail}" BorderBrush="{StaticResource UiLine}"
+            <Border x:Name="Rail" Grid.RowSpan="2" Background="{DynamicResource UiRail}" BorderBrush="{DynamicResource UiLine}"
                     BorderThickness="0,0,1,0" Padding="12,18">
                 <ScrollViewer x:Name="PageNavigationScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
                     <WrapPanel x:Name="PageNavigation" Orientation="Vertical" AutomationProperties.Name="主介面導覽">
@@ -236,13 +236,13 @@
                         <Border x:Name="EmptyResources" DockPanel.Dock="Top" Style="{StaticResource UiCard}" Visibility="Collapsed">
                             <StackPanel>
                                 <TextBlock Text="尚未安裝角色資源" Style="{StaticResource UiSectionTitle}" />
-                                <TextBlock x:Name="AssetStatusText" Style="{StaticResource UiCaption}" Foreground="{StaticResource UiWarning}" Margin="0,0,0,8"
+                                <TextBlock x:Name="AssetStatusText" Style="{StaticResource UiCaption}" Foreground="{DynamicResource UiWarning}" Margin="0,0,0,8"
                                            AutomationProperties.LiveSetting="Polite" />
                                 <Button Content="下載角色資源" Click="DownloadResources" Style="{StaticResource UiPrimaryButton}" HorizontalAlignment="Left" />
                             </StackPanel>
                         </Border>
                         <ListBox x:Name="PetList" ItemTemplate="{StaticResource PetCard}" SelectionChanged="PetSelected"
-                                 Background="Transparent" BorderThickness="0" Padding="0" Foreground="{StaticResource UiText}"
+                                 Background="Transparent" BorderThickness="0" Padding="0" Foreground="{DynamicResource UiText}"
                                  PreviewKeyDown="OpenSelectedPetWithKeyboard"
                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="桌面小人" />
                     </DockPanel>
@@ -275,15 +275,15 @@
                                             <ComboBox x:Name="PosePicker" DisplayMemberPath="Name" SelectionChanged="PoseChanged"
                                                       AutomationProperties.Name="預覽動作" HorizontalAlignment="Left" MinWidth="92" Margin="0,0,0,3" />
                                         </StackPanel>
-                                        <Border Grid.Column="1" Background="{StaticResource UiArtwork}" CornerRadius="12">
+                                        <Border Grid.Column="1" Background="{DynamicResource UiArtwork}" CornerRadius="12">
                                             <Grid>
                                                 <Grid.RowDefinitions>
                                                     <RowDefinition Height="*" />
                                                     <RowDefinition Height="Auto" />
                                                 </Grid.RowDefinitions>
                                                 <Grid MinHeight="210" ClipToBounds="True">
-                                                    <Ellipse Height="148" Width="148" Fill="{StaticResource UiSurface}"
-                                                             Stroke="{StaticResource UiLine}" IsHitTestVisible="False" />
+                                                    <Ellipse Height="148" Width="148" Fill="{DynamicResource UiSurface}"
+                                                             Stroke="{DynamicResource UiLine}" IsHitTestVisible="False" />
                                                     <media:PetAnimationSurface x:Name="PreviewImage" Margin="4" MaxHeight="218" />
                                                 </Grid>
                                                 <TextBlock x:Name="PreviewLabel" Grid.Row="1" HorizontalAlignment="Center" Margin="8,0,8,11"
@@ -304,7 +304,7 @@
                                             <Button Content="資源管理" Margin="0,0,7,5" Click="ResourcesClick" />
                                         </WrapPanel>
                                         <TextBlock x:Name="PreviewVoiceStatus" Style="{StaticResource UiCaption}" />
-                                        <TextBlock x:Name="PreviewSubtitle" Style="{StaticResource UiCaption}" Foreground="{StaticResource UiAccent}"
+                                        <TextBlock x:Name="PreviewSubtitle" Style="{StaticResource UiCaption}" Foreground="{DynamicResource UiAccent}"
                                                    AutomationProperties.LiveSetting="Polite" />
                                     </StackPanel>
                                 </Border>
@@ -324,7 +324,7 @@
                                             <ComboBoxItem Content="左下角" />
                                             <ComboBoxItem Content="右下角" />
                                         </ComboBox>
-                                        <TextBlock x:Name="RangeStatus" Style="{StaticResource UiCaption}" Foreground="{StaticResource UiWarning}" Margin="0,3,0,5" />
+                                        <TextBlock x:Name="RangeStatus" Style="{StaticResource UiCaption}" Foreground="{DynamicResource UiWarning}" Margin="0,3,0,5" />
                                         <Button Content="移回活動範圍" Click="ReturnToActivityArea" HorizontalAlignment="Left" />
                                     </StackPanel>
                                 </Border>
@@ -336,7 +336,7 @@
                                         <CheckBox x:Name="BattleEasterEggOption" Content="啟用戰鬥動作彩蛋" Click="BattleEasterEggChanged" />
                                         <Button x:Name="PlayBattleAnimation" Content="朝游標播放戰鬥動作" Click="PlayBattleAnimationClick"
                                                 HorizontalAlignment="Left" />
-                                        <TextBlock x:Name="BattleAnimationStatus" Foreground="{StaticResource UiMuted}" TextWrapping="Wrap"
+                                        <TextBlock x:Name="BattleAnimationStatus" Foreground="{DynamicResource UiMuted}" TextWrapping="Wrap"
                                                    AutomationProperties.LiveSetting="Polite" />
                                     </StackPanel>
                                 </Border>
@@ -347,7 +347,7 @@
                                         <TextBlock x:Name="CompanionshipSummary" TextWrapping="Wrap" Margin="0,4,0,4" />
                                         <CheckBox x:Name="CompanionshipBadges" Content="顯示信賴里程碑徽章" Click="CompanionshipOptionChanged" />
                                         <CheckBox x:Name="CompanionshipVoice" Content="互動時優先播放已解鎖的信賴語音" Click="CompanionshipOptionChanged" />
-                                        <TextBlock x:Name="CompanionshipStatus" Foreground="{StaticResource UiWarning}" TextWrapping="Wrap"
+                                        <TextBlock x:Name="CompanionshipStatus" Foreground="{DynamicResource UiWarning}" TextWrapping="Wrap"
                                                    AutomationProperties.LiveSetting="Polite" />
                                         <Button Content="清除所有陪伴紀錄" Click="ClearCompanionshipClick" Style="{StaticResource UiDangerButton}" HorizontalAlignment="Left" />
                                     </StackPanel>
@@ -366,16 +366,16 @@
                                               SelectionChanged="VoiceCharacterChanged" MinWidth="140" Margin="0"
                                               AutomationProperties.LabeledBy="{Binding ElementName=VoiceCharacterLabel}" />
                                     <Label x:Name="VoiceCharacterLabel" Content="角色" Target="{Binding ElementName=VoiceCharacterPicker}"
-                                           Foreground="{StaticResource UiText}" Padding="0" VerticalAlignment="Center" />
+                                           Foreground="{DynamicResource UiText}" Padding="0" VerticalAlignment="Center" />
                                 </DockPanel>
                                 <CheckBox x:Name="PreferFavorites" Content="互動時優先播放收藏" Style="{StaticResource UiSwitch}" Click="PreferFavoritesClick" />
                             </StackPanel>
                         </Border>
-                        <TextBlock x:Name="LibrarySubtitle" Foreground="{StaticResource UiAccent}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
-                        <TextBlock x:Name="EmptyFavorites" Text="還沒有收藏，可從最近播放或小人詳情的試聽加入。" Foreground="{StaticResource UiMuted}" TextWrapping="Wrap" Margin="0,6,0,8" />
+                        <TextBlock x:Name="LibrarySubtitle" Foreground="{DynamicResource UiAccent}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                        <TextBlock x:Name="EmptyFavorites" Text="還沒有收藏，可從最近播放或小人詳情的試聽加入。" Foreground="{DynamicResource UiMuted}" TextWrapping="Wrap" Margin="0,6,0,8" />
                         <ItemsControl x:Name="FavoritesList" ItemTemplate="{StaticResource VoiceRow}" />
                         <TextBlock Text="最近播放" Style="{StaticResource UiSectionTitle}" Margin="0,12,0,8" />
-                        <TextBlock x:Name="EmptyRecent" Text="尚未播放語音。" Foreground="{StaticResource UiMuted}" />
+                        <TextBlock x:Name="EmptyRecent" Text="尚未播放語音。" Foreground="{DynamicResource UiMuted}" />
                         <ItemsControl x:Name="RecentList" ItemTemplate="{StaticResource VoiceRow}" />
                     </StackPanel>
                 </ScrollViewer>
@@ -393,7 +393,7 @@
                                     </WrapPanel>
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                         <TextBlock Text="桌面家具" Style="{StaticResource UiSectionTitle}" Margin="0,0,10,0" VerticalAlignment="Center" />
-                                        <TextBlock x:Name="FurnitureCount" Foreground="{StaticResource UiAccent}" FontWeight="SemiBold"
+                                        <TextBlock x:Name="FurnitureCount" Foreground="{DynamicResource UiAccent}" FontWeight="SemiBold"
                                                    VerticalAlignment="Center" />
                                     </StackPanel>
                                 </DockPanel>
@@ -401,11 +401,11 @@
                                            Style="{StaticResource UiCaption}" Margin="0,0,0,8" />
                                 <TextBlock x:Name="EmptyFurnitureText"
                                            Text="尚未放置桌面家具。點擊「選擇並新增家具…」可瀏覽《明日方舟》全部 141 個主題系列與散件。"
-                                           Foreground="{StaticResource UiMuted}" TextWrapping="Wrap" Margin="0,2,0,4" />
+                                           Foreground="{DynamicResource UiMuted}" TextWrapping="Wrap" Margin="0,2,0,4" />
                                 <ItemsControl x:Name="FurnitureList">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
-                                            <Border Background="{StaticResource UiRaised}" BorderBrush="{StaticResource UiLine}"
+                                            <Border Background="{DynamicResource UiRaised}" BorderBrush="{DynamicResource UiLine}"
                                                     BorderThickness="1" CornerRadius="8" Padding="8" Margin="0,0,0,6">
                                                 <Grid>
                                                     <Grid.ColumnDefinitions>
@@ -414,7 +414,7 @@
                                                         <ColumnDefinition Width="Auto" />
                                                     </Grid.ColumnDefinitions>
                                                     <Border Grid.Column="0" Width="48" Height="48" CornerRadius="6"
-                                                            Background="{StaticResource UiArtwork}" Padding="3" Margin="0,0,10,0">
+                                                            Background="{DynamicResource UiArtwork}" Padding="3" Margin="0,0,10,0">
                                                         <Image Source="{Binding Thumbnail}" Stretch="Uniform"
                                                                RenderOptions.BitmapScalingMode="HighQuality" />
                                                     </Border>
@@ -442,7 +442,7 @@
                             <StackPanel>
                                 <TextBlock Text="已儲存的小人配置" Style="{StaticResource UiSectionTitle}" />
                                 <TextBlock Text="儲存所有小人的造型、位置與個別設定，之後可一鍵套用。"
-                                           Foreground="{StaticResource UiMuted}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                                           Foreground="{DynamicResource UiMuted}" TextWrapping="Wrap" Margin="0,0,0,8" />
                                 <TextBlock Text="配置名稱" Style="{StaticResource UiSectionTitle}" />
                                 <Grid x:Name="SaveConfigurationControls">
                                     <Grid.ColumnDefinitions>
@@ -454,9 +454,9 @@
                                              FocusVisualStyle="{StaticResource UiFocusRing}" Margin="0,0,8,4" />
                                     <Button Grid.Column="1" Content="儲存目前配置" Click="SaveConfigurationClick" />
                                 </Grid>
-                                <TextBlock x:Name="ConfigurationStatus" Foreground="{StaticResource UiAccent}" TextWrapping="Wrap"
+                                <TextBlock x:Name="ConfigurationStatus" Foreground="{DynamicResource UiAccent}" TextWrapping="Wrap"
                                            AutomationProperties.LiveSetting="Polite" />
-                                <TextBlock x:Name="NoConfigurations" Text="尚未儲存任何配置。" Foreground="{StaticResource UiMuted}"
+                                <TextBlock x:Name="NoConfigurations" Text="尚未儲存任何配置。" Foreground="{DynamicResource UiMuted}"
                                            Margin="0,8,0,0" />
                                 <ItemsControl x:Name="SavedConfigurations" Margin="0,8,0,0">
                                     <ItemsControl.ItemTemplate>
@@ -486,8 +486,8 @@
                                 </WrapPanel>
                                 <StackPanel x:Name="SharedLayoutPreview" Visibility="Collapsed">
                                     <TextBlock x:Name="SharedLayoutSummary" Style="{StaticResource UiSectionTitle}" TextWrapping="Wrap" />
-                                    <TextBlock x:Name="SharedLayoutMissingOutfits" Foreground="{StaticResource UiWarning}" TextWrapping="Wrap" />
-                                    <TextBlock x:Name="SharedLayoutScreenMapping" Foreground="{StaticResource UiMuted}" TextWrapping="Wrap" />
+                                    <TextBlock x:Name="SharedLayoutMissingOutfits" Foreground="{DynamicResource UiWarning}" TextWrapping="Wrap" />
+                                    <TextBlock x:Name="SharedLayoutScreenMapping" Foreground="{DynamicResource UiMuted}" TextWrapping="Wrap" />
                                     <TextBlock Text="匯入配置名稱" Style="{StaticResource UiSectionTitle}" Margin="0,8,0,0" />
                                     <TextBox x:Name="SharedLayoutName" AutomationProperties.Name="匯入配置名稱" MaxLength="40"
                                              MinHeight="32" VerticalContentAlignment="Center" Margin="0,0,0,4"
@@ -498,19 +498,19 @@
                                                 Style="{StaticResource UiPrimaryButton}" />
                                     </WrapPanel>
                                 </StackPanel>
-                                <TextBlock x:Name="LayoutSharingStatus" Foreground="{StaticResource UiAccent}" TextWrapping="Wrap"
+                                <TextBlock x:Name="LayoutSharingStatus" Foreground="{DynamicResource UiAccent}" TextWrapping="Wrap"
                                            AutomationProperties.LiveSetting="Polite" />
                             </StackPanel>
                         </Border>
                         <Border Style="{StaticResource UiCard}">
                             <StackPanel>
                                 <CheckBox x:Name="RememberLayout" Content="記住桌面配置" Click="RememberLayoutClick" />
-                                <TextBlock Foreground="{StaticResource UiMuted}" TextWrapping="Wrap"
+                                <TextBlock Foreground="{DynamicResource UiMuted}" TextWrapping="Wrap"
                                            Text="下次啟動時恢復小人、造型和桌面位置。" />
                                 <ItemsControl x:Name="LayoutNotices" Margin="0,8,0,0">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
-                                            <TextBlock Text="{Binding}" Foreground="{StaticResource UiWarning}" TextWrapping="Wrap" Margin="0,0,0,4" />
+                                            <TextBlock Text="{Binding}" Foreground="{DynamicResource UiWarning}" TextWrapping="Wrap" Margin="0,0,0,4" />
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
@@ -520,11 +520,11 @@
                             <StackPanel>
                                 <TextBlock Text="今日輪值" Style="{StaticResource UiSectionTitle}" />
                                 <CheckBox x:Name="RotationEnabled" Content="每天首次啟動時替主要小人選一套造型" Click="RotationEnabledClick" />
-                                <TextBlock x:Name="RotationStatusText" Foreground="{StaticResource UiWarning}" TextWrapping="Wrap" Margin="0,0,0,6" />
+                                <TextBlock x:Name="RotationStatusText" Foreground="{DynamicResource UiWarning}" TextWrapping="Wrap" Margin="0,0,0,6" />
                                 <CheckBox x:Name="FortuneAutoDisplay" Content="今日輪值成功後自動顯示一次運勢" Click="FortuneAutoDisplayClick" />
                                 <Button Content="查看今日運勢" Click="ViewTodayFortuneClick" HorizontalAlignment="Left" />
                                 <TextBlock x:Name="TodayFortuneText" Visibility="Collapsed" TextWrapping="Wrap" Margin="0,0,0,6" />
-                                <TextBlock x:Name="RotationCount" Foreground="{StaticResource UiMuted}" Margin="0,0,0,6" />
+                                <TextBlock x:Name="RotationCount" Foreground="{DynamicResource UiMuted}" Margin="0,0,0,6" />
                                 <ComboBox x:Name="RotationCharacterPicker" DisplayMemberPath="Name" SelectionChanged="RotationCharacterChanged"
                                           AutomationProperties.Name="輪值角色" />
                                 <ItemsControl x:Name="MissingRotationOutfits">
@@ -579,7 +579,7 @@
                             <Button x:Name="CancelPhotoExport" Content="取消匯出" Click="CancelPhotoExportClick"
                                     Visibility="Collapsed" />
                         </WrapPanel>
-                        <TextBlock x:Name="PhotoFormatStatus" Foreground="{StaticResource UiMuted}" TextWrapping="Wrap"
+                        <TextBlock x:Name="PhotoFormatStatus" Foreground="{DynamicResource UiMuted}" TextWrapping="Wrap"
                                    Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" />
                         <Border Style="{StaticResource UiCard}" Padding="7" Margin="0,6,0,8">
                             <Viewbox Stretch="Uniform" StretchDirection="DownOnly" MaxHeight="365">
@@ -590,7 +590,7 @@
                         </Border>
                         <ProgressBar x:Name="PhotoExportProgress" Height="6" Maximum="100" Visibility="Collapsed"
                                      Margin="0,6,0,0" AutomationProperties.Name="合照匯出進度" />
-                        <TextBlock x:Name="PhotoStatus" Foreground="{StaticResource UiMuted}" TextWrapping="Wrap"
+                        <TextBlock x:Name="PhotoStatus" Foreground="{DynamicResource UiMuted}" TextWrapping="Wrap"
                                    Margin="0,9,0,8" AutomationProperties.LiveSetting="Polite" />
                         <ItemsControl x:Name="PhotoPets">
                             <ItemsControl.ItemTemplate>
@@ -631,7 +631,7 @@
                                     <Button Content="追逐源石" Tag="Originium" Click="ChaseClick" Margin="0,0,8,0" />
                                     <Button Content="追逐理智液" Tag="Sanity" Click="ChaseClick" />
                                 </WrapPanel>
-                                <TextBlock x:Name="ChaseStatus" Style="{StaticResource UiCaption}" Foreground="{StaticResource UiAccent}"
+                                <TextBlock x:Name="ChaseStatus" Style="{StaticResource UiCaption}" Foreground="{DynamicResource UiAccent}"
                                            Margin="0,7,0,0" AutomationProperties.LiveSetting="Polite" />
                             </StackPanel>
                         </Border>
@@ -669,7 +669,7 @@
                                     </WrapPanel>
                                 </StackPanel>
                                 <Button x:Name="RaceCancel" Content="取消賽跑" HorizontalAlignment="Left" Visibility="Collapsed" Click="RaceCancelClick" />
-                                <TextBlock x:Name="RaceStatus" Style="{StaticResource UiCaption}" Foreground="{StaticResource UiAccent}"
+                                <TextBlock x:Name="RaceStatus" Style="{StaticResource UiCaption}" Foreground="{DynamicResource UiAccent}"
                                            AutomationProperties.LiveSetting="Polite" />
                             </StackPanel>
                         </Border>

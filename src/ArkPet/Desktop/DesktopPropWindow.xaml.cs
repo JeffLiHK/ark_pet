@@ -125,8 +125,8 @@ public partial class DesktopPropWindow : Window
             {
                 FurnitureFrame.CornerRadius = new CornerRadius(6);
                 FurnitureFrame.BorderThickness = new Thickness(1);
-                FurnitureFrame.BorderBrush = TryFindResource("UiLine") as Brush ?? Brushes.Gray;
-                FurnitureFrame.Background = TryFindResource("UiSurface") as Brush ?? Brushes.Transparent;
+                FurnitureFrame.SetResourceReference(Border.BorderBrushProperty, "UiLine");
+                FurnitureFrame.SetResourceReference(Border.BackgroundProperty, "UiSurface");
                 FurnitureImage.VerticalAlignment = VerticalAlignment.Center;
             }
             else

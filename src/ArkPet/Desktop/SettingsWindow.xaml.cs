@@ -78,6 +78,7 @@ internal partial class SettingsWindow : Window
         ShadowOptions.ItemsSource = effectLevels;
         OutlineOptions.SelectedIndex = settings.OutlineLevel;
         ShadowOptions.SelectedIndex = settings.ShadowLevel;
+        (settings.InterfaceTheme == PetSettings.NightInterfaceTheme ? NightThemeOption : LightThemeOption).IsChecked = true;
         FollowWindowsAppearanceCheckBox.IsChecked = settings.FollowWindowsAppearance;
         OutlineOptions.IsEnabled = ShadowOptions.IsEnabled = !settings.FollowWindowsAppearance;
         ReadStartup();
@@ -118,6 +119,8 @@ internal partial class SettingsWindow : Window
         OutlineOptions.SelectionChanged += ApplySelections;
         ShadowOptions.SelectionChanged += ApplySelections;
         FollowWindowsAppearanceCheckBox.Click += ApplySelections;
+        LightThemeOption.Checked += ApplySelections;
+        NightThemeOption.Checked += ApplySelections;
         VoiceVolume.ValueChanged += ApplySelections;
         IdleLoopsInput.LostKeyboardFocus += (_, _) => CommitIdleLoops();
         Closing += (_, _) => CommitIdleLoops();
@@ -193,6 +196,8 @@ internal partial class SettingsWindow : Window
                 OutlineLevel = OutlineOptions.SelectedIndex,
                 ShadowLevel = ShadowOptions.SelectedIndex,
                 FollowWindowsAppearance = FollowWindowsAppearanceCheckBox.IsChecked == true,
+                InterfaceTheme = NightThemeOption.IsChecked == true
+                    ? PetSettings.NightInterfaceTheme : PetSettings.LightInterfaceTheme,
                 VoiceVolumePercent = (int)VoiceVolume.Value,
                 VoiceLanguage = voice,
                 SubtitleLanguage = subtitle,

@@ -13,21 +13,21 @@
             </ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>
                 <DataTemplate>
-                    <Border BorderBrush="{StaticResource UiAccent}" BorderThickness="0,0,0,1">
-                        <Border Margin="7,4" Padding="7,4" CornerRadius="8" Background="{StaticResource UiOverlay}"
+                    <Border BorderBrush="{DynamicResource UiAccent}" BorderThickness="0,0,0,1">
+                        <Border Margin="7,4" Padding="7,4" CornerRadius="8" Background="{DynamicResource UiOverlay}"
                                 HorizontalAlignment="Left" VerticalAlignment="Bottom">
-                            <TextBlock Text="{Binding}" Foreground="{StaticResource UiText}" FontSize="13" FontWeight="SemiBold"
+                            <TextBlock Text="{Binding}" Foreground="{DynamicResource UiText}" FontSize="13" FontWeight="SemiBold"
                                        FontFamily="{StaticResource UiFont}" />
                         </Border>
                     </Border>
                 </DataTemplate>
             </ItemsControl.ItemTemplate>
         </ItemsControl>
-        <Border Width="2" HorizontalAlignment="Left" Background="{StaticResource UiAccent}" />
-        <Border Width="3" HorizontalAlignment="Right" Background="{StaticResource UiWarning}" />
-        <Border HorizontalAlignment="Center" VerticalAlignment="Top" Background="{StaticResource UiOverlay}"
-                BorderBrush="{StaticResource UiAccent}" BorderThickness="1" CornerRadius="10" Padding="15,7">
-            <TextBlock x:Name="Countdown" Foreground="{StaticResource UiText}" FontFamily="{StaticResource UiFont}"
+        <Border Width="2" HorizontalAlignment="Left" Background="{DynamicResource UiAccent}" />
+        <Border Width="3" HorizontalAlignment="Right" Background="{DynamicResource UiWarning}" />
+        <Border HorizontalAlignment="Center" VerticalAlignment="Top" Background="{DynamicResource UiOverlay}"
+                BorderBrush="{DynamicResource UiAccent}" BorderThickness="1" CornerRadius="10" Padding="15,7">
+            <TextBlock x:Name="Countdown" Foreground="{DynamicResource UiText}" FontFamily="{StaticResource UiFont}"
                        FontSize="18" FontWeight="SemiBold" />
         </Border>
     </Grid>

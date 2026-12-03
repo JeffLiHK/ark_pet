@@ -72,6 +72,7 @@ public partial class App : Application
             return;
         }
         _settings = profile.Settings;
+        ApplyInterfaceTheme(_settings.InterfaceTheme);
         ResourceCleanup.UpdateProtection(_settings);
         StartCompanionship(companionship);
         PersonalRestoreStatus = profile.Status;
@@ -558,7 +559,13 @@ public partial class App : Application
             _settings.MusicRhythmEnabled != settings.MusicRhythmEnabled ||
             _settings.FreeModeEnabled != settings.FreeModeEnabled || _settings.AutoYieldEnabled != settings.AutoYieldEnabled;
         bool furnitureChanged = _settings.Furniture != settings.Furniture || _settings.SizePercent != settings.SizePercent;
+        bool themeChanged = _settings.InterfaceTheme != settings.InterfaceTheme;
         _settings = settings;
+        if (themeChanged)
+        {
+            ApplyInterfaceTheme(settings.InterfaceTheme);
+        }
+
         if (furnitureChanged)
         {
             ConfigureFurniture();
