@@ -1,6 +1,6 @@
 # 桌面寵物程式架構
 
-以 **C#／.NET 10 LTS、WPF、透明 PNG 影格和本機 JSON** 實作單一 Windows 程序。Prototype 先用霍爾海雅和她的兩套造型驗證基建待機、摸摸、拖曳與換裝。角色和時裝由資料描述，之後加入新幹員時共用同一套顯示、互動與播放邏輯。[Prototype 功能方案](prototype-plan.md) · [.NET 支援政策](https://dotnet.microsoft.com/en-us/platform/support/policy)
+以 **C#／.NET 10 LTS、WPF、透明 PNG 影格和本機 JSON** 實作單一 Windows 程序。Prototype 先用霍爾海雅和她的兩套造型驗證基建待機、摸摸、拖曳與換裝。角色和時裝由資料描述，之後加入新幹員時共用同一套顯示、互動與播放邏輯。[使用說明](../README.md) · [.NET 支援政策](https://dotnet.microsoft.com/en-us/platform/support/policy)
 
 ## 技術選擇
 
@@ -15,19 +15,12 @@
 ```text
 docs/
 src/
-  ArkPet.Core/          net10.0
-    Assets/             角色定義、素材清單讀取
-    Animation/          影格時間與動作切換
-    Placement/          螢幕位置的座標計算
-    Settings/           設定資料與檔案存取
-  ArkPet/       net10.0-windows
+  ArkPet/               net10.0-windows
     App.xaml.cs         啟動、物件組裝、結束
     PetSession.cs       角色、時裝與顯示狀態
     Desktop/            小人視窗、滑鼠、DPI 和通知區圖示
     Wardrobe/           衣櫃與畫面狀態
-    Media/              PNG 解碼與畫面更新
-tests/
-  ArkPet.Core.Tests/    MSTest，純 C# 邏輯與本機檔案測試
+    Media/              素材、動畫、配音與影像處理
 ```
 
 ```mermaid
@@ -39,10 +32,9 @@ flowchart LR
     Session --> Settings["本機設定檔"]
 ```
 
-- **`ArkPet.Core`** 以 C# 紀錄型別表示 `CharacterPack`、`OutfitDefinition`、`AnimationClip` 和 `PetSettings`。角色清單讀取、動畫時間計算及螢幕位置換算可在一般測試程序驗證。核心相依於 .NET 標準函式庫。
 - **`ArkPet`** 將透明視窗和滑鼠輸入放在 `Desktop`、換裝畫面放在 `Wardrobe`、PNG 解碼和畫面更新放在 `Media`。Win32 呼叫集中在 `Desktop`，XAML 的事件處理只轉交操作或更新畫面。
 - **`PetSession`** 是桌面層唯一變更當前角色、已套用時裝和可見狀態的地方。視窗與通知區呼叫同一個工作階段，衣櫃依它顯示時裝與載入進度。`App.xaml.cs` 建立相依物件並管理啟動與退出。方法使用具體動詞和參數，註解用來解釋 DPI、焦點或執行緒等容易誤解的行為。
-- 實作時以 `ArkPet.slnx` 管理方案，用 `global.json` 記錄 .NET 10 SDK 版本並允許同版本帶的修補更新，開啟 Nullable。UI 依賴方向固定為 `ArkPet → ArkPet.Core`。
+- 實作時以 `ArkPet.slnx` 管理方案，用 `global.json` 記錄 .NET 10 SDK 版本並允許同版本帶的修補更新，開啟 Nullable。
 
 ## 桌面互動與動畫
 
@@ -180,7 +172,6 @@ python scripts/ImportFurnitureAssets.py
 
 ```powershell
 dotnet build ArkPet.slnx -c Release
-dotnet test tests/ArkPet.Core.Tests/ArkPet.Core.Tests.csproj -c Release --no-build
 dotnet run --project src/ArkPet/ArkPet.csproj -c Release --no-build
 ```
 
@@ -188,7 +179,7 @@ dotnet run --project src/ArkPet/ArkPet.csproj -c Release --no-build
 
 ### 實作與測試
 
-案例、實機步驟與記錄方式見 [自動化測試與 Prototype 驗收](testing-and-acceptance.md)。
+案例、實機步驟與記錄方式見 [測試與驗收](testing-and-acceptance.md)。
 
 1. **先完成桌面框架。** 用幾何圖形影格驗證穿透點擊、焦點、快點和拖曳、跨螢幕 DPI、置頂、隱藏與叫回。幾何圖形只用於開發測試，第一位實際角色是霍爾海雅。
 2. **接入角色資料和播放。** 先驗收霍爾海雅預設造型，再載入「歷世流風」。確認同一套程式可依兩組資料切換，並在深色和淺色桌布上檢查透明邊緣。測試可選素材損毀、待機影格缺檔、連續換裝和換裝同時跨 DPI。
