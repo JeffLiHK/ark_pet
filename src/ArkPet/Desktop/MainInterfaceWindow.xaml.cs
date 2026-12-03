@@ -402,6 +402,23 @@ internal partial class MainInterfaceWindow : Window
         ConfigurationStatus.Text = error ?? $"已儲存「{name}」。";
     }
 
+    private void DeleteConfigurationClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: DesktopConfiguration configuration } ||
+            MessageBox.Show(this, $"要刪除已儲存的「{configuration.Name}」配置嗎？", "刪除小人配置",
+                MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        string? error = _app.DeleteDesktopConfiguration(configuration);
+        if (error is null)
+        {
+            RefreshLayoutPage();
+        }
+        ConfigurationStatus.Text = error ?? $"已刪除「{configuration.Name}」。";
+    }
+
     private async void ApplyConfigurationClick(object sender, RoutedEventArgs e)
     {
         if (sender is Button { DataContext: DesktopConfiguration configuration })

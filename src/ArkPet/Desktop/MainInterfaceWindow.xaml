@@ -519,6 +519,9 @@
                                                 <TextBlock Text="{Binding Name}" TextWrapping="Wrap" VerticalAlignment="Center"
                                                            Margin="0,0,8,4" />
                                                 <WrapPanel Grid.Column="1">
+                                                    <Button Content="刪除" Click="DeleteConfigurationClick" Margin="0,0,6,0"
+                                                            AutomationProperties.Name="{Binding Name, StringFormat=刪除 {0}}"
+                                                            Style="{StaticResource UiDangerButton}" />
                                                     <Button Content="匯出" Click="ExportConfigurationClick"
                                                             AutomationProperties.Name="{Binding Name, StringFormat=匯出 {0}}" />
                                                     <Button Content="套用" Click="ApplyConfigurationClick"

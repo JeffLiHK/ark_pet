@@ -264,10 +264,25 @@ public partial class App
             return error;
         }
 
-        PetSettings settings = _settings with
+        return SaveDesktopConfigurations(
+            [.. _settings.DesktopConfigurations, configuration with { Name = configuration.Name.Trim() }]);
+    }
+
+    internal string? DeleteDesktopConfiguration(DesktopConfiguration configuration)
+    {
+        DesktopConfiguration[] remaining = _settings.DesktopConfigurations
+            .Where(saved => !ReferenceEquals(saved, configuration)).ToArray();
+        if (remaining.Length == _settings.DesktopConfigurations.Length)
         {
-            DesktopConfigurations = [.. _settings.DesktopConfigurations, configuration with { Name = configuration.Name.Trim() }]
-        };
+            return "找不到要刪除的配置。";
+        }
+
+        return SaveDesktopConfigurations(remaining);
+    }
+
+    private string? SaveDesktopConfigurations(DesktopConfiguration[] configurations)
+    {
+        PetSettings settings = _settings with { DesktopConfigurations = configurations };
         if (!_settingsStore.TrySave(settings))
         {
             return "無法寫入設定檔，請稍後再試。";
