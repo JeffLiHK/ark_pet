@@ -49,20 +49,16 @@ ArkPet 是以 C# / .NET 10 WPF 開發的 Windows 桌面寵物。桌面功能可�
 ### 程式發佈（`JeffLiHK/ark_pet`）
 
 1. 將 `src/ArkPet/ArkPet.csproj` 的 `<Version>` 設為對應的三碼版本（例如 `v2.1` 對應 `2.1.0`）。審查與上一版的差異，按路徑暫存、提交並推送 commit 與 tag 至 `origin`，確認遠端 tag 指向目標 commit。
-2. 確認符合內嵌 [Spine Runtime](https://github.com/EsotericSoftware/spine-runtimes/blob/8b4844bd4b193ba9e54487ed397a777993cbad56/LICENSE) 與 FFmpeg 授權規範後打包：
+2. 確認符合內嵌 [Spine Runtime](https://github.com/EsotericSoftware/spine-runtimes/blob/8b4844bd4b193ba9e54487ed397a777993cbad56/LICENSE) 與 FFmpeg 授權規範後打包（產生 `ArkPet-win-x64.zip` 與 `release-manifest.json`）：
 
 ```powershell
-$programVersion = '<X.Y.Z>'
-$programOutput = "artifacts/program-v$programVersion"
-dotnet publish src/ArkPet/ArkPet.csproj -c Release -r win-x64 --self-contained true -o "$programOutput/publish"
-if ($LASTEXITCODE -ne 0) { throw '程式本體打包失敗。' }
-Compress-Archive -Path "$programOutput/publish/*" -DestinationPath "$programOutput/ArkPet-win-x64.zip"
+pwsh -File scripts/BuildProgramRelease.ps1 -Version '<X.Y.Z>'
 ```
 
-3. 檢查 `data/ArkPet.dll` 的組件版本，確認 `ArkPet-win-x64.zip` 根目錄僅含 `ArkPet.exe`、`data/` 與 `resource/`（不含隨附角色素材或 `local-data/`），並記錄 SHA-256。
-4. 建立公開穩定 Release：
-   `gh release create <tag> <zip> --repo JeffLiHK/ark_pet --verify-tag --latest --title <title> --notes-file <file>`
-5. 查詢 `https://api.github.com/repos/JeffLiHK/ark_pet/releases/latest`，核對標籤、下載檔與 SHA-256，並確認舊版能偵測更新且在程式內更新後保留本機資料。
+3. 檢查 `data/ArkPet.dll` 的組件版本，確認 `ArkPet-win-x64.zip` 根目錄僅含 `ArkPet.exe`、`data/` 與 `resource/`（不含隨附角色素材或 `local-data/`），並記錄兩個檔案的 SHA-256。
+4. 建立公開穩定 Release（同時附上 ZIP 與 `release-manifest.json`，讓用戶端透過 `releases/latest/download/release-manifest.json` 檢查更新而不受匿名 API 限流影響）：
+   `gh release create <tag> <zip> <release-manifest> --repo JeffLiHK/ark_pet --verify-tag --latest --title <title> --notes-file <file>`
+5. 驗證 `https://github.com/JeffLiHK/ark_pet/releases/latest/download/release-manifest.json` 與 `https://api.github.com/repos/JeffLiHK/ark_pet/releases/latest`，核對標籤、下載檔與 SHA-256，並確認舊版能偵測更新且在程式內更新後保留本機資料。
 
 ### 美術資源發佈（`JeffLiHK/ark_pet_assets`）
 
@@ -78,11 +74,11 @@ pwsh -File scripts/BuildArtworkAssetRelease.ps1 -AssetVersion '<X.Y.Z>' -MinAppV
 - `ArtPet-assets.zip`：角色模型、立繪、圖片、圖示及日文與繁體中文字幕。
 - `ArtPet-voice-ja.zip`：日語配音。
 - `ArtPet-voice-zh-CN.zip`：普通話配音。
-- `assets-manifest.json`：資源版本、格式版本與最低程式版本。
+- `assets-manifest.json`：資源版本、格式版本、最低程式版本，以及各 ZIP 的檔案大小與 SHA-256 雜湊（供用戶端直接透過 `releases/latest/download/assets-manifest.json` 檢查更新）。
 
 3. 在 `JeffLiHK/ark_pet_assets` 建立並推送 `vX.Y.Z` tag，附上四個檔案建立公開穩定 Release：
    `gh release create <tag> <models-zip> <ja-zip> <zh-CN-zip> <manifest> --repo JeffLiHK/ark_pet_assets --verify-tag --latest --title <title> --notes-file <file>`
-4. 查詢 `https://api.github.com/repos/JeffLiHK/ark_pet_assets/releases/latest` 驗證四個檔案的下載與 SHA-256。以乾淨的相容版本驗證「更新全部模型」、衣櫃套用、手動建置／刪除影格、普通話配音獨立下載與刪除，並確認低於最低程式版本的客戶端會拒絕下載。
+4. 驗證 `https://github.com/JeffLiHK/ark_pet_assets/releases/latest/download/assets-manifest.json` 與 `https://api.github.com/repos/JeffLiHK/ark_pet_assets/releases/latest`，核對四個檔案的下載與 SHA-256。以乾淨的相容版本驗證「更新全部模型」、衣櫃套用、手動建置／刪除影格、普通話配音獨立下載與刪除，並確認低於最低程式版本的客戶端會拒絕下載。
 
 ### GitHub Actions 備援
 

@@ -20,6 +20,7 @@ internal static class ReleaseUpdater
 {
     private const string Repository = "JeffLiHK/ark_pet";
     private const string AssetName = "ArkPet-win-x64.zip";
+    internal const string ManifestName = "release-manifest.json";
     internal const string ExecutableName = "ArkPet.exe";
 
     internal static Version CurrentVersion { get; } = typeof(ReleaseUpdater).Assembly.GetName().Version!;
@@ -30,7 +31,7 @@ internal static class ReleaseUpdater
 
     internal static async Task<ReleaseCheck> CheckAsync(CancellationToken token)
     {
-        GitHubRelease? release = await GitHubReleaseSource.GetLatestAsync(Repository, token, AssetName);
+        GitHubRelease? release = await GitHubReleaseSource.GetLatestAsync(Repository, ManifestName, token, AssetName);
         if (release is null)
         {
             return new(null, "GitHub 目前沒有可公開讀取的正式發行版本。");

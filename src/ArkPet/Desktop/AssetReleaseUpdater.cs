@@ -36,8 +36,8 @@ internal static class AssetReleaseUpdater
 
     internal static async Task<AssetReleaseCheck> CheckAsync(AssetInstallation? running, CancellationToken token)
     {
-        GitHubRelease? release = await GitHubReleaseSource.GetLatestAsync(Repository, token,
-            ManagedCharacterAssets.ManifestName, ArchiveName, LegacyArchiveName, VoiceArchiveName(PetSettings.Japanese));
+        GitHubRelease? release = await GitHubReleaseSource.GetLatestAsync(Repository, ManagedCharacterAssets.ManifestName,
+            token, ManagedCharacterAssets.ManifestName, ArchiveName, LegacyArchiveName, VoiceArchiveName(PetSettings.Japanese));
         if (release is null)
         {
             return new(null, "GitHub 目前沒有可下載的資源。");
@@ -59,16 +59,13 @@ internal static class AssetReleaseUpdater
             return new(null, "已是最新資源。");
         }
 
-        if (GitHubReleaseSource.FindPackage(Repository, release, ManagedCharacterAssets.ManifestName) is not { Size: <= 16 * 1024 } metadata)
+        AssetReleaseManifest? manifest;
+        if (!HasManifest(release))
         {
             return new(null, "GitHub 尚未提供可驗證的資源包和版本清單。");
         }
 
-        using var contents = new MemoryStream();
-        await GitHubReleaseSource.DownloadAsync(metadata, contents, token);
-        contents.Position = 0;
-        AssetReleaseManifest? manifest = await JsonSerializer.DeserializeAsync<AssetReleaseManifest>(
-            contents, ManagedCharacterAssets.JsonOptions, token);
+        manifest = await ReadManifestAsync(release, token);
         if (manifest is not { IsValid: true } || manifest.AssetVersion != version)
         {
             return new(null, "資源版本清單與 GitHub 發行版本不符。");
@@ -182,11 +179,11 @@ internal static class AssetReleaseUpdater
         await InstallGate.WaitAsync(token);
         try
         {
-            GitHubRelease? release = await GitHubReleaseSource.GetLatestAsync(Repository, token,
-                ManagedCharacterAssets.ManifestName, VoiceArchiveName(language));
+            GitHubRelease? release = await GitHubReleaseSource.GetLatestAsync(Repository, ManagedCharacterAssets.ManifestName,
+                token, ManagedCharacterAssets.ManifestName, VoiceArchiveName(language));
             if (release is null || release.Tag is not { Length: > 1 } tag || tag[0] != 'v' ||
                 !Version.TryParse(tag[1..], out Version? version) || !AssetReleaseManifest.IsReleaseVersion(version) ||
-                GitHubReleaseSource.FindPackage(Repository, release, ManagedCharacterAssets.ManifestName) is not { Size: <= 16 * 1024 } metadata ||
+                !HasManifest(release) ||
                 FindVoicePackage(release, language) is not { } package)
             {
                 throw new InvalidDataException("GitHub 尚未提供可驗證的獨立配音包。");
@@ -197,10 +194,7 @@ internal static class AssetReleaseUpdater
                 return (installed.Version, true);
             }
 
-            using var contents = new MemoryStream();
-            await GitHubReleaseSource.DownloadAsync(metadata, contents, token);
-            contents.Position = 0;
-            var manifest = await JsonSerializer.DeserializeAsync<AssetReleaseManifest>(contents, ManagedCharacterAssets.JsonOptions, token);
+            AssetReleaseManifest? manifest = await ReadManifestAsync(release, token);
             if (manifest is not { IsValid: true, HasSplitResources: true } || manifest.AssetVersion != version ||
                 !manifest.Supports(ReleaseUpdater.CurrentVersion))
             {
@@ -227,6 +221,31 @@ internal static class AssetReleaseUpdater
         {
             InstallGate.Release();
         }
+    }
+
+    private static bool HasManifest(GitHubRelease release) =>
+        release.ManifestBytes is { Length: > 0 and <= GitHubReleaseSource.MaxManifestSize } ||
+        GitHubReleaseSource.FindPackage(Repository, release, ManagedCharacterAssets.ManifestName) is
+            { Size: <= GitHubReleaseSource.MaxManifestSize };
+
+    private static async Task<AssetReleaseManifest?> ReadManifestAsync(GitHubRelease release, CancellationToken token)
+    {
+        if (release.ManifestBytes is { Length: > 0 and <= GitHubReleaseSource.MaxManifestSize } bytes)
+        {
+            return JsonSerializer.Deserialize<AssetReleaseManifest>(bytes, ManagedCharacterAssets.JsonOptions);
+        }
+
+        if (GitHubReleaseSource.FindPackage(Repository, release, ManagedCharacterAssets.ManifestName) is not
+            { Size: <= GitHubReleaseSource.MaxManifestSize } metadata)
+        {
+            return null;
+        }
+
+        using var contents = new MemoryStream();
+        await GitHubReleaseSource.DownloadAsync(metadata, contents, token);
+        contents.Position = 0;
+        return await JsonSerializer.DeserializeAsync<AssetReleaseManifest>(
+            contents, ManagedCharacterAssets.JsonOptions, token);
     }
 
     private static ReleasePackage? FindVoicePackage(GitHubRelease release, string language) =>

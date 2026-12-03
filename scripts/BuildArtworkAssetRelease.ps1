@@ -1,4 +1,4 @@
-#Requires -Version 7
+﻿#Requires -Version 7
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)]
@@ -242,12 +242,25 @@ try {
         }
     }
 
+    $manifestAssets = @(
+        foreach ($zipPath in (@($archivePath) + @($voicePaths.Values))) {
+            $zipItem = Get-Item -LiteralPath $zipPath
+            $zipHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $zipPath).Hash.ToLowerInvariant()
+            [ordered]@{
+                name = $zipItem.Name
+                size = [int64]$zipItem.Length
+                digest = "sha256:$zipHash"
+            }
+        }
+    )
+
     [ordered]@{
         packId = 'artpet'
         assetVersion = $AssetVersion
         schemaVersion = $(if ($hasEnemies -or $characters.Count -gt 1024) { 6 } else { 5 })
         minAppVersion = $MinAppVersion
-    } | ConvertTo-Json | Set-Content -LiteralPath $manifestPath -Encoding utf8NoBOM
+        assets = $manifestAssets
+    } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $manifestPath -Encoding utf8NoBOM
 
     [IO.Directory]::Move($result, $output)
 } finally {
