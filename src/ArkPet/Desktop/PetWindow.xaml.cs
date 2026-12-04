@@ -83,6 +83,7 @@ public partial class PetWindow : Window
         IsVisibleChanged += UpdateVisibility;
 
         ApplySettings(Settings);
+        _player.SetMovementModes(WalkEnabled, Settings.PhysicsModeEnabled);
     }
 
     private PetSettings Settings { get; set; } = new();

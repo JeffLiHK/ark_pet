@@ -41,9 +41,9 @@ internal sealed record PetSettings
     public int AnimationFps { get; init; } = DefaultAnimationFps;
     public int IdleLoopsPerAction { get; init; } = DefaultIdleLoopsPerAction;
     public bool InteractionEnabled { get; init; } = true;
-    public bool FreeModeEnabled { get; init; }
+    public bool FreeModeEnabled { get; init; } = true;
     public bool CrossDisplayPortalsEnabled { get; init; }
-    public bool PhysicsModeEnabled { get; init; }
+    public bool PhysicsModeEnabled { get; init; } = true;
     public bool AutoYieldEnabled { get; init; }
     public int CursorCompanionMinutes { get; init; }
     public Desktop.AvoidanceAction FullScreenAvoidance { get; init; }
