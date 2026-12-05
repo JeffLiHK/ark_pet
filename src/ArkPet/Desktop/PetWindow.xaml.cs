@@ -67,12 +67,14 @@ public partial class PetWindow : Window
         _portalArtwork = portalArtwork;
         InitializeComponent();
         _player = new FramePlayer(CharacterImage, Breeze);
+        _player.ManualActionChanged += NotifyManualActionChanged;
         _voice = new PetVoicePlayer(SetVoiceSubtitle, voiceRoot);
         ContextMenu.Opened += (_, _) =>
         {
             CancelPortalTrip();
             PauseRoaming();
             ClearMusicRhythm();
+            RefreshManualActionMenu();
         };
         ConfigurePinMenu(PinWindowItem);
         VoiceBubble.CustomPopupPlacementCallback = PlaceVoiceBubble;
@@ -340,14 +342,17 @@ public partial class PetWindow : Window
 
     internal void SetVisibilityPreference(bool visible)
     {
-        if (visible)
+        if (visible && HasOutfit)
         {
             ShowPet();
             return;
         }
 
-        WantsVisible = false;
-        EndAutoYield(restore: true);
+        WantsVisible = visible;
+        if (!visible)
+        {
+            EndAutoYield(restore: true);
+        }
         ApplyPetVisibility();
         DesktopStateChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -366,17 +371,39 @@ public partial class PetWindow : Window
         NativeMethods.SetPassiveInput(_handle, !EffectiveInteractionEnabled);
         if (resetPosition)
         {
-            EndDesktopActivity(restore: false);
-            BreakStack();
-            ClearWindowPin();
-            _atPrimaryCorner = true;
-            ResetPhysicsPosition();
-            RefreshRoaming();
-            RecoverPlacement();
+            ResetPrimaryCornerPlacement();
         }
 
         ApplyPetVisibility(bringForward: true);
         DesktopStateChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    internal void MoveToPrimaryCorner()
+    {
+        if (HasOutfit)
+        {
+            new WindowInteropHelper(this).EnsureHandle();
+        }
+
+        StopGesture();
+        PauseRoaming();
+        ResetPrimaryCornerPlacement();
+        ApplyPetVisibility();
+        DesktopStateChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void ResetPrimaryCornerPlacement()
+    {
+        EndDesktopActivity(restore: false);
+        BreakStack();
+        EndScreenEdgeActivity(restore: false);
+        ClearWindowPin();
+        EndAutoYield(restore: false);
+        CancelGoalWalk();
+        _atPrimaryCorner = true;
+        ResetPhysicsPosition();
+        RefreshRoaming();
+        RecoverPlacement();
     }
 
     private void ApplyPetVisibility(bool bringForward = false)
@@ -423,6 +450,7 @@ public partial class PetWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        _player.ManualActionChanged -= NotifyManualActionChanged;
         EndDesktopActivity(restore: false);
         ClearWindowPin();
         StopGesture();

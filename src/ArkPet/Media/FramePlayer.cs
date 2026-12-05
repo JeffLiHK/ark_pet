@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Media;
@@ -35,6 +36,9 @@ internal sealed class FramePlayer
     private long _elapsedSourceFrames;
     private long? _breezeStarted;
     private bool _playingTouch;
+    private bool _playingManualInteraction;
+    private bool _suspendManualAction;
+    private ManualPetAction _manualAction;
     private RoamingAction _roamingAction;
     private bool _freeMode;
     private bool _physicsMode;
@@ -50,10 +54,15 @@ internal sealed class FramePlayer
     }
 
     internal bool HasOutfit => _outfit is not null;
+    internal bool HasManualLoop => _manualAction != ManualPetAction.Free;
+    private bool IsManualLoopActive => HasManualLoop && !_suspendManualAction;
+    internal ManualPetAction SelectedManualAction => _playingManualInteraction
+        ? ManualPetAction.Interact : _manualAction;
+    internal event EventHandler? ManualActionChanged;
     internal Point? HeadTop => _clip?.HeadTop ?? _outfit?.Idle.HeadTop;
     internal bool HasTouchAnimation => _outfit?.Touch is not null;
     internal bool HasBattleAnimation => _outfit is { Attack: not null } or { Skill: not null };
-    internal bool IsPlayingBattle => _playingTouch && _clip is not null &&
+    internal bool IsPlayingBattle => _playingTouch && !_playingManualInteraction && _clip is not null &&
         (ReferenceEquals(_clip, _outfit?.Attack) || ReferenceEquals(_clip, _outfit?.Skill));
     internal bool CanWalk => _outfit?.Move is not null;
     internal bool CanSleep => _outfit?.Sleep is not null;
@@ -74,7 +83,7 @@ internal sealed class FramePlayer
             }
 
             _idleLoopsPerAction = value;
-            if (_clip is { } clip && !_playingTouch && !_freeMode && !_physicsMode)
+            if (_clip is { } clip && !_playingTouch && !IsManualLoopActive && !_freeMode && !_physicsMode)
             {
                 long completedLoops = _elapsedSourceFrames / clip.Frames.Length;
                 _nextIdleChoiceLoop = completedLoops + PickIdleLoopCount();
@@ -91,8 +100,81 @@ internal sealed class FramePlayer
             _idleClipIndex = 0;
             if (!_playingTouch && _clip is not null)
             {
-                BeginClip(outfit.Idle, playingTouch: false, Stopwatch.GetTimestamp());
+                BeginClip(GetManualClip(outfit) ?? outfit.Idle, playingTouch: false, Stopwatch.GetTimestamp());
             }
+        }
+    }
+
+    internal bool SupportsManualAction(ManualPetAction action) =>
+        _outfit is { } outfit && PetActionOption.GetClip(outfit, action) is not null;
+
+    internal IEnumerable<PetActionOption> ManualActions => _outfit is { } outfit
+        ? PetActionOption.ForOutfit(outfit, includeFree: true) : [];
+
+    internal void SetManualLoop(ManualPetAction action)
+    {
+        ManualPetAction previous = SelectedManualAction;
+        if (previous == action)
+        {
+            return;
+        }
+
+        _manualAction = action;
+        _idleClipIndex = 0;
+        if (_clip is not null && _outfit is { } outfit)
+        {
+            FrameClip clip = GetRestingClip(outfit);
+            if (_playingTouch || !ReferenceEquals(_clip, clip))
+            {
+                BeginClip(clip, playingTouch: false, Stopwatch.GetTimestamp());
+            }
+        }
+        NotifyManualActionChanged(previous);
+    }
+
+    internal bool PlayManualInteraction()
+    {
+        if (_clip is null || _outfit?.Touch is not { } touch)
+        {
+            return false;
+        }
+        if (_playingManualInteraction)
+        {
+            return true;
+        }
+
+        ManualPetAction previous = SelectedManualAction;
+        BeginClip(touch, playingTouch: true, Stopwatch.GetTimestamp(), manualInteraction: true);
+        NotifyManualActionChanged(previous);
+        return true;
+    }
+
+    internal void SuspendManualAction(bool suspended)
+    {
+        if (_suspendManualAction == suspended)
+        {
+            return;
+        }
+
+        ManualPetAction previous = SelectedManualAction;
+        _suspendManualAction = suspended;
+        if ((HasManualLoop || _playingManualInteraction) &&
+            _clip is not null && _outfit is { } outfit && (!_playingTouch || _playingManualInteraction))
+        {
+            FrameClip clip = GetRestingClip(outfit);
+            if (_playingManualInteraction || !ReferenceEquals(_clip, clip))
+            {
+                BeginClip(clip, playingTouch: false, Stopwatch.GetTimestamp());
+            }
+        }
+        NotifyManualActionChanged(previous);
+    }
+
+    private void NotifyManualActionChanged(ManualPetAction previous)
+    {
+        if (SelectedManualAction != previous)
+        {
+            ManualActionChanged?.Invoke(this, EventArgs.Empty);
         }
     }
 
@@ -112,13 +194,16 @@ internal sealed class FramePlayer
         }
     }
 
-    private FrameClip GetRestingClip(LoadedOutfit outfit) => _roamingAction switch
+    private FrameClip? GetManualClip(LoadedOutfit outfit) => IsManualLoopActive
+        ? PetActionOption.GetClip(outfit, _manualAction) : null;
+
+    private FrameClip GetRestingClip(LoadedOutfit outfit) => GetManualClip(outfit) ?? (_roamingAction switch
     {
         RoamingAction.Walk => outfit.Move ?? outfit.Idle,
         RoamingAction.Sleep => outfit.Sleep ?? outfit.Sit ?? outfit.Idle,
         RoamingAction.Sit => outfit.Sit ?? outfit.Idle,
         _ => outfit.IdleClips[_idleClipIndex]
-    };
+    });
 
     internal void CancelReaction()
     {
@@ -126,15 +211,22 @@ internal sealed class FramePlayer
         _breeze.Opacity = 0;
         if (_playingTouch)
         {
+            ManualPetAction previous = SelectedManualAction;
             StopAnimation();
             Start();
+            NotifyManualActionChanged(previous);
         }
     }
 
     internal void SetOutfit(LoadedOutfit outfit, bool visible)
     {
-        Stop();
+        ManualPetAction previous = SelectedManualAction;
+        StopPlayback();
         _outfit = outfit;
+        if (!SupportsManualAction(_manualAction))
+        {
+            _manualAction = ManualPetAction.Free;
+        }
         _idleClipIndex = 0;
         if (visible)
         {
@@ -144,6 +236,7 @@ internal sealed class FramePlayer
         {
             _image.ShowFrame(outfit.Idle.Frames[0]);
         }
+        NotifyManualActionChanged(previous);
     }
 
     internal void Start()
@@ -151,12 +244,19 @@ internal sealed class FramePlayer
         if (_clip is null && _outfit is { } outfit)
         {
             _idleClipIndex = 0;
-            BeginClip(outfit.Idle, playingTouch: false, Stopwatch.GetTimestamp());
+            BeginClip(GetRestingClip(outfit), playingTouch: false, Stopwatch.GetTimestamp());
             CompositionTarget.Rendering += UpdateFrame;
         }
     }
 
     internal void Stop()
+    {
+        ManualPetAction previous = SelectedManualAction;
+        StopPlayback();
+        NotifyManualActionChanged(previous);
+    }
+
+    private void StopPlayback()
     {
         StopAnimation();
         _spine?.Dispose();
@@ -175,6 +275,7 @@ internal sealed class FramePlayer
         _lastRenderingTime = null;
         _transition = null;
         _playingTouch = false;
+        _playingManualInteraction = false;
         _roamingAction = RoamingAction.Idle;
         _breezeStarted = null;
         _breeze.Opacity = 0;
@@ -220,7 +321,8 @@ internal sealed class FramePlayer
         }
     }
 
-    private void BeginClip(FrameClip clip, bool playingTouch, long now, TimeSpan? renderingTime = null)
+    private void BeginClip(FrameClip clip, bool playingTouch, long now, TimeSpan? renderingTime = null,
+        bool manualInteraction = false)
     {
         if (_clip is { } previous && _image.Frame is { } displayed)
         {
@@ -240,6 +342,7 @@ internal sealed class FramePlayer
         _clip = clip;
         _index = 0;
         _playingTouch = playingTouch;
+        _playingManualInteraction = manualInteraction;
         _clipRenderingStart = renderingTime;
         _clipStartedAt = now;
         _elapsedSourceFrames = 0;
@@ -288,11 +391,14 @@ internal sealed class FramePlayer
         int frameCount = clip.Frames.Length;
         if (_playingTouch && _elapsedSourceFrames >= frameCount)
         {
+            ManualPetAction previous = SelectedManualAction;
             BeginClip(GetRestingClip(outfit), playingTouch: false, now, renderingTime);
+            NotifyManualActionChanged(previous);
             return;
         }
 
-        if (!_playingTouch && !_physicsMode && !_freeMode && _roamingAction == RoamingAction.Idle && outfit.IdleClips.Count > 1 &&
+        if (!_playingTouch && !IsManualLoopActive && !_physicsMode && !_freeMode &&
+            _roamingAction == RoamingAction.Idle && outfit.IdleClips.Count > 1 &&
             _elapsedSourceFrames >= frameCount * _nextIdleChoiceLoop)
         {
             // The default idle has two entries in the draw. Every clip can repeat.

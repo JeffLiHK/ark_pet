@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Linq;
 using System.Windows.Forms;
 using System.Windows.Media.Imaging;
 
@@ -32,24 +33,22 @@ internal sealed class TrayIcon : IDisposable
             _fallbackImage = CharacterIcon.ToTrayIcon(appIcon);
         }
 
-        var visibilityItem = new ToolStripMenuItem();
-        visibilityItem.Click += (_, _) =>
+        var showAllItem = new ToolStripMenuItem("顯示全部小人");
+        showAllItem.Click += (_, _) => SetAllVisibility(getPets(), visible: true);
+        var hideAllItem = new ToolStripMenuItem("隱藏全部小人");
+        hideAllItem.Click += (_, _) => SetAllVisibility(getPets(), visible: false);
+
+        var resetItem = new ToolStripMenuItem("移回主螢幕右下角");
+        resetItem.Click += (_, _) =>
         {
-            if (pet.WantsVisible)
+            foreach (TrayPet target in getPets().ToArray())
             {
-                pet.SetVisibilityPreference(false);
-            }
-            else
-            {
-                pet.ShowPet();
+                target.Window.MoveToPrimaryCorner();
             }
         };
 
-        var resetItem = new ToolStripMenuItem("移回主螢幕右下角");
-        resetItem.Click += (_, _) => pet.ShowPet(resetPosition: true);
-
-        var topmostItem = new ToolStripMenuItem("置頂");
-        topmostItem.Click += (_, _) => pet.Topmost = !pet.Topmost;
+        var topmostItem = new ToolStripMenuItem();
+        topmostItem.Click += (_, _) => ToggleAllTopmost(getPets());
 
         var exitItem = new ToolStripMenuItem("結束程式");
         exitItem.Click += (_, _) => exit();
@@ -76,18 +75,21 @@ internal sealed class TrayIcon : IDisposable
         chaseItem.DropDownItems.Add("理智液", null, (_, _) => chase(TreatKind.Sanity));
         var stopChaseItem = new ToolStripMenuItem("結束追逐", null, (_, _) => stopChase());
         var furnitureItem = new ToolStripMenuItem("桌面家具…", null, (_, _) => openFurniture());
-        _menu.Items.AddRange([settingsItem, new ToolStripSeparator(), visibilityItem, topmostItem, resetItem,
+        _menu.Items.AddRange([settingsItem, new ToolStripSeparator(), showAllItem, hideAllItem, topmostItem, resetItem,
             new ToolStripSeparator(), addPetItem, petsItem, foodItem, chaseItem, stopChaseItem, furnitureItem, new ToolStripSeparator(), exitItem]);
         _menu.Opening += (_, _) =>
         {
-            visibilityItem.Text = pet.WantsVisible ? "隱藏小人" : "顯示小人";
-            visibilityItem.Enabled = pet.HasOutfit;
-            resetItem.Enabled = pet.HasOutfit;
+            TrayPet[] targets = getPets().ToArray();
+            showAllItem.Enabled = targets.Any(target => !target.Window.WantsVisible);
+            hideAllItem.Enabled = targets.Any(target => target.Window.WantsVisible);
+            resetItem.Enabled = targets.Length > 0;
             addPetItem.Enabled = pet.HasOutfit;
-            topmostItem.Checked = pet.Topmost;
+            topmostItem.Enabled = targets.Length > 0;
+            topmostItem.Checked = targets.Length > 0 && targets.All(target => target.Window.Topmost);
+            topmostItem.Text = topmostItem.Checked ? "取消全部置頂" : "全部置頂";
             chaseItem.Visible = !isChasing();
             stopChaseItem.Visible = isChasing();
-            RefreshPetMenu(petsItem, getPets());
+            RefreshPetMenu(petsItem, targets);
         };
 
         _icon = new NotifyIcon { Text = "ArkPet", ContextMenuStrip = _menu };
@@ -100,6 +102,27 @@ internal sealed class TrayIcon : IDisposable
                 openMain();
             }
         };
+    }
+
+    private static void SetAllVisibility(IEnumerable<TrayPet> pets, bool visible)
+    {
+        foreach (TrayPet target in pets.ToArray())
+        {
+            if (target.Window.WantsVisible != visible)
+            {
+                target.Window.SetVisibilityPreference(visible);
+            }
+        }
+    }
+
+    private static void ToggleAllTopmost(IEnumerable<TrayPet> pets)
+    {
+        TrayPet[] targets = pets.ToArray();
+        bool topmost = targets.Any(target => !target.Window.Topmost);
+        foreach (TrayPet target in targets)
+        {
+            target.Window.Topmost = topmost;
+        }
     }
 
     private static void RefreshPetMenu(ToolStripMenuItem menu, IEnumerable<TrayPet> pets)
@@ -115,16 +138,7 @@ internal sealed class TrayIcon : IDisposable
         {
             var entry = new ToolStripMenuItem(pet.Name);
             entry.DropDownItems.Add(pet.Window.WantsVisible ? "隱藏" : "顯示", null, (_, _) =>
-            {
-                if (pet.Window.WantsVisible)
-                {
-                    pet.Window.SetVisibilityPreference(false);
-                }
-                else
-                {
-                    pet.Window.ShowPet();
-                }
-            });
+                pet.Window.SetVisibilityPreference(!pet.Window.WantsVisible));
             if (pet.OpenWardrobe is { } open)
             {
                 entry.DropDownItems.Add("衣櫃…", null, (_, _) => open());

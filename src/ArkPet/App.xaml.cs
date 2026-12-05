@@ -279,6 +279,7 @@ public partial class App : Application
             _mainInterface?.Refresh();
             ScheduleDesktopSave();
         };
+        window.ManualActionChanged += (_, _) => _mainInterface?.RefreshManualAction(pet);
         window.LocationChanged += (_, _) => ScheduleDesktopSave();
         window.VoicePlayed += RecordVoice;
         window.BattleEasterEggChanged += (_, _) => ConfigureDesktopAutomation();

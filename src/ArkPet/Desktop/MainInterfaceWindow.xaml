@@ -322,8 +322,9 @@
                                             <TextBlock Text="{Binding SlotLabel}" Style="{StaticResource PetStatus}" Margin="0,0,0,5" />
                                             <TextBlock Text="{Binding CharacterName}" Style="{StaticResource UiPageTitle}" Margin="0,0,0,4" />
                                             <TextBlock Text="{Binding OutfitName}" Style="{StaticResource UiCaption}" Margin="0,0,0,14" />
-                                            <ComboBox x:Name="PosePicker" DisplayMemberPath="Name" SelectionChanged="PoseChanged"
-                                                      AutomationProperties.Name="預覽動作" HorizontalAlignment="Left" MinWidth="92" Margin="0,0,0,3" />
+                                            <ComboBox x:Name="PosePicker" DisplayMemberPath="Name" SelectedValuePath="Action"
+                                                      SelectionChanged="PoseChanged" ToolTipService.ShowOnDisabled="True"
+                                                      AutomationProperties.Name="小人動作" HorizontalAlignment="Left" MinWidth="92" Margin="0,0,0,3" />
                                         </StackPanel>
                                         <Border Grid.Column="1" Background="{DynamicResource UiArtwork}" CornerRadius="12">
                                             <Grid>

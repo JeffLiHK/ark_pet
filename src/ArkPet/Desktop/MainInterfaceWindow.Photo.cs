@@ -247,18 +247,18 @@ internal partial class MainInterfaceWindow
         private bool _flipped = index % 2 == 1;
         private double _x = index % 2 == 0 ? 35 : 65;
         private double _y = 67;
-        private Pose? _selectedPose;
+        private PetActionOption? _selectedPose;
 
         internal PetEntry Pet { get; } = pet;
         public event PropertyChangedEventHandler? PropertyChanged;
         public string Title => $"小人 {Pet.Slot + 1} · {Pet.Session.Pack?.DisplayName} · {_outfit?.Definition.DisplayName}";
-        public Pose[] Poses { get; private set; } = [];
+        public PetActionOption[] Poses { get; private set; } = [];
         public bool Included { get => _included; set => Set(ref _included, value); }
         public bool Flipped { get => _flipped; set => Set(ref _flipped, value); }
         public double X { get => _x; set => Set(ref _x, value); }
         public double Y { get => _y; set => Set(ref _y, value); }
         internal LoadedOutfit? Outfit => _outfit;
-        public Pose? SelectedPose { get => _selectedPose; set => Set(ref _selectedPose, value); }
+        public PetActionOption? SelectedPose { get => _selectedPose; set => Set(ref _selectedPose, value); }
 
         internal void RefreshOutfit()
         {
@@ -268,7 +268,7 @@ internal partial class MainInterfaceWindow
             }
             string? previousPose = SelectedPose?.Name;
             _outfit = Pet.Session.Outfit;
-            Poses = GetPoses(_outfit);
+            Poses = _outfit is null ? [] : PetActionOption.ForOutfit(_outfit, includeFree: false).ToArray();
             Changed(nameof(Title));
             Changed(nameof(Poses));
             SelectedPose = Poses.FirstOrDefault(pose => pose.Name == previousPose) ?? Poses.FirstOrDefault();

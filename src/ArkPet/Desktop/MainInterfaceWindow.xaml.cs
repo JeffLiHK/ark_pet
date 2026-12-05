@@ -32,6 +32,7 @@ internal partial class MainInterfaceWindow : Window
     private bool _narrow;
     private bool _showDetails;
     private bool _refreshing;
+    private bool _updatingActionPicker;
     private bool _closed;
     private LoadedOutfit? _previewOutfit;
     private string? _previewCharacter;
@@ -145,12 +146,7 @@ internal partial class MainInterfaceWindow : Window
         var outfit = pet?.Session.Outfit;
         EmptyOutfit.Visibility = ShowWhen(outfit is null);
         OutfitDetails.Visibility = ShowWhen(outfit is not null);
-        if (_previewOutfit != outfit)
-        {
-            _previewOutfit = outfit;
-            PosePicker.ItemsSource = GetPoses(outfit);
-            PosePicker.SelectedIndex = outfit is null ? -1 : 0;
-        }
+        RefreshActionPicker(pet);
         if (_previewCharacter != pet?.Session.Pack?.Id)
         {
             _previewCharacter = pet?.Session.Pack?.Id;
@@ -652,23 +648,45 @@ internal partial class MainInterfaceWindow : Window
         return item;
     }
 
-    private static Pose[] GetPoses(LoadedOutfit? outfit)
+    internal void RefreshManualAction(PetEntry pet)
     {
-        if (outfit is null)
+        if (!_closed && SelectedPet == pet)
         {
-            return [];
+            RefreshActionPicker(pet);
         }
-        return new (string Name, FrameClip? Clip)[]
+    }
+
+    private void RefreshActionPicker(PetEntry? pet)
+    {
+        _updatingActionPicker = true;
+        try
         {
-            ("待機", outfit.Idle), ("行走", outfit.Move), ("坐下", outfit.Sit), ("睡覺", outfit.Sleep), ("互動", outfit.Touch)
-        }.Where(pose => pose.Clip is not null).Select(pose => new Pose(pose.Name, pose.Clip!)).ToArray();
+            LoadedOutfit? outfit = pet?.Session.Outfit;
+            if (_previewOutfit != outfit)
+            {
+                _previewOutfit = outfit;
+                PosePicker.ItemsSource = outfit is null ? null : PetActionOption.ForOutfit(outfit, includeFree: true).ToArray();
+            }
+            PosePicker.SelectedValue = pet?.Window.SelectedManualAction;
+            PosePicker.IsEnabled = pet?.Window.CanChangeManualAction == true;
+            PosePicker.ToolTip = pet?.Window.ManualActionUnavailableReason;
+        }
+        finally
+        {
+            _updatingActionPicker = false;
+        }
     }
 
     private void PoseChanged(object sender, SelectionChangedEventArgs e)
     {
         _poseStarted = Stopwatch.GetTimestamp();
-        PreviewLabel.Text = PosePicker.SelectedItem is Pose pose ? $"{pose.Name}預覽" : string.Empty;
+        PreviewLabel.Text = PosePicker.SelectedItem is PetActionOption pose ? $"{pose.Name}預覽" : string.Empty;
         RenderPose(this, EventArgs.Empty);
+        if (!_updatingActionPicker && !_refreshing && SelectedPet is { } pet &&
+            PosePicker.SelectedItem is PetActionOption choice && !pet.Window.TrySetManualAction(choice.Action))
+        {
+            RefreshActionPicker(pet);
+        }
     }
 
     private void WindowStateChanged(object? sender, EventArgs e) => UpdatePreviewAnimation();
@@ -684,13 +702,17 @@ internal partial class MainInterfaceWindow : Window
 
     private void RenderPose(object? sender, EventArgs e)
     {
-        if (PosePicker.SelectedItem is Pose pose)
+        if (PosePicker.SelectedItem is PetActionOption pose)
         {
             FrameClip clip = pose.Clip;
             double seconds = Stopwatch.GetElapsedTime(_poseStarted).TotalSeconds;
             int outputFps = _app.Settings.AnimationFps;
             double sampled = Math.Floor(seconds * outputFps) / outputFps;
-            PreviewImage.ShowFrame(clip.Frames[(int)(sampled * clip.Fps % clip.Frames.Length)], centerOffset: clip.PreviewOffset);
+            double sourceFrame = sampled * clip.Fps;
+            int frame = pose.Action == ManualPetAction.Interact
+                ? (int)Math.Min(sourceFrame, clip.Frames.Length - 1)
+                : (int)(sourceFrame % clip.Frames.Length);
+            PreviewImage.ShowFrame(clip.Frames[frame], centerOffset: clip.PreviewOffset);
         }
         else
         {
@@ -858,7 +880,6 @@ internal partial class MainInterfaceWindow : Window
         }
     }
 
-    private sealed record Pose(string Name, FrameClip Clip);
     private sealed record MonitorOption(string Id, string Label);
     private sealed record VoiceCharacter(string Id, string Name);
     private sealed record VoiceChoice(PetVoicePlayer.VoiceLine Line)

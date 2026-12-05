@@ -29,7 +29,7 @@ public partial class PetWindow
         _support?.Kind is DesktopSurfaceKind.Taskbar or DesktopSurfaceKind.ScreenBottom);
 
     private bool CanChooseRoamingAction =>
-        WalkEnabled && (!Settings.PhysicsModeEnabled || _support is not null) &&
+        !_player.HasManualLoop && WalkEnabled && (!Settings.PhysicsModeEnabled || _support is not null) &&
         (_player.CanWalk || CanSitHere || CanSleepHere);
 
     private void RefreshRoaming()

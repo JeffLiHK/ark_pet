@@ -14,6 +14,7 @@
             <MenuItem x:Name="WardrobeItem" Header="衣櫃…" Visibility="Collapsed" />
             <MenuItem x:Name="SettingsItem" Header="設定…" />
             <Separator />
+            <MenuItem x:Name="ManualActionItem" Header="動作" ToolTipService.ShowOnDisabled="True" />
             <MenuItem Header="轉身" Click="TurnPet" />
             <MenuItem x:Name="PinWindowItem" Header="釘選至視窗" />
             <MenuItem Header="置頂" IsCheckable="True"

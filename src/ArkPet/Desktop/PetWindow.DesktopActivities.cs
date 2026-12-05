@@ -38,7 +38,8 @@ public partial class PetWindow
     {
         if (HasDesktopActivity ||
             (activity == DesktopActivity.Race ? !CanRace :
-                !CanAcceptWalkGoal(allowStationary) || _automaticPassThrough || _throwDisplay is not null))
+                !CanAcceptWalkGoal(allowStationary, allowManualAction: activity == DesktopActivity.Chase || allowStationary) ||
+                _automaticPassThrough || _throwDisplay is not null))
         {
             return false;
         }
@@ -63,6 +64,8 @@ public partial class PetWindow
             _beforeChase = CaptureDesktopPosition();
         }
         _desktopActivity = activity;
+        _player.SuspendManualAction(true);
+        ManualActionChanged?.Invoke(this, EventArgs.Empty);
         return true;
     }
 
@@ -98,6 +101,8 @@ public partial class PetWindow
             }
         }
         PauseRoaming();
+        _player.SuspendManualAction(false);
+        ManualActionChanged?.Invoke(this, EventArgs.Empty);
     }
 
     internal Point? ChaseTarget(Point cursor, Point feet, double distance, Point? previousTarget)
@@ -194,7 +199,8 @@ public partial class PetWindow
 
         double y = Settings.PhysicsModeEnabled ? feet.Y : basePoint.Y - (artwork.Bottom - feet.Y);
         var target = new Point(basePoint.X, y);
-        return Math.Abs(feet.Y - y) <= 72 * DesktopDpiScale && CanWalkTo(target, allowStationary) ? target : null;
+        return Math.Abs(feet.Y - y) <= 72 * DesktopDpiScale &&
+            CanWalkTo(target, allowStationary, allowManualAction: allowStationary) ? target : null;
     }
 
     internal bool CanContinueDesktopWalk(DesktopActivity activity, bool allowStationary = false) => _desktopActivity == activity &&

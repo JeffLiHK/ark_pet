@@ -49,7 +49,8 @@ public partial class PetWindow
         }
     }
 
-    internal bool CanAcceptWalkGoal(bool allowStationary = false) =>
+    internal bool CanAcceptWalkGoal(bool allowStationary = false, bool allowManualAction = false) =>
+        (allowManualAction || HasDesktopActivity || !_player.HasManualLoop) &&
         _press is null && !_player.IsPlayingReactionClip && CanContinueWalkGoal(allowStationary);
 
     private bool CanContinueWalkGoal(bool allowStationary) =>
@@ -59,8 +60,8 @@ public partial class PetWindow
         !ContextMenu.IsOpen &&
         (!Settings.PhysicsModeEnabled || _support is not null);
 
-    internal bool CanWalkTo(Point destination, bool allowStationary = false) =>
-        CanAcceptWalkGoal(allowStationary) && NativeMethods.GetWindowRect(_handle, out WindowBounds bounds) &&
+    internal bool CanWalkTo(Point destination, bool allowStationary = false, bool allowManualAction = false) =>
+        CanAcceptWalkGoal(allowStationary, allowManualAction) && NativeMethods.GetWindowRect(_handle, out WindowBounds bounds) &&
         IsGoalReachable(destination, bounds, _support, Stopwatch.GetTimestamp());
 
     internal bool TryWalkTo(object owner, Point destination, Action<WalkResult> onFinished, bool allowStationary = false)
