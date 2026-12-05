@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Windows;
 using System.Windows.Threading;
 using ArkPet.Windows.Media;
 using ArkPet.Windows.Desktop;
@@ -13,6 +14,7 @@ public partial class App
 {
     private readonly List<string> _layoutNotices = [];
     private DispatcherTimer? _desktopSave;
+    private NoticeWindow? _fortuneWindow;
     private bool _desktopReady;
 
     internal IReadOnlyList<string> LayoutNotices => _layoutNotices;
@@ -21,7 +23,7 @@ public partial class App
     internal bool CanSaveDesktopConfiguration => _desktopReady && !ApplyingDesktopConfiguration &&
         _primary is not null && _pets.All(pet => pet.Session.Outfit is not null && pet.Session.PendingSelection is null);
 
-    private async Task<bool> RestoreDesktopAsync(PetEntry primary, CancellationToken token)
+    private async Task RestoreDesktopAsync(PetEntry primary, CancellationToken token)
     {
         SavedPet[] saved = _settings.RememberDesktopLayout ? _settings.DesktopLayout : [];
         SavedPet? main = saved.FirstOrDefault(pet => pet.Slot == 0);
@@ -37,7 +39,7 @@ public partial class App
         }
         if (token.IsCancellationRequested)
         {
-            return false;
+            return;
         }
 
         RestorePetPosition(primary, main);
@@ -45,7 +47,7 @@ public partial class App
         {
             if (token.IsCancellationRequested)
             {
-                return false;
+                return;
             }
             PetEntry pet = RegisterPet(new PetSession(), entry.Slot);
             await RestoreOutfitAsync(pet, entry, token);
@@ -54,7 +56,6 @@ public partial class App
                 RestorePetPosition(pet, entry);
             }
         }
-        return rotated;
     }
 
     private async Task<bool> TryDailyRotationAsync(PetSession session, DateOnly today, CancellationToken token)
@@ -90,18 +91,13 @@ public partial class App
 
     private void CompleteDailyRotation(PetSession session, DailyOutfit selected)
     {
-        CharacterPack pack = session.Pack!;
-        DailyFortune fortune = DailyFortunes.GetOrDraw(_settings.DailyFortune, selected.Date, pack.Id, pack.DisplayName);
-        if (_settings.DailyOutfit != selected || _settings.DailyFortune != fortune)
+        if (_settings.DailyOutfit != selected)
         {
-            _settings = _settings with { DailyOutfit = selected, DailyFortune = fortune };
+            _settings = _settings with { DailyOutfit = selected };
             SaveSettings();
         }
         RotationStatus = $"今日使用「{session.Outfit!.Definition.DisplayName}」。";
     }
-
-    internal string? GetTodayFortune() =>
-        DailyFortunes.Format(_settings.DailyFortune, DateOnly.FromDateTime(DateTime.Today));
 
     internal void SetFortuneAutoDisplay(bool enabled)
     {
@@ -109,23 +105,42 @@ public partial class App
         SaveSettings();
     }
 
-    private void ShowStartupFortune()
+    internal void ShowTodayFortune(Window? owner = null, bool automatic = false)
     {
-        if (_tray is null || !_settings.FortuneAutoDisplay ||
-            _settings.DailyFortune is not { AutomaticallyShown: false } fortune || GetTodayFortune() is not { } message)
+        if (automatic && !_settings.FortuneAutoDisplay)
         {
             return;
         }
 
-        PetSettings settings = _settings with { DailyFortune = fortune with { AutomaticallyShown = true } };
-        if (!_settingsStore.TrySave(settings))
+        DateOnly today = DateOnly.FromDateTime(DateTime.Today);
+        CharacterPack? pack = _primary?.Session.Pack;
+        DailyFortune fortune = DailyFortunes.GetOrDraw(_settings.DailyFortune, today,
+            pack?.Id ?? "rhodes-island", pack?.DisplayName ?? "羅德島");
+        if (automatic && fortune.AutomaticallyShown)
         {
-            _tray.ShowSettingsSaveError();
             return;
         }
+        if (automatic)
+        {
+            fortune = fortune with { AutomaticallyShown = true };
+        }
+        if (_settings.DailyFortune != fortune)
+        {
+            _settings = _settings with { DailyFortune = fortune };
+            SaveSettings();
+        }
 
-        _settings = settings;
-        _tray.ShowSetupStatus($"今日羅德島運勢\n{message}");
+        string message = DailyFortunes.Format(fortune, today)!;
+        if (_fortuneWindow is { } open)
+        {
+            open.SetMessage(message);
+            open.Activate();
+            return;
+        }
+        var window = new NoticeWindow("今日羅德島運勢", message, owner, automatic);
+        _fortuneWindow = window;
+        window.Closed += (_, _) => _fortuneWindow = null;
+        window.Show();
     }
 
     private async Task RestoreOutfitAsync(PetEntry pet, SavedPet saved, CancellationToken token)

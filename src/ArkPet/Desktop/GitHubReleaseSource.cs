@@ -12,6 +12,8 @@ using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Xml;
+using System.Xml.Linq;
 
 namespace ArkPet.Windows.Desktop;
 
@@ -30,6 +32,76 @@ internal static class GitHubReleaseSource
     {
         Client.DefaultRequestHeaders.UserAgent.ParseAdd("ArkPet-Windows");
         NoRedirectClient.DefaultRequestHeaders.UserAgent.ParseAdd("ArkPet-Windows");
+    }
+
+    internal static async Task<string?> LoadReleaseNotesAsync(GitHubReleaseNotes notes, CancellationToken token)
+    {
+        if (notes.Body is not null)
+        {
+            return notes.Body;
+        }
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(8));
+        CancellationToken requestToken = timeout.Token;
+        string? feedNotes = await TryLoadReleaseFeedNotesAsync(notes, requestToken);
+        if (feedNotes is not null)
+        {
+            return feedNotes;
+        }
+
+        try
+        {
+            string tag = Uri.EscapeDataString(notes.Tag);
+            using var request = new HttpRequestMessage(HttpMethod.Get,
+                $"https://api.github.com/repos/{notes.Repository}/releases/tags/{tag}");
+            request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
+            using HttpResponseMessage response = await Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, requestToken);
+            response.EnsureSuccessStatusCode();
+            byte[]? payload = await ReadBoundedBytesAsync(response.Content, 1024 * 1024, requestToken);
+            GitHubRelease? release = payload is null ? null : JsonSerializer.Deserialize<GitHubRelease>(payload, ManifestJsonOptions);
+            return release?.Tag == notes.Tag ? release.Body : null;
+        }
+        catch (Exception error) when (error is HttpRequestException or IOException or JsonException or OperationCanceledException)
+        {
+            return null;
+        }
+    }
+
+    private static async Task<string?> TryLoadReleaseFeedNotesAsync(GitHubReleaseNotes notes, CancellationToken token)
+    {
+        try
+        {
+            using HttpResponseMessage response = await Client.GetAsync(
+                $"https://github.com/{notes.Repository}/releases.atom", HttpCompletionOption.ResponseHeadersRead, token);
+            response.EnsureSuccessStatusCode();
+            byte[]? payload = await ReadBoundedBytesAsync(response.Content, 2 * 1024 * 1024, token);
+            if (payload is null)
+            {
+                return null;
+            }
+
+            using var stream = new MemoryStream(payload);
+            XNamespace atom = "http://www.w3.org/2005/Atom";
+            string page = notes.Page.AbsoluteUri;
+            string? html = XDocument.Load(stream).Root?.Elements(atom + "entry")
+                .FirstOrDefault(entry => entry.Elements(atom + "link").Any(link => (string?)link.Attribute("href") == page))
+                ?.Element(atom + "content")?.Value;
+            if (string.IsNullOrWhiteSpace(html))
+            {
+                return null;
+            }
+
+            const RegexOptions options = RegexOptions.IgnoreCase | RegexOptions.NonBacktracking;
+            string text = Regex.Replace(html, @"<li(?:\s[^>]*)?>", "• ", options);
+            text = Regex.Replace(text, @"(?:</(?:p|li|h[1-6]|div)>|<br\s*/?>)\s*", "\n", options);
+            text = WebUtility.HtmlDecode(Regex.Replace(text, "<[^>]+>", string.Empty, options)).Trim();
+            return text.Length > 0 ? text : null;
+        }
+        catch (Exception error) when (error is HttpRequestException or IOException or XmlException or OperationCanceledException)
+        {
+            return null;
+        }
     }
 
     internal static async Task<GitHubRelease?> GetLatestAsync(string repository, string manifestName,
@@ -385,7 +457,12 @@ internal static class GitHubReleaseSource
 internal sealed record ReleasePackage(Uri DownloadUri, byte[] Sha256, long Size);
 
 internal sealed record GitHubRelease([property: JsonPropertyName("tag_name")] string? Tag, GitHubAsset[]? Assets,
-    [property: JsonIgnore] byte[]? ManifestBytes = null);
+    [property: JsonIgnore] byte[]? ManifestBytes = null, string? Body = null);
+
+internal sealed record GitHubReleaseNotes(string Repository, string Tag, string? Body)
+{
+    internal Uri Page => new($"https://github.com/{Repository}/releases/tag/{Uri.EscapeDataString(Tag)}");
+}
 
 internal sealed record GitHubAsset(string Name, long Size, string? Digest,
     [property: JsonPropertyName("browser_download_url")] string? Download);

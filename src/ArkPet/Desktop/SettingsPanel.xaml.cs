@@ -350,7 +350,7 @@ internal partial class SettingsPanel : UserControl, IDisposable
 
     private async void CheckForAssets(object sender, RoutedEventArgs e) => await DownloadAssetsAsync();
 
-    internal async Task DownloadAssetsAsync()
+    internal async Task DownloadAssetsAsync(AssetReleaseUpdate? available = null)
     {
         if (_installing)
         {
@@ -361,18 +361,30 @@ internal partial class SettingsPanel : UserControl, IDisposable
         _installing = true;
         RefreshUpdateButtons();
         RefreshResourceControls();
-        SetAssetStatus("正在檢查資源…");
         try
         {
-            AssetReleaseCheck result = await AssetReleaseUpdater.CheckAsync(_installedArtwork, token);
-            token.ThrowIfCancellationRequested();
-            if (result.Update is not { } update)
+            if (available is null)
             {
-                SetAssetStatus(result.Message);
+                SetAssetStatus("正在檢查資源…");
+                AssetReleaseCheck result = await AssetReleaseUpdater.CheckAsync(_installedArtwork, token);
+                token.ThrowIfCancellationRequested();
+                available = result.Update;
+                if (available is null)
+                {
+                    SetAssetStatus(result.Message);
+                    RefreshAssetVersion();
+                    return;
+                }
+            }
+            if (AssetReleaseUpdater.Pending?.Version >= available.Manifest.AssetVersion)
+            {
+                SetAssetStatus("新版資源已安裝，將於下次啟動生效。");
                 RefreshAssetVersion();
                 return;
             }
 
+            AssetReleaseUpdate update = available;
+            SetAssetStatus("正在準備下載模型資源…");
             var progress = new Progress<string>(SetAssetStatus);
             bool hardwareAcceleration = _settings.HardwareAccelerationEnabled;
             await Task.Run(() => AssetReleaseUpdater.InstallAsync(update, _installedArtwork, progress, token,

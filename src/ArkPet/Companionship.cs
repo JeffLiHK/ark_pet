@@ -46,8 +46,8 @@ internal sealed class Companionship(CompanionshipData data)
     internal CompanionRecord GetRecord(string id) => _records.GetValueOrDefault(id) ?? new(0, 0);
     internal void Clear() => _records.Clear();
 
-    internal CompanionshipData Snapshot() => new(CompanionshipStore.SchemaVersion, Enabled, ShowBadges, PreferTrustVoice,
-        new(_records, StringComparer.OrdinalIgnoreCase));
+    internal CompanionshipData Snapshot() => new(CompanionshipStore.SchemaVersion,
+        new(_records, StringComparer.OrdinalIgnoreCase), Enabled, ShowBadges, PreferTrustVoice);
 }
 
 internal sealed record CompanionRecord(long Ticks, int Touches)
@@ -59,8 +59,8 @@ internal sealed record CompanionRecord(long Ticks, int Touches)
     internal bool HasBadge => TrustRank > 0;
 }
 
-internal sealed record CompanionshipData(int SchemaVersion, bool Enabled, bool ShowBadges, bool PreferTrustVoice,
-    Dictionary<string, CompanionRecord> Records);
+internal sealed record CompanionshipData(int SchemaVersion, Dictionary<string, CompanionRecord> Records,
+    bool Enabled = true, bool ShowBadges = true, bool PreferTrustVoice = false);
 
 internal sealed class CompanionshipStore(string path)
 {
@@ -93,7 +93,7 @@ internal sealed class CompanionshipStore(string path)
         {
         }
 
-        return new(SchemaVersion, false, true, false, []);
+        return new(SchemaVersion, Records: []);
     }
 
     internal bool Save(CompanionshipData snapshot, long revision)

@@ -14,7 +14,7 @@ using System.Threading.Tasks;
 namespace ArkPet.Windows.Desktop;
 
 internal sealed record ReleaseUpdate(Version Version, ReleasePackage Package);
-internal sealed record ReleaseCheck(ReleaseUpdate? Update, string Message, bool NewerVersionAvailable = false);
+internal sealed record ReleaseCheck(ReleaseUpdate? Update, string Message, GitHubReleaseNotes? Notes = null);
 
 internal static class ReleaseUpdater
 {
@@ -47,14 +47,15 @@ internal static class ReleaseUpdater
             return new(null, "已是最新版本。");
         }
 
+        var notes = new GitHubReleaseNotes(Repository, tag, release.Body);
         if (GitHubReleaseSource.FindPackage(Repository, release, AssetName) is not { } package)
         {
-            return new(null, $"已發行 {version.ToString(3)}，但 GitHub 尚未提供可驗證的 Windows x64 更新包。", true);
+            return new(null, $"已發行 {version.ToString(3)}，但 GitHub 尚未提供可驗證的 Windows x64 更新包。", notes);
         }
 
         string message = CanInstall ? $"發現新版本 {version.ToString(3)}。" :
             $"發現新版本 {version.ToString(3)}。請使用 Windows x64 發佈版安裝更新。";
-        return new(new(version, package), message, true);
+        return new(new(version, package), message, notes);
     }
 
     private static Version? ReadTagVersion(string tag)

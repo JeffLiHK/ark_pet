@@ -575,9 +575,6 @@
                                 <TextBlock Text="今日輪值" Style="{StaticResource UiSectionTitle}" />
                                 <CheckBox x:Name="RotationEnabled" Content="每天首次啟動時替主要小人選一套造型" Click="RotationEnabledClick" />
                                 <TextBlock x:Name="RotationStatusText" Foreground="{DynamicResource UiWarning}" TextWrapping="Wrap" Margin="0,0,0,6" />
-                                <CheckBox x:Name="FortuneAutoDisplay" Content="今日輪值成功後自動顯示一次運勢" Click="FortuneAutoDisplayClick" />
-                                <Button Content="查看今日運勢" Click="ViewTodayFortuneClick" HorizontalAlignment="Left" />
-                                <TextBlock x:Name="TodayFortuneText" Visibility="Collapsed" TextWrapping="Wrap" Margin="0,0,0,6" />
                                 <TextBlock x:Name="RotationCount" Foreground="{DynamicResource UiMuted}" Margin="0,0,0,6" />
                                 <ComboBox x:Name="RotationCharacterPicker" DisplayMemberPath="Name" SelectionChanged="RotationCharacterChanged"
                                           AutomationProperties.Name="輪值角色" />
@@ -597,6 +594,13 @@
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource UiCard}">
+                            <StackPanel>
+                                <TextBlock Text="每日運勢" Style="{StaticResource UiSectionTitle}" />
+                                <CheckBox x:Name="FortuneAutoDisplay" Content="每天首次啟動時自動顯示運勢" Click="FortuneAutoDisplayClick" />
+                                <Button Content="查看今日運勢" Click="ViewTodayFortuneClick" HorizontalAlignment="Left" />
                             </StackPanel>
                         </Border>
                     </StackPanel>

@@ -350,6 +350,12 @@ internal partial class MainInterfaceWindow : Window
         return GetSettingsPanel().InstallStartupUpdateAsync(result);
     }
 
+    internal Task InstallStartupAssetsAsync(AssetReleaseUpdate update)
+    {
+        OpenResources();
+        return GetSettingsPanel().DownloadAssetsAsync(update);
+    }
+
     private void PetInteractionClick(object sender, RoutedEventArgs e) =>
         SelectedPet?.Window.SetPetInteraction(PetInteractionEnabled.IsChecked == true);
 
@@ -444,10 +450,6 @@ internal partial class MainInterfaceWindow : Window
         RotationStatusText.Text = _app.InstalledPacks.Count == 0 ? "請先在資源管理安裝角色資源。"
             : _app.Settings.DailyRotationEnabled && count == 0 ? "請選擇至少一套輪值造型。"
             : _app.RotationStatus;
-        if (TodayFortuneText.Visibility == Visibility.Visible)
-        {
-            RefreshTodayFortune();
-        }
     }
 
     private void RefreshRotationOutfits()
@@ -477,17 +479,7 @@ internal partial class MainInterfaceWindow : Window
     private void FortuneAutoDisplayClick(object sender, RoutedEventArgs e) =>
         _app.SetFortuneAutoDisplay(FortuneAutoDisplay.IsChecked == true);
 
-    private void ViewTodayFortuneClick(object sender, RoutedEventArgs e)
-    {
-        RefreshTodayFortune();
-        TodayFortuneText.Visibility = Visibility.Visible;
-    }
-
-    private void RefreshTodayFortune() =>
-        TodayFortuneText.Text = _app.GetTodayFortune() ??
-            (_app.Settings.DailyRotationEnabled
-                ? "今日輪值成功載入後，即可查看運勢。"
-                : "請先啟用今日輪值，運勢會在成功載入輪值後抽出。");
+    private void ViewTodayFortuneClick(object sender, RoutedEventArgs e) => _app.ShowTodayFortune(this);
 
     private void RotationCharacterChanged(object sender, SelectionChangedEventArgs e) => RefreshRotationOutfits();
 

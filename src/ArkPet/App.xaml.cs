@@ -88,6 +88,7 @@ public partial class App : Application
             return;
         }
 
+        AssetInstallation? installedAtLaunch = _artwork?.Installation;
         string? setupStatus = null;
         if (_artwork is null)
         {
@@ -110,7 +111,7 @@ public partial class App : Application
         var primary = RegisterPet(session, 0);
         _primary = primary;
         MainWindow = primary.Window;
-        bool rotated = await RestoreDesktopAsync(primary, token);
+        await RestoreDesktopAsync(primary, token);
         if (_exiting)
         {
             return;
@@ -132,11 +133,9 @@ public partial class App : Application
         {
             OpenWardrobe(primary);
         }
-        if (rotated)
-        {
-            ShowStartupFortune();
-        }
-        await CheckStartupUpdateAsync(token);
+        ShowTodayFortune(automatic: true);
+        await Task.WhenAll(CheckStartupProgramUpdateAsync(token),
+            installedAtLaunch is null ? Task.CompletedTask : CheckStartupAssetUpdateAsync(installedAtLaunch, token));
     }
 
     private async Task LoadStartupOutfitAsync(PetSession session)
@@ -227,41 +226,6 @@ public partial class App : Application
             if (window.IsVisible)
             {
                 window.Close();
-            }
-        }
-    }
-
-    private async Task CheckStartupUpdateAsync(CancellationToken token)
-    {
-        ReleaseCheck result;
-        try
-        {
-            result = await ReleaseUpdater.CheckAsync(token);
-        }
-        catch (Exception error) when (error is HttpRequestException or JsonException or OperationCanceledException ||
-            CharacterPack.IsAssetError(error))
-        {
-            return;
-        }
-
-        if (_exiting || !result.NewerVersionAvailable)
-        {
-            return;
-        }
-
-        if (result.Update is not { } update || !ReleaseUpdater.CanInstall)
-        {
-            _tray?.ShowSetupStatus(result.Message);
-            return;
-        }
-
-        if (MessageBox.Show($"有新版 ArkPet {update.Version.ToString(3)}。要下載更新並重新啟動嗎？",
-                "ArkPet", MessageBoxButton.YesNo, MessageBoxImage.Information, MessageBoxResult.No) == MessageBoxResult.Yes)
-        {
-            OpenMainInterface();
-            if (_mainInterface is { } window)
-            {
-                await window.InstallStartupUpdateAsync(result);
             }
         }
     }

@@ -11,7 +11,7 @@ using ArkPet.Windows.Media;
 namespace ArkPet.Windows.Desktop;
 
 internal sealed record AssetReleaseUpdate(AssetReleaseManifest Manifest, ReleasePackage Package, ReleasePackage? DefaultVoice = null);
-internal sealed record AssetReleaseCheck(AssetReleaseUpdate? Update, string Message);
+internal sealed record AssetReleaseCheck(AssetReleaseUpdate? Update, string Message, GitHubReleaseNotes? Notes = null);
 
 internal static class AssetReleaseUpdater
 {
@@ -59,37 +59,37 @@ internal static class AssetReleaseUpdater
             return new(null, "已是最新資源。");
         }
 
-        AssetReleaseManifest? manifest;
+        var notes = new GitHubReleaseNotes(Repository, tag, release.Body);
         if (!HasManifest(release))
         {
-            return new(null, "GitHub 尚未提供可驗證的資源包和版本清單。");
+            return new(null, $"已發行資源 {version}，但 GitHub 尚未提供可驗證的資源包和版本清單。", notes);
         }
 
-        manifest = await ReadManifestAsync(release, token);
+        AssetReleaseManifest? manifest = await ReadManifestAsync(release, token);
         if (manifest is not { IsValid: true } || manifest.AssetVersion != version)
         {
-            return new(null, "資源版本清單與 GitHub 發行版本不符。");
+            return new(null, $"資源 {version} 的版本清單與 GitHub 發行版本不符。", notes);
         }
 
         if (manifest.MinAppVersion > ReleaseUpdater.CurrentVersion)
         {
-            return new(null, $"資源 {version} 需要程式 {manifest.MinAppVersion} 或更新版本。");
+            return new(null, $"資源 {version} 需要程式 {manifest.MinAppVersion} 或更新版本。", notes);
         }
 
         if (!manifest.Supports(ReleaseUpdater.CurrentVersion))
         {
-            return new(null, $"目前的程式版本無法讀取資源 {version}。");
+            return new(null, $"目前的程式版本無法讀取資源 {version}。", notes);
         }
 
         string archiveName = manifest.IsCatalog ? ArchiveName : LegacyArchiveName;
         if (GitHubReleaseSource.FindPackage(Repository, release, archiveName) is not { Size: <= MaximumArchiveSize } package)
         {
-            return new(null, "GitHub 尚未提供可驗證的資源包。");
+            return new(null, $"已發行資源 {version}，但 GitHub 尚未提供可驗證的資源包。", notes);
         }
 
         ReleasePackage? defaultVoice = manifest.HasSplitResources
             ? FindVoicePackage(release, PetSettings.Japanese) : null;
-        return new(new(manifest, package, defaultVoice), $"找到資源 {version}。");
+        return new(new(manifest, package, defaultVoice), $"找到資源 {version}。", notes);
     }
 
     internal static async Task InstallAsync(AssetReleaseUpdate update, AssetInstallation? running,

@@ -42,9 +42,9 @@ internal sealed record PetSettings
     public int IdleLoopsPerAction { get; init; } = DefaultIdleLoopsPerAction;
     public bool InteractionEnabled { get; init; } = true;
     public bool FreeModeEnabled { get; init; } = true;
-    public bool CrossDisplayPortalsEnabled { get; init; }
+    public bool CrossDisplayPortalsEnabled { get; init; } = true;
     public bool PhysicsModeEnabled { get; init; } = true;
-    public bool AutoYieldEnabled { get; init; }
+    public bool AutoYieldEnabled { get; init; } = true;
     public int CursorCompanionMinutes { get; init; }
     public Desktop.AvoidanceAction FullScreenAvoidance { get; init; }
     public Desktop.AvoidanceAction MicrophoneAvoidance { get; init; }
@@ -67,14 +67,14 @@ internal sealed record PetSettings
     public VoiceFavorite[] VoiceFavorites { get; init; } = [];
     public bool PreferFavoriteVoices { get; init; }
 
-    public bool RememberDesktopLayout { get; init; }
+    public bool RememberDesktopLayout { get; init; } = true;
     public SavedPet[] DesktopLayout { get; init; } = [];
     public DesktopConfiguration[] DesktopConfigurations { get; init; } = [];
     public DesktopFurniture[] Furniture { get; init; } = [];
     public bool DailyRotationEnabled { get; init; }
     public OutfitKey[] RotationCandidates { get; init; } = [];
     public DailyOutfit? DailyOutfit { get; init; }
-    public bool FortuneAutoDisplay { get; init; }
+    public bool FortuneAutoDisplay { get; init; } = true;
     public DailyFortune? DailyFortune { get; init; }
 
     public Guid? LastAppliedRestoreId { get; init; }
