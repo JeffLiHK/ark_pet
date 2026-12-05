@@ -50,6 +50,7 @@ public partial class PetWindow : Window
     internal bool EffectiveInteractionEnabled => Settings.InteractionEnabled && !_automaticPassThrough;
     private bool _placementCheckPending;
     private bool _topmostCheckQueued;
+    private DispatcherTimer? _topmostMonitor;
     private ScaleAnchor _scaleAnchor = new(0.5, 0.91);
     private Rect _artworkBounds = new(0, 0, 1, 1);
     private double _artworkScale = 1;
@@ -432,10 +433,7 @@ public partial class PetWindow : Window
         }
         RecoverPlacement();
         NativeMethods.EnsureTopmost(_handle, Topmost);
-        if (!Topmost)
-        {
-            NativeMethods.BringForward(_handle);
-        }
+        NativeMethods.BringForward(_handle, Topmost);
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -450,6 +448,7 @@ public partial class PetWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        _topmostMonitor?.Stop();
         _player.ManualActionChanged -= NotifyManualActionChanged;
         EndDesktopActivity(restore: false);
         ClearWindowPin();
@@ -471,6 +470,7 @@ public partial class PetWindow : Window
         if (e.Property == TopmostProperty)
         {
             QueueTopmostCheck();
+            UpdateTopmostMonitor();
             DesktopStateChanged?.Invoke(this, EventArgs.Empty);
             if (VoiceBubble?.IsOpen == true)
             {
@@ -480,6 +480,42 @@ public partial class PetWindow : Window
             {
                 ConfigureMusicPopup(this, EventArgs.Empty);
             }
+        }
+    }
+
+    private void UpdateTopmostMonitor()
+    {
+        if (!IsVisible || !Topmost)
+        {
+            _topmostMonitor?.Stop();
+            return;
+        }
+
+        if (_topmostMonitor is null)
+        {
+            _topmostMonitor = new DispatcherTimer(DispatcherPriority.Background, Dispatcher)
+            {
+                Interval = TimeSpan.FromMilliseconds(500)
+            };
+            _topmostMonitor.Tick += CheckTopmostOrder;
+        }
+        _topmostMonitor.Start();
+    }
+
+    private void CheckTopmostOrder(object? sender, EventArgs e)
+    {
+        if (!NativeMethods.GetWindowRect(_handle, out WindowBounds bounds))
+        {
+            return;
+        }
+
+        // Another window can move ahead without changing this window's WS_EX_TOPMOST flag.
+        Rect artwork = GetArtworkRect(bounds);
+        var pixels = System.Drawing.Rectangle.FromLTRB((int)Math.Floor(artwork.Left), (int)Math.Floor(artwork.Top),
+            (int)Math.Ceiling(artwork.Right), (int)Math.Ceiling(artwork.Bottom));
+        if (!NativeMethods.IsTopmost(_handle) || NativeMethods.IsCoveredByTopmostWindow(_handle, pixels))
+        {
+            NativeMethods.BringForward(_handle, topmost: true);
         }
     }
 
@@ -834,6 +870,7 @@ public partial class PetWindow : Window
 
     private void UpdateVisibility(object sender, DependencyPropertyChangedEventArgs e)
     {
+        UpdateTopmostMonitor();
         if (IsVisible)
         {
             _player.Start();

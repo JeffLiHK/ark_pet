@@ -46,9 +46,37 @@ internal static partial class NativeMethods
         return SetWindowPos(handle, IntPtr.Zero, x, y, 0, 0, flags);
     }
 
-    internal static void BringForward(IntPtr handle)
+    internal static void BringForward(IntPtr handle, bool topmost)
     {
-        SetWindowPos(handle, IntPtr.Zero, 0, 0, 0, 0, NoSize | NoMove | NoActivateOnPosition | NoOwnerZOrder);
+        SetWindowPos(handle, new IntPtr(topmost ? -1 : 0), 0, 0, 0, 0,
+            NoSize | NoMove | NoActivateOnPosition | NoOwnerZOrder);
+    }
+
+    internal static bool IsCoveredByTopmostWindow(IntPtr handle, Rectangle artwork)
+    {
+        const uint previousWindow = 3; // GW_HWNDPREV
+        var visited = new HashSet<IntPtr> { handle };
+        for (IntPtr window = GetWindow(handle, previousWindow);
+            window != IntPtr.Zero && visited.Add(window);
+            window = GetWindow(window, previousWindow))
+        {
+            int style = GetWindowLongW(window, ExtendedStyle);
+            if ((style & TopmostStyle) == 0 || (style & (ToolWindowStyle | NoActivateStyle | TransparentStyle)) != 0 ||
+                !IsWindowVisible(window) || IsIconic(window))
+            {
+                continue;
+            }
+
+            GetWindowThreadProcessId(window, out uint processId);
+            if (processId != 0 && processId != Environment.ProcessId &&
+                TryGetFrameBounds(window, out WindowBounds bounds) && artwork.IntersectsWith(bounds.ToRectangle()) &&
+                !(DwmGetWindowAttribute(window, Cloaked, out int cloaked, sizeof(int)) == 0 && cloaked != 0))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     internal static void PlaceBehind(IntPtr handle, IntPtr windowInFront)
