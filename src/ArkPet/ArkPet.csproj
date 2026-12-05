@@ -11,7 +11,7 @@
     <AssemblyName>ArkPet</AssemblyName>
     <RootNamespace>ArkPet.Windows</RootNamespace>
     <AssemblyTitle>$(Product)</AssemblyTitle>
-    <Version>2.1.1</Version>
+    <Version>2.1.2</Version>
     <HoolheyakCharacterFolder>霍爾海雅</HoolheyakCharacterFolder>
     <ProjectAssetsDirectory>$(MSBuildProjectDirectory)\..\..\local-data\assets</ProjectAssetsDirectory>
     <HoolheyakPackDirectory Condition="'$(HoolheyakPackDirectory)' == '' And Exists('$(ProjectAssetsDirectory)\$(HoolheyakCharacterFolder)\character.json')">$(ProjectAssetsDirectory)\$(HoolheyakCharacterFolder)</HoolheyakPackDirectory>
