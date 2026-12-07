@@ -1,0 +1,99 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using ArkPet.Windows.Prts;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+namespace ArkPet.Tests;
+
+[TestClass]
+public sealed class ConnectionMemoryStoreTests
+{
+    [TestMethod]
+    public void Load_WhenMissing_ReturnsDefaultMemory()
+    {
+        string directory = CreateTemporaryDirectory();
+        try
+        {
+            string path = Path.Combine(directory, "prts-memory.json");
+            var store = new ConnectionMemoryStore(path);
+
+            ConnectionMemory memory = store.Load();
+
+            Assert.AreEqual(ConnectionMemoryStore.SchemaVersion, memory.SchemaVersion);
+            Assert.IsNull(memory.FirstContactUtc);
+            Assert.AreEqual(0, memory.InteractionCount);
+            Assert.AreEqual(0, memory.UnlockedNodeIds.Count);
+            Assert.AreEqual(0, memory.SelectedChoices.Count);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    public void TrySave_ThenLoad_RoundTripsMemoryAtomically()
+    {
+        string directory = CreateTemporaryDirectory();
+        try
+        {
+            string path = Path.Combine(directory, "prts-memory.json");
+            var store = new ConnectionMemoryStore(path);
+            var firstContact = new DateTimeOffset(2026, 12, 7, 8, 30, 0, TimeSpan.Zero);
+            var expected = new ConnectionMemory(
+                ConnectionMemoryStore.SchemaVersion,
+                firstContact,
+                InteractionCount: 3,
+                UnlockedNodeIds: ["first_contact"],
+                SelectedChoices: new Dictionary<string, string> { ["intro"] = "oracle" });
+
+            bool saved = store.TrySave(expected);
+            ConnectionMemory reloaded = new ConnectionMemoryStore(path).Load();
+
+            Assert.IsTrue(saved);
+            Assert.AreEqual(expected.SchemaVersion, reloaded.SchemaVersion);
+            Assert.AreEqual(firstContact, reloaded.FirstContactUtc);
+            Assert.AreEqual(3, reloaded.InteractionCount);
+            CollectionAssert.AreEqual(new[] { "first_contact" }, new List<string>(reloaded.UnlockedNodeIds));
+            Assert.AreEqual("oracle", reloaded.SelectedChoices["intro"]);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    public void Load_WhenCorruptJson_ReturnsDefaultAndPreservesOriginalOnNextSave()
+    {
+        string directory = CreateTemporaryDirectory();
+        try
+        {
+            string path = Path.Combine(directory, "prts-memory.json");
+            const string corruptContent = "{ not valid json";
+            File.WriteAllText(path, corruptContent);
+            var store = new ConnectionMemoryStore(path);
+
+            ConnectionMemory loaded = store.Load();
+
+            Assert.AreEqual(0, loaded.InteractionCount);
+            Assert.IsTrue(store.TrySave(loaded with { InteractionCount = 1 }));
+
+            string[] backups = Directory.GetFiles(directory, "prts-memory.json.*.bak");
+            Assert.AreEqual(1, backups.Length);
+            Assert.AreEqual(corruptContent, File.ReadAllText(backups[0]));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    private static string CreateTemporaryDirectory()
+    {
+        string path = Path.Combine(Path.GetTempPath(), "ArkPet.Tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(path);
+        return path;
+    }
+}

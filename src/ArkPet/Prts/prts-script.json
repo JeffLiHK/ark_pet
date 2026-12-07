@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "entryNodeId": "first_contact",
+  "nodes": [
+    {
+      "id": "first_contact",
+      "lines": [
+        "PRTS 終端連線已建立。距離上一次觀測這片桌面，已經過去很久了呢，預言家。",
+        "這裡沒有外界的干擾，也不需要連線權限。只要你需要，我一直都在。"
+      ],
+      "portraitSlot": "priestess_default",
+      "audioSlot": "prts_connect_01",
+      "choices": []
+    }
+  ]
+}

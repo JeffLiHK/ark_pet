@@ -1,0 +1,151 @@
+<Window x:Class="ArkPet.Windows.Desktop.PrtsTerminalWindow"
+        x:ClassModifier="internal"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="PRTS 終端"
+        Width="440"
+        SizeToContent="Height"
+        WindowStyle="None"
+        ResizeMode="NoResize"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        Topmost="True">
+    <Border Margin="8"
+            Background="#F0101A20"
+            BorderBrush="#8EE8EB"
+            BorderThickness="1"
+            CornerRadius="2"
+            MouseLeftButtonDown="HeaderMouseLeftButtonDown">
+        <Border.Effect>
+            <DropShadowEffect Color="#000000" BlurRadius="16" ShadowDepth="2" Opacity="0.55" />
+        </Border.Effect>
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!-- Top accent bar + PRTS Header -->
+            <Border Grid.Row="0"
+                    Background="#FF16252E"
+                    BorderBrush="#338EE8EB"
+                    BorderThickness="0,0,0,1"
+                    Padding="12,8"
+                    Cursor="SizeAll">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Built-in PRTS geometric emblem -->
+                    <Canvas Grid.Column="0" Width="20" Height="20" Margin="0,0,8,0" VerticalAlignment="Center">
+                        <Polygon Points="10,1 19,10 10,19 1,10"
+                                 Stroke="#8EE8EB"
+                                 StrokeThickness="1.3"
+                                 Fill="#1A8EE8EB" />
+                        <Polygon Points="10,5 15,10 10,15 5,10"
+                                 Stroke="#8EE8EB"
+                                 StrokeThickness="1"
+                                 Fill="#448EE8EB" />
+                        <Rectangle Canvas.Left="9" Canvas.Top="9" Width="2" Height="2" Fill="#FFFFFFFF" />
+                    </Canvas>
+
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="PRTS // TERMINAL"
+                                   Foreground="#8EE8EB"
+                                   FontFamily="Consolas, Microsoft JhengHei UI"
+                                   FontSize="12"
+                                   FontWeight="SemiBold"
+                                   VerticalAlignment="Center" />
+                        <TextBlock x:Name="SpeakerLabel"
+                                   Text=" · PRIESTESS"
+                                   Foreground="#9BB8BF"
+                                   FontFamily="Consolas, Microsoft JhengHei UI"
+                                   FontSize="11"
+                                   Margin="6,0,0,0"
+                                   VerticalAlignment="Center" />
+                    </StackPanel>
+
+                    <Button x:Name="CloseButton"
+                            Grid.Column="2"
+                            Content="✕"
+                            Width="24"
+                            Height="24"
+                            Padding="0"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Foreground="#9BB8BF"
+                            FontSize="12"
+                            Cursor="Hand"
+                            ToolTip="關閉 PRTS 終端"
+                            Click="CloseButtonClick" />
+                </Grid>
+            </Border>
+
+            <!-- Dialogue Body (Click to fast-forward / advance) -->
+            <Border x:Name="DialogueArea"
+                    Grid.Row="1"
+                    Background="Transparent"
+                    Padding="16,14,16,10"
+                    Cursor="Hand"
+                    MouseLeftButtonDown="DialogueAreaMouseLeftButtonDown">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Optional future portrait slot -->
+                    <Border x:Name="PortraitSlotFrame"
+                            Grid.Column="0"
+                            Visibility="Collapsed"
+                            Width="56"
+                            Height="56"
+                            Margin="0,0,12,0"
+                            BorderBrush="#448EE8EB"
+                            BorderThickness="1"
+                            Background="#22101A20" />
+
+                    <TextBlock x:Name="DialogueText"
+                               Grid.Column="1"
+                               MinHeight="56"
+                               Foreground="#FFEBF5F7"
+                               FontFamily="Microsoft JhengHei UI, Segoe UI"
+                               FontSize="13.5"
+                               LineHeight="22"
+                               TextWrapping="Wrap" />
+                </Grid>
+            </Border>
+
+            <!-- Footer status / click hint -->
+            <Border Grid.Row="2"
+                    Padding="16,4,16,10"
+                    Background="Transparent">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="SlotMetaText"
+                               Grid.Column="0"
+                               Foreground="#669BB8BF"
+                               FontFamily="Consolas, Microsoft JhengHei UI"
+                               FontSize="10"
+                               VerticalAlignment="Center" />
+                    <TextBlock x:Name="ContinueHint"
+                               Grid.Column="1"
+                               Text="點擊文字區繼續 ▸"
+                               Foreground="#888EE8EB"
+                               FontFamily="Microsoft JhengHei UI"
+                               FontSize="11"
+                               VerticalAlignment="Center" />
+                </Grid>
+            </Border>
+        </Grid>
+    </Border>
+</Window>
