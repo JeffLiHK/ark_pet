@@ -76,6 +76,7 @@ internal sealed record PetSettings
     public DailyOutfit? DailyOutfit { get; init; }
     public bool FortuneAutoDisplay { get; init; } = true;
     public DailyFortune? DailyFortune { get; init; }
+    public bool PrtsProactiveIntrusion { get; init; } = true;
 
     public Guid? LastAppliedRestoreId { get; init; }
 

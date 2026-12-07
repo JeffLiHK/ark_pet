@@ -481,6 +481,8 @@ internal partial class MainInterfaceWindow : Window
 
     private void ViewTodayFortuneClick(object sender, RoutedEventArgs e) => _app.ShowTodayFortune(this);
 
+    private void OpenPrtsTerminalClick(object sender, RoutedEventArgs e) => _app.OpenPrtsTerminal();
+
     private void RotationCharacterChanged(object sender, SelectionChangedEventArgs e) => RefreshRotationOutfits();
 
     private void RotationCandidateClick(object sender, RoutedEventArgs e)

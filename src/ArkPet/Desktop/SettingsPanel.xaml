@@ -159,6 +159,17 @@
                 </Border>
                 <Border Style="{StaticResource SettingsCard}">
                     <StackPanel>
+                        <TextBlock Text="PRTS 終端" Style="{StaticResource UiSectionTitle}" />
+                        <Border Style="{StaticResource SettingRow}">
+                            <StackPanel>
+                                <CheckBox x:Name="PrtsProactiveIntrusionCheckBox" Content="允許普瑞賽斯主動介入" Style="{StaticResource UiSwitch}" />
+                                <TextBlock Text="開啟後，PRTS 終端會在特定時段或狀態下主動連線，關閉仍可手動開啟。" Style="{StaticResource Hint}" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource SettingsCard}">
+                    <StackPanel>
                         <TextBlock Text="資料備份" Style="{StaticResource UiSectionTitle}" />
                         <WrapPanel x:Name="PersonalBackupActions" Margin="0,6">
                             <Button Content="匯出備份" Click="ExportPersonalBackupClick" Margin="0,0,8,4" />

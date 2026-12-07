@@ -161,6 +161,11 @@
                                 ToolTip="暫時收起所有小人，切回日常即可恢復" />
                     </StackPanel>
                 </Border>
+                <Button x:Name="PrtsTerminalButton" Grid.Column="2" Content="PRTS 終端"
+                        Click="OpenPrtsTerminalClick" Style="{StaticResource UiQuietButton}"
+                        HorizontalAlignment="Right" VerticalAlignment="Center"
+                        Padding="10,5" MinHeight="32" FontSize="13"
+                        ToolTip="開啟 PRTS 終端" />
             </Grid>
         </Border>
         <Grid Grid.Row="1">

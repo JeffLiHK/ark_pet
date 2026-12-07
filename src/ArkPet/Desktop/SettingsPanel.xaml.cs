@@ -55,6 +55,7 @@ internal partial class SettingsPanel : UserControl, IDisposable
         CursorCompanionOptions.SelectedValue = settings.CursorCompanionMinutes is 2 or 5 or 10
             ? settings.CursorCompanionMinutes : 0;
         InitializeAutomationSettings(settings);
+        PrtsProactiveIntrusionCheckBox.IsChecked = settings.PrtsProactiveIntrusion;
         HardwareAccelerationCheckBox.IsChecked = settings.HardwareAccelerationEnabled;
         WalkingSpeedOptions.ItemsSource = PetSettings.WalkingSpeeds.ToArray();
         WalkingSpeedOptions.SelectedItem = settings.WalkingSpeedPercent;
@@ -97,6 +98,7 @@ internal partial class SettingsPanel : UserControl, IDisposable
         PhysicsModeCheckBox.Click += ApplySelections;
         AutoYieldCheckBox.Click += ApplySelections;
         CursorCompanionOptions.SelectionChanged += ApplySelections;
+        PrtsProactiveIntrusionCheckBox.Click += ApplySelections;
         HardwareAccelerationCheckBox.Click += ApplySelections;
         WalkingSpeedOptions.SelectionChanged += ApplySelections;
         VoiceOptions.SelectionChanged += ApplySelections;
@@ -172,6 +174,7 @@ internal partial class SettingsPanel : UserControl, IDisposable
                 PhysicsModeEnabled = PhysicsModeCheckBox.IsChecked == true,
                 AutoYieldEnabled = AutoYieldCheckBox.IsChecked == true,
                 CursorCompanionMinutes = CursorCompanionOptions.SelectedValue is int minutes ? minutes : 0,
+                PrtsProactiveIntrusion = PrtsProactiveIntrusionCheckBox.IsChecked == true,
                 HardwareAccelerationEnabled = HardwareAccelerationCheckBox.IsChecked == true,
                 WalkingSpeedPercent = walkingSpeed,
                 OutlineLevel = OutlineOptions.SelectedIndex,
