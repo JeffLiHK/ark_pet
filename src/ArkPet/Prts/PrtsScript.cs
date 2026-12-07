@@ -6,6 +6,18 @@ using System.Text.Json;
 
 namespace ArkPet.Windows.Prts;
 
+internal static class PrtsIntrusionKinds
+{
+    internal const string FirstContact = "first_contact";
+    internal const string LateNight = "late_night";
+    internal const string CharacterPresence = "character_presence";
+
+    internal static bool IsValid(string? value) =>
+        string.Equals(value, FirstContact, StringComparison.Ordinal) ||
+        string.Equals(value, LateNight, StringComparison.Ordinal) ||
+        string.Equals(value, CharacterPresence, StringComparison.Ordinal);
+}
+
 internal sealed record PrtsChoiceEffects(
     IReadOnlyList<string>? UnlockNodeIds = null,
     IReadOnlyDictionary<string, string>? SetFlags = null,
@@ -28,7 +40,11 @@ internal sealed record PrtsDialogueNode(
     bool IsResumeNode = false,
     string? RequiredAddressing = null,
     IReadOnlyList<string>? RequiredUnlockedNodeIds = null,
-    IReadOnlyDictionary<string, string>? RequiredFlags = null);
+    IReadOnlyDictionary<string, string>? RequiredFlags = null,
+    string? IntrusionKind = null,
+    IReadOnlyList<string>? RequiredCharacterIds = null,
+    int? HourStart = null,
+    int? HourEnd = null);
 
 internal sealed record PrtsScript(
     int SchemaVersion,
@@ -133,6 +149,22 @@ internal static class PrtsScriptLoader
 
         foreach (PrtsDialogueNode node in script.Nodes)
         {
+            if (node.IntrusionKind is not null && !PrtsIntrusionKinds.IsValid(node.IntrusionKind))
+            {
+                throw new InvalidDataException($"PRTS dialogue node '{node.Id}' has invalid intrusionKind '{node.IntrusionKind}'.");
+            }
+
+            if (node.HourStart is < 0 or > 24 || node.HourEnd is < 0 or > 24)
+            {
+                throw new InvalidDataException($"PRTS dialogue node '{node.Id}' has out-of-range hour window.");
+            }
+
+            if (string.Equals(node.IntrusionKind, PrtsIntrusionKinds.CharacterPresence, StringComparison.Ordinal) &&
+                (node.RequiredCharacterIds is null || node.RequiredCharacterIds.Count == 0))
+            {
+                throw new InvalidDataException($"PRTS dialogue node '{node.Id}' requires at least one requiredCharacterId.");
+            }
+
             if (node.RequiredAddressing is not null && !PrtsAddressing.IsValid(node.RequiredAddressing))
             {
                 throw new InvalidDataException($"PRTS dialogue node '{node.Id}' has invalid requiredAddressing '{node.RequiredAddressing}'.");

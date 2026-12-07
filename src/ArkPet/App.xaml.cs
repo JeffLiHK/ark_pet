@@ -7,6 +7,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Threading;
 using ArkPet.Windows.Desktop;
 using ArkPet.Windows.Media;
 using ArkPet.Windows.Prts;
@@ -32,6 +33,7 @@ public partial class App : Application
     private FurniturePickerWindow? _furniturePicker;
     private PrtsTerminalWindow? _prtsWindow;
     private PrtsTerminalEngine? _prtsEngine;
+    private DispatcherTimer? _prtsIntrusionTimer;
     private string? _assetStatus;
     private readonly List<VoiceFavorite> _recentVoices = [];
     internal DesktopScenario Scenario { get; private set; }
@@ -137,6 +139,8 @@ public partial class App : Application
             OpenWardrobe(primary);
         }
         ShowTodayFortune(automatic: true);
+        StartPrtsIntrusionTimer();
+        _ = Dispatcher.BeginInvoke(DispatcherPriority.Background, EvaluatePrtsProactiveIntrusion);
         await Task.WhenAll(CheckStartupProgramUpdateAsync(token),
             installedAtLaunch is null ? Task.CompletedTask : CheckStartupAssetUpdateAsync(installedAtLaunch, token));
     }
@@ -356,6 +360,10 @@ public partial class App : Application
             ConfigureDesktopAutomation();
         }
         ObserveCompanionship();
+        if (_desktopReady)
+        {
+            _ = Dispatcher.BeginInvoke(DispatcherPriority.Background, EvaluatePrtsProactiveIntrusion);
+        }
         if (firstOutfit && _tray is not null && pet.Window.WantsVisible)
         {
             pet.Window.ShowPet();
@@ -452,11 +460,50 @@ public partial class App : Application
 
     internal void OpenPrtsTerminal()
     {
-        _prtsEngine ??= new PrtsTerminalEngine(
-            PrtsScriptLoader.LoadEmbedded(),
-            new ConnectionMemoryStore(Path.Combine(ProjectStorage.DataDirectory, "prts-memory.json")));
-        PrtsDialogueSession session = _prtsEngine.OpenManualSession();
+        PrtsTerminalEngine engine = EnsurePrtsEngine();
+        PrtsDialogueSession session = engine.OpenManualSession();
+        ShowPrtsSession(session);
+    }
 
+    private PrtsTerminalEngine EnsurePrtsEngine() => _prtsEngine ??= new PrtsTerminalEngine(
+        PrtsScriptLoader.LoadEmbedded(),
+        new ConnectionMemoryStore(Path.Combine(ProjectStorage.DataDirectory, "prts-memory.json")),
+        () => DateTimeOffset.Now);
+
+    private void StartPrtsIntrusionTimer()
+    {
+        _prtsIntrusionTimer?.Stop();
+        _prtsIntrusionTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher)
+        {
+            Interval = TimeSpan.FromMinutes(5)
+        };
+        _prtsIntrusionTimer.Tick += (_, _) => EvaluatePrtsProactiveIntrusion();
+        _prtsIntrusionTimer.Start();
+    }
+
+    private void EvaluatePrtsProactiveIntrusion()
+    {
+        if (_exiting || _sessionLocked || !_desktopReady || _prtsWindow is { IsVisible: true })
+        {
+            return;
+        }
+
+        string[] activeCharacterIds = _pets
+            .Select(pet => pet.Session.Pack?.Id)
+            .OfType<string>()
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        PrtsDialogueSession? session = EnsurePrtsEngine().EvaluateProactiveIntrusion(
+            new PrtsAppStateSnapshot(activeCharacterIds, _settings.PrtsProactiveIntrusion));
+        if (session is not null)
+        {
+            ShowPrtsSession(session);
+        }
+    }
+
+    private void ShowPrtsSession(PrtsDialogueSession session)
+    {
         if (_prtsWindow is null)
         {
             _prtsWindow = new PrtsTerminalWindow();
@@ -651,6 +698,7 @@ public partial class App : Application
         StopChase();
         FinishRace();
         _furniturePicker?.Close();
+        _prtsIntrusionTimer?.Stop();
         _prtsWindow?.Close();
         ConfigureFurniture();
         _desktopSave?.Stop();

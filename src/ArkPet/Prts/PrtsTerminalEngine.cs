@@ -4,6 +4,10 @@ using System.Linq;
 
 namespace ArkPet.Windows.Prts;
 
+internal sealed record PrtsAppStateSnapshot(
+    IReadOnlyList<string> ActiveCharacterIds,
+    bool ProactiveEnabled = true);
+
 internal sealed record PrtsDialogueSession(
     string NodeId,
     IReadOnlyList<string> Lines,
@@ -14,6 +18,10 @@ internal sealed record PrtsDialogueSession(
 
 internal sealed class PrtsTerminalEngine
 {
+    internal static readonly TimeSpan SharedIntrusionCooldown = TimeSpan.FromMinutes(30);
+    internal static readonly TimeSpan PerEventIntrusionCooldown = TimeSpan.FromHours(12);
+    internal const int DailyIntrusionCap = 3;
+
     private readonly PrtsScript _script;
     private readonly ConnectionMemoryStore _store;
     private readonly Func<DateTimeOffset> _clock;
@@ -46,6 +54,29 @@ internal sealed class PrtsTerminalEngine
         _store.TrySave(_memory);
 
         return BuildSession(node);
+    }
+
+    internal PrtsDialogueSession? EvaluateProactiveIntrusion(PrtsAppStateSnapshot state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        if (!state.ProactiveEnabled)
+        {
+            return null;
+        }
+
+        DateTimeOffset now = _clock();
+        if (!CanTriggerProactiveIntrusion(now))
+        {
+            return null;
+        }
+
+        PrtsDialogueNode? node = SelectIntrusionNode(state, now);
+        if (node is null)
+        {
+            return null;
+        }
+
+        return RecordIntrusion(node, now);
     }
 
     internal PrtsDialogueSession? SelectChoice(string nodeId, string choiceId)
@@ -118,6 +149,162 @@ internal sealed class PrtsTerminalEngine
 
         return nextNode is null ? null : BuildSession(nextNode);
     }
+
+    private bool CanTriggerProactiveIntrusion(DateTimeOffset now)
+    {
+        if (_memory.LastIntrusionUtc is { } lastUtc && now - lastUtc < SharedIntrusionCooldown)
+        {
+            return false;
+        }
+
+        string todayKey = FormatDateKey(now);
+        if (string.Equals(_memory.DailyIntrusionDate, todayKey, StringComparison.Ordinal) &&
+            _memory.DailyIntrusionCount >= DailyIntrusionCap)
+        {
+            return false;
+        }
+
+        return true;
+    }
+
+    private PrtsDialogueNode? SelectIntrusionNode(PrtsAppStateSnapshot state, DateTimeOffset now)
+    {
+        if (_memory.FirstContactUtc is null)
+        {
+            foreach (PrtsDialogueNode node in _script.Nodes)
+            {
+                if (string.Equals(node.IntrusionKind, PrtsIntrusionKinds.FirstContact, StringComparison.Ordinal) &&
+                    IsNodeEligible(node, _memory))
+                {
+                    return node;
+                }
+            }
+        }
+
+        foreach (PrtsDialogueNode node in _script.Nodes)
+        {
+            if (string.Equals(node.IntrusionKind, PrtsIntrusionKinds.LateNight, StringComparison.Ordinal) &&
+                IsWithinHourWindow(node, now.Hour) &&
+                IsEventOffCooldown(node, now) &&
+                IsNodeEligible(node, _memory))
+            {
+                return node;
+            }
+        }
+
+        if (state.ActiveCharacterIds is { Count: > 0 })
+        {
+            foreach (PrtsDialogueNode node in _script.Nodes)
+            {
+                if (string.Equals(node.IntrusionKind, PrtsIntrusionKinds.CharacterPresence, StringComparison.Ordinal) &&
+                    MatchesAnyCharacter(node.RequiredCharacterIds, state.ActiveCharacterIds) &&
+                    IsEventOffCooldown(node, now) &&
+                    IsNodeEligible(node, _memory))
+                {
+                    return node;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private static bool MatchesAnyCharacter(
+        IReadOnlyList<string>? requiredCharacterIds,
+        IReadOnlyList<string> activeCharacterIds)
+    {
+        if (requiredCharacterIds is null || requiredCharacterIds.Count == 0)
+        {
+            return false;
+        }
+
+        foreach (string activeId in activeCharacterIds)
+        {
+            if (string.IsNullOrWhiteSpace(activeId))
+            {
+                continue;
+            }
+
+            foreach (string requiredId in requiredCharacterIds)
+            {
+                if (string.Equals(activeId, requiredId, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private bool IsEventOffCooldown(PrtsDialogueNode node, DateTimeOffset now)
+    {
+        if (_memory.LastIntrusionByKindUtc is null)
+        {
+            return true;
+        }
+
+        string eventKey = GetIntrusionEventKey(node);
+        return !_memory.LastIntrusionByKindUtc.TryGetValue(eventKey, out DateTimeOffset lastUtc) ||
+               now - lastUtc >= PerEventIntrusionCooldown;
+    }
+
+    private static bool IsWithinHourWindow(PrtsDialogueNode node, int hour)
+    {
+        int start = node.HourStart ?? 0;
+        int end = node.HourEnd ?? 5;
+        if (start <= end)
+        {
+            return hour >= start && hour < end;
+        }
+
+        return hour >= start || hour < end;
+    }
+
+    private PrtsDialogueSession RecordIntrusion(PrtsDialogueNode node, DateTimeOffset now)
+    {
+        string todayKey = FormatDateKey(now);
+        int dailyCount = string.Equals(_memory.DailyIntrusionDate, todayKey, StringComparison.Ordinal)
+            ? _memory.DailyIntrusionCount + 1
+            : 1;
+
+        var byKind = new Dictionary<string, DateTimeOffset>(
+            _memory.LastIntrusionByKindUtc ?? new Dictionary<string, DateTimeOffset>(StringComparer.Ordinal),
+            StringComparer.Ordinal);
+        string eventKey = GetIntrusionEventKey(node);
+        if (!string.IsNullOrEmpty(eventKey))
+        {
+            byKind[eventKey] = now;
+        }
+
+        List<string> unlocked = UnlockNodes(_memory.UnlockedNodeIds, [node.Id]);
+        _memory = _memory with
+        {
+            FirstContactUtc = _memory.FirstContactUtc ?? now,
+            InteractionCount = _memory.InteractionCount < int.MaxValue ? _memory.InteractionCount + 1 : int.MaxValue,
+            UnlockedNodeIds = unlocked,
+            LastIntrusionUtc = now,
+            LastIntrusionByKindUtc = byKind,
+            DailyIntrusionDate = todayKey,
+            DailyIntrusionCount = dailyCount
+        };
+        _store.TrySave(_memory);
+
+        return BuildSession(node);
+    }
+
+    private static string GetIntrusionEventKey(PrtsDialogueNode node)
+    {
+        if (string.Equals(node.IntrusionKind, PrtsIntrusionKinds.CharacterPresence, StringComparison.Ordinal))
+        {
+            return $"{node.IntrusionKind}:{node.Id}";
+        }
+
+        return node.IntrusionKind ?? node.Id;
+    }
+
+    private static string FormatDateKey(DateTimeOffset timestamp) =>
+        timestamp.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
 
     private PrtsDialogueNode SelectManualEntryNode()
     {

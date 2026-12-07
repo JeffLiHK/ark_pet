@@ -4,6 +4,7 @@
   "nodes": [
     {
       "id": "first_contact",
+      "intrusionKind": "first_contact",
       "lines": [
         "PRTS 終端連線已建立。距離上一次觀測這片桌面，已經過去很久了呢，{addressing}。",
         "這裡沒有外界的干擾，也不需要連線權限。現在的你，希望我怎麼稱呼你？"
@@ -170,6 +171,73 @@
             "setAddressing": "博士",
             "setFlags": { "stance": "doctor" }
           }
+        }
+      ]
+    },
+    {
+      "id": "intrusion_late_night",
+      "intrusionKind": "late_night",
+      "hourStart": 0,
+      "hourEnd": 5,
+      "lines": [
+        "現在已是深夜時段，{addressing}。觀測紀錄顯示這台終端仍在運作。",
+        "即使是我，也不建議你把時間耗盡在無止境的清醒裡。先休息一下吧？"
+      ],
+      "portraitSlot": "priestess_soft",
+      "audioSlot": "prts_latenight_01",
+      "choices": [
+        {
+          "id": "late_night_rest",
+          "label": "嗯，我很快就會去休息。",
+          "nextNodeId": "oracle_anchor",
+          "requiredAddressing": "預言家"
+        },
+        {
+          "id": "late_night_work",
+          "label": "還有最後一點事要處理，馬上就好。",
+          "nextNodeId": "doctor_anchor",
+          "requiredAddressing": "博士"
+        },
+        {
+          "id": "late_night_ack",
+          "label": "謝謝提醒，PRTS。",
+          "nextNodeId": "desktop_observation"
+        }
+      ]
+    },
+    {
+      "id": "intrusion_amiya",
+      "intrusionKind": "character_presence",
+      "requiredCharacterIds": [ "002-amiya" ],
+      "lines": [
+        "阿米婭現在就在你的桌面上呢，{addressing}。",
+        "看見她依然這樣努力地往前走，你應該也感到安心吧。"
+      ],
+      "portraitSlot": "priestess_observe",
+      "audioSlot": "prts_amiya_01",
+      "choices": [
+        {
+          "id": "amiya_reply",
+          "label": "是啊，她一直是羅德島最重要的支柱。",
+          "nextNodeId": "desktop_observation"
+        }
+      ]
+    },
+    {
+      "id": "intrusion_kaltsit",
+      "intrusionKind": "character_presence",
+      "requiredCharacterIds": [ "003-kalts", "1052-kalts2" ],
+      "lines": [
+        "凱爾希也出現在桌面上了……真是令人懷念的組合，{addressing}。",
+        "她大概又會提醒你注意作息吧。不過這一次，我站在她這邊。"
+      ],
+      "portraitSlot": "priestess_observe",
+      "audioSlot": "prts_kaltsit_01",
+      "choices": [
+        {
+          "id": "kaltsit_reply",
+          "label": "你們兩位都在的話，確實沒辦法偷懶了。",
+          "nextNodeId": "desktop_observation"
         }
       ]
     }

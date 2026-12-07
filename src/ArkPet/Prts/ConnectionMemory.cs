@@ -31,7 +31,11 @@ internal sealed record ConnectionMemory(
     int InteractionCount,
     IReadOnlyList<string> UnlockedNodeIds,
     IReadOnlyDictionary<string, string> SelectedChoices,
-    string Addressing = PrtsAddressing.Oracle)
+    string Addressing = PrtsAddressing.Oracle,
+    DateTimeOffset? LastIntrusionUtc = null,
+    IReadOnlyDictionary<string, DateTimeOffset>? LastIntrusionByKindUtc = null,
+    string? DailyIntrusionDate = null,
+    int DailyIntrusionCount = 0)
 {
     internal static ConnectionMemory CreateEmpty() => new(
         ConnectionMemoryStore.SchemaVersion,
@@ -39,7 +43,11 @@ internal sealed record ConnectionMemory(
         InteractionCount: 0,
         UnlockedNodeIds: [],
         SelectedChoices: new Dictionary<string, string>(StringComparer.Ordinal),
-        Addressing: PrtsAddressing.Oracle);
+        Addressing: PrtsAddressing.Oracle,
+        LastIntrusionUtc: null,
+        LastIntrusionByKindUtc: new Dictionary<string, DateTimeOffset>(StringComparer.Ordinal),
+        DailyIntrusionDate: null,
+        DailyIntrusionCount: 0);
 }
 
 internal sealed class ConnectionMemoryStore(string filePath)
@@ -167,12 +175,32 @@ internal sealed class ConnectionMemoryStore(string filePath)
             }
         }
 
+        var intrusionTimes = new Dictionary<string, DateTimeOffset>(StringComparer.Ordinal);
+        if (memory.LastIntrusionByKindUtc is not null)
+        {
+            foreach (var (key, timestamp) in memory.LastIntrusionByKindUtc)
+            {
+                if (!string.IsNullOrWhiteSpace(key))
+                {
+                    intrusionTimes[key] = timestamp;
+                }
+            }
+        }
+
+        string? dailyDate = string.IsNullOrWhiteSpace(memory.DailyIntrusionDate)
+            ? null
+            : memory.DailyIntrusionDate;
+
         return new ConnectionMemory(
             SchemaVersion,
             memory.FirstContactUtc,
             Math.Max(0, memory.InteractionCount),
             unlocked,
             choices,
-            PrtsAddressing.Normalize(memory.Addressing));
+            PrtsAddressing.Normalize(memory.Addressing),
+            memory.LastIntrusionUtc,
+            intrusionTimes,
+            dailyDate,
+            Math.Max(0, memory.DailyIntrusionCount));
     }
 }

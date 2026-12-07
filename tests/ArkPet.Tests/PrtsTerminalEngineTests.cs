@@ -164,6 +164,204 @@ public sealed class PrtsTerminalEngineTests
         }
     }
 
+    [TestMethod]
+    public void EvaluateProactiveIntrusion_FirstContact_TriggersOnceAndPersistsMemory()
+    {
+        string directory = CreateTemporaryDirectory();
+        try
+        {
+            string memoryPath = Path.Combine(directory, "prts-memory.json");
+            PrtsScript script = PrtsScriptLoader.LoadEmbedded();
+            var now = new DateTimeOffset(2026, 12, 7, 14, 0, 0, TimeSpan.FromHours(8));
+            var engine = new PrtsTerminalEngine(script, new ConnectionMemoryStore(memoryPath), () => now);
+
+            PrtsDialogueSession? session = engine.EvaluateProactiveIntrusion(
+                new PrtsAppStateSnapshot(ActiveCharacterIds: [], ProactiveEnabled: true));
+
+            Assert.IsNotNull(session);
+            Assert.AreEqual("first_contact", session.NodeId);
+            Assert.AreEqual(now, engine.Memory.FirstContactUtc);
+            Assert.AreEqual(now, engine.Memory.LastIntrusionUtc);
+            Assert.AreEqual("2026-12-07", engine.Memory.DailyIntrusionDate);
+            Assert.AreEqual(1, engine.Memory.DailyIntrusionCount);
+            Assert.AreEqual(1, engine.Memory.InteractionCount);
+
+            now = now.AddHours(2);
+            PrtsDialogueSession? secondAttempt = engine.EvaluateProactiveIntrusion(
+                new PrtsAppStateSnapshot(ActiveCharacterIds: [], ProactiveEnabled: true));
+            Assert.IsNull(secondAttempt);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    public void EvaluateProactiveIntrusion_WhenProactiveDisabled_ReturnsNullWhileManualSessionStillWorks()
+    {
+        string directory = CreateTemporaryDirectory();
+        try
+        {
+            string memoryPath = Path.Combine(directory, "prts-memory.json");
+            PrtsScript script = PrtsScriptLoader.LoadEmbedded();
+            var now = new DateTimeOffset(2026, 12, 7, 1, 30, 0, TimeSpan.FromHours(8));
+            var engine = new PrtsTerminalEngine(script, new ConnectionMemoryStore(memoryPath), () => now);
+
+            PrtsDialogueSession? suppressed = engine.EvaluateProactiveIntrusion(
+                new PrtsAppStateSnapshot(ActiveCharacterIds: ["002-amiya"], ProactiveEnabled: false));
+            Assert.IsNull(suppressed);
+            Assert.IsNull(engine.Memory.FirstContactUtc);
+            Assert.AreEqual(0, engine.Memory.DailyIntrusionCount);
+
+            PrtsDialogueSession manual = engine.OpenManualSession();
+            Assert.AreEqual("first_contact", manual.NodeId);
+            Assert.AreEqual(1, engine.Memory.InteractionCount);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    public void EvaluateProactiveIntrusion_LateNightHours_TriggersOnlyBetweenMidnightAndFiveAm()
+    {
+        string directory = CreateTemporaryDirectory();
+        try
+        {
+            string memoryPath = Path.Combine(directory, "prts-memory.json");
+            PrtsScript script = PrtsScriptLoader.LoadEmbedded();
+            DateTimeOffset now = new(2026, 12, 7, 14, 0, 0, TimeSpan.FromHours(8));
+            var engine = new PrtsTerminalEngine(script, new ConnectionMemoryStore(memoryPath), () => now);
+            engine.OpenManualSession();
+
+            PrtsDialogueSession? daytime = engine.EvaluateProactiveIntrusion(
+                new PrtsAppStateSnapshot(ActiveCharacterIds: [], ProactiveEnabled: true));
+            Assert.IsNull(daytime);
+
+            now = new DateTimeOffset(2026, 12, 8, 2, 15, 0, TimeSpan.FromHours(8));
+            PrtsDialogueSession? lateNight = engine.EvaluateProactiveIntrusion(
+                new PrtsAppStateSnapshot(ActiveCharacterIds: [], ProactiveEnabled: true));
+            Assert.IsNotNull(lateNight);
+            Assert.AreEqual("intrusion_late_night", lateNight.NodeId);
+            Assert.AreEqual(now, engine.Memory.LastIntrusionByKindUtc![PrtsIntrusionKinds.LateNight]);
+
+            now = new DateTimeOffset(2026, 12, 9, 5, 0, 0, TimeSpan.FromHours(8));
+            PrtsDialogueSession? fiveAm = engine.EvaluateProactiveIntrusion(
+                new PrtsAppStateSnapshot(ActiveCharacterIds: [], ProactiveEnabled: true));
+            Assert.IsNull(fiveAm);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    public void EvaluateProactiveIntrusion_CharacterPresence_TriggersForAmiyaAndKaltsitAndIgnoresOtherCharacters()
+    {
+        string directory = CreateTemporaryDirectory();
+        try
+        {
+            string memoryPath = Path.Combine(directory, "prts-memory.json");
+            PrtsScript script = PrtsScriptLoader.LoadEmbedded();
+            DateTimeOffset now = new(2026, 12, 7, 15, 0, 0, TimeSpan.FromHours(8));
+            var engine = new PrtsTerminalEngine(script, new ConnectionMemoryStore(memoryPath), () => now);
+            engine.OpenManualSession();
+
+            PrtsDialogueSession? other = engine.EvaluateProactiveIntrusion(
+                new PrtsAppStateSnapshot(ActiveCharacterIds: ["101-texas"], ProactiveEnabled: true));
+            Assert.IsNull(other);
+
+            PrtsDialogueSession? amiya = engine.EvaluateProactiveIntrusion(
+                new PrtsAppStateSnapshot(ActiveCharacterIds: ["002-amiya"], ProactiveEnabled: true));
+            Assert.IsNotNull(amiya);
+            Assert.AreEqual("intrusion_amiya", amiya.NodeId);
+
+            now = now.AddMinutes(31);
+            PrtsDialogueSession? kaltsit = engine.EvaluateProactiveIntrusion(
+                new PrtsAppStateSnapshot(ActiveCharacterIds: ["003-kalts"], ProactiveEnabled: true));
+            Assert.IsNotNull(kaltsit);
+            Assert.AreEqual("intrusion_kaltsit", kaltsit.NodeId);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    public void EvaluateProactiveIntrusion_EnforcesSharedCooldownBetweenDifferentTriggers()
+    {
+        string directory = CreateTemporaryDirectory();
+        try
+        {
+            string memoryPath = Path.Combine(directory, "prts-memory.json");
+            PrtsScript script = PrtsScriptLoader.LoadEmbedded();
+            DateTimeOffset now = new(2026, 12, 7, 1, 0, 0, TimeSpan.FromHours(8));
+            var engine = new PrtsTerminalEngine(script, new ConnectionMemoryStore(memoryPath), () => now);
+
+            PrtsDialogueSession? first = engine.EvaluateProactiveIntrusion(
+                new PrtsAppStateSnapshot(ActiveCharacterIds: ["002-amiya"], ProactiveEnabled: true));
+            Assert.IsNotNull(first);
+            Assert.AreEqual("first_contact", first.NodeId);
+
+            now = now.AddMinutes(10);
+            PrtsDialogueSession? duringCooldown = engine.EvaluateProactiveIntrusion(
+                new PrtsAppStateSnapshot(ActiveCharacterIds: ["002-amiya"], ProactiveEnabled: true));
+            Assert.IsNull(duringCooldown);
+
+            now = now.AddMinutes(25);
+            PrtsDialogueSession? afterCooldown = engine.EvaluateProactiveIntrusion(
+                new PrtsAppStateSnapshot(ActiveCharacterIds: ["002-amiya"], ProactiveEnabled: true));
+            Assert.IsNotNull(afterCooldown);
+            Assert.AreEqual("intrusion_late_night", afterCooldown.NodeId);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    public void EvaluateProactiveIntrusion_EnforcesDailyCapAndResetsOnNextDay()
+    {
+        string directory = CreateTemporaryDirectory();
+        try
+        {
+            string memoryPath = Path.Combine(directory, "prts-memory.json");
+            PrtsScript script = PrtsScriptLoader.LoadEmbedded();
+            DateTimeOffset now = new(2026, 12, 7, 1, 0, 0, TimeSpan.FromHours(8));
+            var engine = new PrtsTerminalEngine(script, new ConnectionMemoryStore(memoryPath), () => now);
+
+            Assert.IsNotNull(engine.EvaluateProactiveIntrusion(new PrtsAppStateSnapshot([], ProactiveEnabled: true)));
+            now = now.AddMinutes(35);
+            Assert.IsNotNull(engine.EvaluateProactiveIntrusion(new PrtsAppStateSnapshot([], ProactiveEnabled: true)));
+            now = now.AddMinutes(35);
+            Assert.IsNotNull(engine.EvaluateProactiveIntrusion(new PrtsAppStateSnapshot(["002-amiya"], ProactiveEnabled: true)));
+            Assert.AreEqual(3, engine.Memory.DailyIntrusionCount);
+
+            now = now.AddHours(1);
+            PrtsDialogueSession? capped = engine.EvaluateProactiveIntrusion(
+                new PrtsAppStateSnapshot(["003-kalts"], ProactiveEnabled: true));
+            Assert.IsNull(capped);
+            Assert.AreEqual(3, engine.Memory.DailyIntrusionCount);
+
+            now = new DateTimeOffset(2026, 12, 8, 10, 0, 0, TimeSpan.FromHours(8));
+            PrtsDialogueSession? nextDay = engine.EvaluateProactiveIntrusion(
+                new PrtsAppStateSnapshot(["003-kalts"], ProactiveEnabled: true));
+            Assert.IsNotNull(nextDay);
+            Assert.AreEqual("intrusion_kaltsit", nextDay.NodeId);
+            Assert.AreEqual("2026-12-08", engine.Memory.DailyIntrusionDate);
+            Assert.AreEqual(1, engine.Memory.DailyIntrusionCount);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     private static string CreateTemporaryDirectory()
     {
         string path = Path.Combine(Path.GetTempPath(), "ArkPet.Tests", Guid.NewGuid().ToString("N"));

@@ -85,4 +85,45 @@ public sealed class PrtsScriptLoaderTests
 
         Assert.ThrowsException<InvalidDataException>(() => PrtsScriptLoader.Parse(json));
     }
+
+    [TestMethod]
+    public void LoadEmbedded_ContainsIntrusionNodesForFirstContactLateNightAndCharacters()
+    {
+        PrtsScript script = PrtsScriptLoader.LoadEmbedded();
+
+        Assert.IsTrue(script.Nodes.Any(node =>
+            string.Equals(node.IntrusionKind, PrtsIntrusionKinds.FirstContact, StringComparison.Ordinal)));
+        Assert.IsTrue(script.Nodes.Any(node =>
+            string.Equals(node.IntrusionKind, PrtsIntrusionKinds.LateNight, StringComparison.Ordinal) &&
+            node.HourStart == 0 &&
+            node.HourEnd == 5));
+        Assert.IsTrue(script.Nodes.Any(node =>
+            string.Equals(node.IntrusionKind, PrtsIntrusionKinds.CharacterPresence, StringComparison.Ordinal) &&
+            node.RequiredCharacterIds is not null &&
+            node.RequiredCharacterIds.Contains("002-amiya", StringComparer.OrdinalIgnoreCase)));
+        Assert.IsTrue(script.Nodes.Any(node =>
+            string.Equals(node.IntrusionKind, PrtsIntrusionKinds.CharacterPresence, StringComparison.Ordinal) &&
+            node.RequiredCharacterIds is not null &&
+            node.RequiredCharacterIds.Contains("003-kalts", StringComparer.OrdinalIgnoreCase)));
+    }
+
+    [TestMethod]
+    public void Parse_WhenIntrusionKindIsInvalid_ThrowsInvalidDataException()
+    {
+        const string json = """
+        {
+          "schemaVersion": 1,
+          "entryNodeId": "start",
+          "nodes": [
+            {
+              "id": "start",
+              "lines": [ "hello" ],
+              "intrusionKind": "unknown_event"
+            }
+          ]
+        }
+        """;
+
+        Assert.ThrowsException<InvalidDataException>(() => PrtsScriptLoader.Parse(json));
+    }
 }

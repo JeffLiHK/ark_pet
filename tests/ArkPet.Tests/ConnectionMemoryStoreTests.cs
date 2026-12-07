@@ -146,6 +146,41 @@ public sealed class ConnectionMemoryStoreTests
         }
     }
 
+    [TestMethod]
+    public void TrySave_ThenLoad_PersistsIntrusionTimestampsAndDailyCount()
+    {
+        string directory = CreateTemporaryDirectory();
+        try
+        {
+            string path = Path.Combine(directory, "prts-memory.json");
+            var store = new ConnectionMemoryStore(path);
+            var lastIntrusion = new DateTimeOffset(2026, 12, 7, 1, 30, 0, TimeSpan.FromHours(8));
+            ConnectionMemory expected = ConnectionMemory.CreateEmpty() with
+            {
+                LastIntrusionUtc = lastIntrusion,
+                LastIntrusionByKindUtc = new Dictionary<string, DateTimeOffset>(StringComparer.Ordinal)
+                {
+                    ["late_night"] = lastIntrusion
+                },
+                DailyIntrusionDate = "2026-12-07",
+                DailyIntrusionCount = 2
+            };
+
+            Assert.IsTrue(store.TrySave(expected));
+            ConnectionMemory reloaded = new ConnectionMemoryStore(path).Load();
+
+            Assert.AreEqual(lastIntrusion, reloaded.LastIntrusionUtc);
+            Assert.IsNotNull(reloaded.LastIntrusionByKindUtc);
+            Assert.AreEqual(lastIntrusion, reloaded.LastIntrusionByKindUtc["late_night"]);
+            Assert.AreEqual("2026-12-07", reloaded.DailyIntrusionDate);
+            Assert.AreEqual(2, reloaded.DailyIntrusionCount);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     private static string CreateTemporaryDirectory()
     {
         string path = Path.Combine(Path.GetTempPath(), "ArkPet.Tests", Guid.NewGuid().ToString("N"));
