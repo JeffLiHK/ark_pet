@@ -5,19 +5,41 @@ using System.Text.Json;
 
 namespace ArkPet.Windows.Prts;
 
+internal static class PrtsAddressing
+{
+    internal const string Oracle = "預言家";
+    internal const string Doctor = "博士";
+
+    internal static bool IsValid(string? value) =>
+        string.Equals(value, Oracle, StringComparison.Ordinal) ||
+        string.Equals(value, Doctor, StringComparison.Ordinal);
+
+    internal static string Normalize(string? value)
+    {
+        if (string.Equals(value, Doctor, StringComparison.Ordinal))
+        {
+            return Doctor;
+        }
+
+        return Oracle;
+    }
+}
+
 internal sealed record ConnectionMemory(
     int SchemaVersion,
     DateTimeOffset? FirstContactUtc,
     int InteractionCount,
     IReadOnlyList<string> UnlockedNodeIds,
-    IReadOnlyDictionary<string, string> SelectedChoices)
+    IReadOnlyDictionary<string, string> SelectedChoices,
+    string Addressing = PrtsAddressing.Oracle)
 {
     internal static ConnectionMemory CreateEmpty() => new(
         ConnectionMemoryStore.SchemaVersion,
         FirstContactUtc: null,
         InteractionCount: 0,
         UnlockedNodeIds: [],
-        SelectedChoices: new Dictionary<string, string>(StringComparer.Ordinal));
+        SelectedChoices: new Dictionary<string, string>(StringComparer.Ordinal),
+        Addressing: PrtsAddressing.Oracle);
 }
 
 internal sealed class ConnectionMemoryStore(string filePath)
@@ -150,6 +172,7 @@ internal sealed class ConnectionMemoryStore(string filePath)
             memory.FirstContactUtc,
             Math.Max(0, memory.InteractionCount),
             unlocked,
-            choices);
+            choices,
+            PrtsAddressing.Normalize(memory.Addressing));
     }
 }

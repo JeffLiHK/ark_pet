@@ -6,17 +6,29 @@ using System.Text.Json;
 
 namespace ArkPet.Windows.Prts;
 
+internal sealed record PrtsChoiceEffects(
+    IReadOnlyList<string>? UnlockNodeIds = null,
+    IReadOnlyDictionary<string, string>? SetFlags = null,
+    string? SetAddressing = null);
+
 internal sealed record PrtsDialogueChoice(
     string Id,
     string Label,
-    string? NextNodeId = null);
+    string? NextNodeId = null,
+    string? RequiredAddressing = null,
+    IReadOnlyDictionary<string, string>? RequiredFlags = null,
+    PrtsChoiceEffects? Effects = null);
 
 internal sealed record PrtsDialogueNode(
     string Id,
     IReadOnlyList<string> Lines,
     string? PortraitSlot = null,
     string? AudioSlot = null,
-    IReadOnlyList<PrtsDialogueChoice>? Choices = null);
+    IReadOnlyList<PrtsDialogueChoice>? Choices = null,
+    bool IsResumeNode = false,
+    string? RequiredAddressing = null,
+    IReadOnlyList<string>? RequiredUnlockedNodeIds = null,
+    IReadOnlyDictionary<string, string>? RequiredFlags = null);
 
 internal sealed record PrtsScript(
     int SchemaVersion,
@@ -117,6 +129,59 @@ internal static class PrtsScriptLoader
         if (!ids.Contains(script.EntryNodeId))
         {
             throw new InvalidDataException($"PRTS script entryNodeId '{script.EntryNodeId}' was not found in nodes.");
+        }
+
+        foreach (PrtsDialogueNode node in script.Nodes)
+        {
+            if (node.RequiredAddressing is not null && !PrtsAddressing.IsValid(node.RequiredAddressing))
+            {
+                throw new InvalidDataException($"PRTS dialogue node '{node.Id}' has invalid requiredAddressing '{node.RequiredAddressing}'.");
+            }
+
+            if (node.Choices is null)
+            {
+                continue;
+            }
+
+            var choiceIds = new HashSet<string>(StringComparer.Ordinal);
+            foreach (PrtsDialogueChoice choice in node.Choices)
+            {
+                if (choice is null || string.IsNullOrWhiteSpace(choice.Id) || string.IsNullOrWhiteSpace(choice.Label))
+                {
+                    throw new InvalidDataException($"PRTS dialogue node '{node.Id}' contains a choice with empty id or label.");
+                }
+
+                if (!choiceIds.Add(choice.Id))
+                {
+                    throw new InvalidDataException($"PRTS dialogue node '{node.Id}' contains duplicate choice id '{choice.Id}'.");
+                }
+
+                if (!string.IsNullOrWhiteSpace(choice.NextNodeId) && !ids.Contains(choice.NextNodeId))
+                {
+                    throw new InvalidDataException($"PRTS choice '{choice.Id}' on node '{node.Id}' references unknown nextNodeId '{choice.NextNodeId}'.");
+                }
+
+                if (choice.RequiredAddressing is not null && !PrtsAddressing.IsValid(choice.RequiredAddressing))
+                {
+                    throw new InvalidDataException($"PRTS choice '{choice.Id}' on node '{node.Id}' has invalid requiredAddressing '{choice.RequiredAddressing}'.");
+                }
+
+                if (choice.Effects?.SetAddressing is not null && !PrtsAddressing.IsValid(choice.Effects.SetAddressing))
+                {
+                    throw new InvalidDataException($"PRTS choice '{choice.Id}' on node '{node.Id}' has invalid setAddressing '{choice.Effects.SetAddressing}'.");
+                }
+
+                if (choice.Effects?.UnlockNodeIds is not null)
+                {
+                    foreach (string unlockId in choice.Effects.UnlockNodeIds)
+                    {
+                        if (string.IsNullOrWhiteSpace(unlockId) || !ids.Contains(unlockId))
+                        {
+                            throw new InvalidDataException($"PRTS choice '{choice.Id}' on node '{node.Id}' references unknown unlockNodeId '{unlockId}'.");
+                        }
+                    }
+                }
+            }
         }
 
         return script;

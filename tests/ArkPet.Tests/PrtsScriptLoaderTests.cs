@@ -24,4 +24,65 @@ public sealed class PrtsScriptLoaderTests
         Assert.IsTrue(entry.Lines.Count > 0);
         Assert.IsTrue(entry.Lines.All(line => !string.IsNullOrWhiteSpace(line)));
     }
+
+    [TestMethod]
+    public void LoadEmbedded_ContainsBranchingChoicesAndAddressingShift()
+    {
+        PrtsScript script = PrtsScriptLoader.LoadEmbedded();
+
+        PrtsDialogueNode entry = script.FindNode(script.EntryNodeId)!;
+        Assert.IsNotNull(entry.Choices);
+        Assert.IsTrue(entry.Choices.Count >= 2);
+        Assert.IsTrue(script.Nodes.Any(node =>
+            node.Choices is not null &&
+            node.Choices.Any(choice => string.Equals(choice.Effects?.SetAddressing, PrtsAddressing.Doctor, StringComparison.Ordinal))));
+    }
+
+    [TestMethod]
+    public void Parse_WhenChoiceReferencesUnknownNextNode_ThrowsInvalidDataException()
+    {
+        const string json = """
+        {
+          "schemaVersion": 1,
+          "entryNodeId": "start",
+          "nodes": [
+            {
+              "id": "start",
+              "lines": [ "hello" ],
+              "choices": [
+                { "id": "c1", "label": "go", "nextNodeId": "missing_node" }
+              ]
+            }
+          ]
+        }
+        """;
+
+        Assert.ThrowsException<InvalidDataException>(() => PrtsScriptLoader.Parse(json));
+    }
+
+    [TestMethod]
+    public void Parse_WhenChoiceSetsInvalidAddressing_ThrowsInvalidDataException()
+    {
+        const string json = """
+        {
+          "schemaVersion": 1,
+          "entryNodeId": "start",
+          "nodes": [
+            {
+              "id": "start",
+              "lines": [ "hello" ],
+              "choices": [
+                {
+                  "id": "c1",
+                  "label": "go",
+                  "effects": { "setAddressing": "Commander" }
+                }
+              ]
+            }
+          ]
+        }
+        """;
+
+        Assert.ThrowsException<InvalidDataException>(() => PrtsScriptLoader.Parse(json));
+    }
 }

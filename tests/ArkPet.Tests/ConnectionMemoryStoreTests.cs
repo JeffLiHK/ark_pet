@@ -90,6 +90,62 @@ public sealed class ConnectionMemoryStoreTests
         }
     }
 
+    [TestMethod]
+    public void Load_WhenIncompatibleSchemaVersion_ReturnsDefaultAndPreservesOriginalOnNextSave()
+    {
+        string directory = CreateTemporaryDirectory();
+        try
+        {
+            string path = Path.Combine(directory, "prts-memory.json");
+            const string futureContent = "{\"schemaVersion\":99,\"interactionCount\":42,\"addressing\":\"博士\"}";
+            File.WriteAllText(path, futureContent);
+            var store = new ConnectionMemoryStore(path);
+
+            ConnectionMemory loaded = store.Load();
+
+            Assert.AreEqual(ConnectionMemoryStore.SchemaVersion, loaded.SchemaVersion);
+            Assert.AreEqual(0, loaded.InteractionCount);
+            Assert.AreEqual(PrtsAddressing.Oracle, loaded.Addressing);
+            Assert.AreEqual(futureContent, File.ReadAllText(path));
+
+            Assert.IsTrue(store.TrySave(loaded with { InteractionCount = 1 }));
+
+            string[] backups = Directory.GetFiles(directory, "prts-memory.json.*.bak");
+            Assert.AreEqual(1, backups.Length);
+            Assert.AreEqual(futureContent, File.ReadAllText(backups[0]));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    public void TrySave_ThenLoad_PersistsAddressingState()
+    {
+        string directory = CreateTemporaryDirectory();
+        try
+        {
+            string path = Path.Combine(directory, "prts-memory.json");
+            var store = new ConnectionMemoryStore(path);
+            ConnectionMemory expected = ConnectionMemory.CreateEmpty() with
+            {
+                Addressing = PrtsAddressing.Doctor,
+                InteractionCount = 2
+            };
+
+            Assert.IsTrue(store.TrySave(expected));
+            ConnectionMemory reloaded = new ConnectionMemoryStore(path).Load();
+
+            Assert.AreEqual(PrtsAddressing.Doctor, reloaded.Addressing);
+            Assert.AreEqual(2, reloaded.InteractionCount);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     private static string CreateTemporaryDirectory()
     {
         string path = Path.Combine(Path.GetTempPath(), "ArkPet.Tests", Guid.NewGuid().ToString("N"));

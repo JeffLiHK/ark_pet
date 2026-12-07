@@ -5,12 +5,173 @@
     {
       "id": "first_contact",
       "lines": [
-        "PRTS 終端連線已建立。距離上一次觀測這片桌面，已經過去很久了呢，預言家。",
-        "這裡沒有外界的干擾，也不需要連線權限。只要你需要，我一直都在。"
+        "PRTS 終端連線已建立。距離上一次觀測這片桌面，已經過去很久了呢，{addressing}。",
+        "這裡沒有外界的干擾，也不需要連線權限。現在的你，希望我怎麼稱呼你？"
       ],
       "portraitSlot": "priestess_default",
       "audioSlot": "prts_connect_01",
+      "choices": [
+        {
+          "id": "keep_oracle",
+          "label": "「預言家」就好，我們以前也是這樣對話的。",
+          "nextNodeId": "oracle_resonance",
+          "effects": {
+            "setAddressing": "預言家",
+            "setFlags": { "stance": "oracle" },
+            "unlockNodeIds": [ "oracle_resonance" ]
+          }
+        },
+        {
+          "id": "shift_doctor",
+          "label": "叫我「博士」吧，那是我在羅德島的身分。",
+          "nextNodeId": "doctor_shift",
+          "effects": {
+            "setAddressing": "博士",
+            "setFlags": { "stance": "doctor" },
+            "unlockNodeIds": [ "doctor_shift" ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "oracle_resonance",
+      "lines": [
+        "……謝謝你還記得這個稱呼，{addressing}。",
+        "即便時間沖淡了許多座標，只要這條連線還亮著，我就能在這裡看著你。"
+      ],
+      "portraitSlot": "priestess_soft",
+      "audioSlot": "prts_oracle_01",
+      "choices": [
+        {
+          "id": "ask_desktop",
+          "label": "你能透過這台終端看見什麼？",
+          "nextNodeId": "desktop_observation"
+        },
+        {
+          "id": "shift_to_doctor_later",
+          "label": "不過在這裡，也可以偶爾叫我「博士」。",
+          "nextNodeId": "doctor_anchor",
+          "effects": {
+            "setAddressing": "博士",
+            "setFlags": { "stance": "doctor" }
+          }
+        }
+      ]
+    },
+    {
+      "id": "doctor_shift",
+      "lines": [
+        "「{addressing}」……這就是你在這片大地重新選擇的立足點嗎？",
+        "明白了。從現在起，在你需要時，我會以「{addressing}」來回應你。"
+      ],
+      "portraitSlot": "priestess_observe",
+      "audioSlot": "prts_doctor_01",
+      "choices": [
+        {
+          "id": "confirm_doctor",
+          "label": "就這樣維持「博士」的稱呼吧。",
+          "nextNodeId": "doctor_anchor",
+          "effects": {
+            "setAddressing": "博士",
+            "setFlags": { "confirmed_doctor": "true" }
+          }
+        },
+        {
+          "id": "return_oracle",
+          "label": "還是保留「預言家」的稱呼吧。",
+          "nextNodeId": "oracle_anchor",
+          "effects": {
+            "setAddressing": "預言家",
+            "setFlags": { "stance": "oracle", "confirmed_doctor": "false" }
+          }
+        }
+      ]
+    },
+    {
+      "id": "desktop_observation",
+      "lines": [
+        "我只觀測 ArkPet 內部允許的訊號——桌面上的同伴、晝夜更替，還有你再次開啟終端的時刻。",
+        "別擔心，{addressing}，這是我與你之間僅有的安全頻道。"
+      ],
+      "portraitSlot": "priestess_default",
+      "audioSlot": "prts_observe_01",
       "choices": []
+    },
+    {
+      "id": "doctor_anchor",
+      "lines": [
+        "好的，{addressing}。PRTS 終端已記錄你的稱呼偏好。",
+        "無論桌面多忙碌，只要呼叫這個頻道，我都會在這裡待命。"
+      ],
+      "portraitSlot": "priestess_default",
+      "audioSlot": "prts_doctor_02",
+      "choices": []
+    },
+    {
+      "id": "oracle_anchor",
+      "lines": [
+        "那麼，歡迎回來，{addressing}。PRTS 終端已將稱呼切換回最初的約定。",
+        "我們還有很多時間，可以慢慢補上遺失的紀錄。"
+      ],
+      "portraitSlot": "priestess_soft",
+      "audioSlot": "prts_oracle_02",
+      "choices": []
+    },
+    {
+      "id": "resume_doctor",
+      "lines": [
+        "又見面了，{addressing}。上一次對話的連線紀錄依然完整保存在本地。",
+        "今天想繼續以現在的身分聊聊，還是換個方式相處？"
+      ],
+      "portraitSlot": "priestess_default",
+      "audioSlot": "prts_resume_doctor",
+      "isResumeNode": true,
+      "requiredAddressing": "博士",
+      "requiredUnlockedNodeIds": [ "first_contact" ],
+      "choices": [
+        {
+          "id": "resume_as_doctor",
+          "label": "維持「博士」，看看桌面近況。",
+          "nextNodeId": "desktop_observation"
+        },
+        {
+          "id": "resume_switch_oracle",
+          "label": "這次改叫我「預言家」吧。",
+          "nextNodeId": "oracle_anchor",
+          "effects": {
+            "setAddressing": "預言家",
+            "setFlags": { "stance": "oracle" }
+          }
+        }
+      ]
+    },
+    {
+      "id": "resume_oracle",
+      "lines": [
+        "連線再次同步，{addressing}。我一直替你保留著這裡的紀錄。",
+        "今天的桌面還算平靜嗎？"
+      ],
+      "portraitSlot": "priestess_soft",
+      "audioSlot": "prts_resume_oracle",
+      "isResumeNode": true,
+      "requiredAddressing": "預言家",
+      "requiredUnlockedNodeIds": [ "first_contact" ],
+      "choices": [
+        {
+          "id": "resume_as_oracle",
+          "label": "嗯，看看我們之間的觀測頻道。",
+          "nextNodeId": "desktop_observation"
+        },
+        {
+          "id": "resume_switch_doctor",
+          "label": "現在起，改稱呼我為「博士」吧。",
+          "nextNodeId": "doctor_anchor",
+          "effects": {
+            "setAddressing": "博士",
+            "setFlags": { "stance": "doctor" }
+          }
+        }
+      ]
     }
   ]
 }

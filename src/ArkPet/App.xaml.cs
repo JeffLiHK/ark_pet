@@ -460,9 +460,28 @@ public partial class App : Application
         if (_prtsWindow is null)
         {
             _prtsWindow = new PrtsTerminalWindow();
+            _prtsWindow.ChoiceSelected += OnPrtsChoiceSelected;
             _prtsWindow.Closed += (_, _) => _prtsWindow = null;
         }
         _prtsWindow.ShowSession(session);
+    }
+
+    private void OnPrtsChoiceSelected(string nodeId, string choiceId)
+    {
+        if (_prtsEngine is null || _prtsWindow is null)
+        {
+            return;
+        }
+
+        PrtsDialogueSession? next = _prtsEngine.SelectChoice(nodeId, choiceId);
+        if (next is not null)
+        {
+            _prtsWindow.ShowSession(next);
+        }
+        else
+        {
+            _prtsWindow.ShowBranchCompleted();
+        }
     }
 
     internal void OpenFurniturePicker()
