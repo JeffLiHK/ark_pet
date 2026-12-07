@@ -105,6 +105,9 @@ public sealed class PrtsScriptLoaderTests
             string.Equals(node.IntrusionKind, PrtsIntrusionKinds.CharacterPresence, StringComparison.Ordinal) &&
             node.RequiredCharacterIds is not null &&
             node.RequiredCharacterIds.Contains("003-kalts", StringComparer.OrdinalIgnoreCase)));
+        Assert.IsTrue(script.Nodes.Any(node =>
+            string.Equals(node.IntrusionKind, PrtsIntrusionKinds.NoticeOverride, StringComparison.Ordinal) &&
+            node.Probability is > 0.0 and <= 1.0));
     }
 
     [TestMethod]
@@ -119,6 +122,27 @@ public sealed class PrtsScriptLoaderTests
               "id": "start",
               "lines": [ "hello" ],
               "intrusionKind": "unknown_event"
+            }
+          ]
+        }
+        """;
+
+        Assert.ThrowsException<InvalidDataException>(() => PrtsScriptLoader.Parse(json));
+    }
+
+    [TestMethod]
+    public void Parse_WhenProbabilityIsOutOfRange_ThrowsInvalidDataException()
+    {
+        const string json = """
+        {
+          "schemaVersion": 1,
+          "entryNodeId": "start",
+          "nodes": [
+            {
+              "id": "start",
+              "lines": [ "hello" ],
+              "intrusionKind": "notice_override",
+              "probability": 1.5
             }
           ]
         }

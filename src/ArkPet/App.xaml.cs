@@ -488,19 +488,36 @@ public partial class App : Application
             return;
         }
 
-        string[] activeCharacterIds = _pets
-            .Select(pet => pet.Session.Pack?.Id)
-            .OfType<string>()
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToArray();
-
         PrtsDialogueSession? session = EnsurePrtsEngine().EvaluateProactiveIntrusion(
-            new PrtsAppStateSnapshot(activeCharacterIds, _settings.PrtsProactiveIntrusion));
+            new PrtsAppStateSnapshot(GetActivePrtsCharacterIds(), _settings.PrtsProactiveIntrusion));
         if (session is not null)
         {
             ShowPrtsSession(session);
         }
     }
+
+    internal string AppendPrtsNoticeOverride(string message) =>
+        EvaluatePrtsNoticeOverride() is { } overrideNote
+            ? $"{message}\n\n{overrideNote}"
+            : message;
+
+    private string? EvaluatePrtsNoticeOverride()
+    {
+        if (_exiting || _sessionLocked)
+        {
+            return null;
+        }
+
+        return EnsurePrtsEngine().EvaluateNoticeOverride(
+            new PrtsAppStateSnapshot(GetActivePrtsCharacterIds(), _settings.PrtsProactiveIntrusion));
+    }
+
+    private string[] GetActivePrtsCharacterIds() =>
+        _pets
+            .Select(pet => pet.Session.Pack?.Id)
+            .OfType<string>()
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
 
     private void ShowPrtsSession(PrtsDialogueSession session)
     {

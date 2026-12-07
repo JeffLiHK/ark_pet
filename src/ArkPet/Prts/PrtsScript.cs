@@ -11,11 +11,13 @@ internal static class PrtsIntrusionKinds
     internal const string FirstContact = "first_contact";
     internal const string LateNight = "late_night";
     internal const string CharacterPresence = "character_presence";
+    internal const string NoticeOverride = "notice_override";
 
     internal static bool IsValid(string? value) =>
         string.Equals(value, FirstContact, StringComparison.Ordinal) ||
         string.Equals(value, LateNight, StringComparison.Ordinal) ||
-        string.Equals(value, CharacterPresence, StringComparison.Ordinal);
+        string.Equals(value, CharacterPresence, StringComparison.Ordinal) ||
+        string.Equals(value, NoticeOverride, StringComparison.Ordinal);
 }
 
 internal sealed record PrtsChoiceEffects(
@@ -44,7 +46,8 @@ internal sealed record PrtsDialogueNode(
     string? IntrusionKind = null,
     IReadOnlyList<string>? RequiredCharacterIds = null,
     int? HourStart = null,
-    int? HourEnd = null);
+    int? HourEnd = null,
+    double? Probability = null);
 
 internal sealed record PrtsScript(
     int SchemaVersion,
@@ -157,6 +160,11 @@ internal static class PrtsScriptLoader
             if (node.HourStart is < 0 or > 24 || node.HourEnd is < 0 or > 24)
             {
                 throw new InvalidDataException($"PRTS dialogue node '{node.Id}' has out-of-range hour window.");
+            }
+
+            if (node.Probability is < 0.0 or > 1.0)
+            {
+                throw new InvalidDataException($"PRTS dialogue node '{node.Id}' has out-of-range probability.");
             }
 
             if (string.Equals(node.IntrusionKind, PrtsIntrusionKinds.CharacterPresence, StringComparison.Ordinal) &&

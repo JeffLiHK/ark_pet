@@ -15,7 +15,8 @@ public partial class App
         ReleaseCheck? result = await TryCheckStartupReleaseAsync(() => ReleaseUpdater.CheckAsync(token));
         if (!_exiting && !token.IsCancellationRequested && result?.Notes is { } notes)
         {
-            var notice = new NoticeWindow("程式更新", result.Message, automatic: true);
+            string message = AppendPrtsNoticeOverride(result.Message);
+            var notice = new NoticeWindow("程式更新", message, automatic: true);
             await notice.ShowUpdateAsync(notes, "下載更新並重新啟動",
                 result.Update is not null && ReleaseUpdater.CanInstall ? () => InstallProgramUpdateAsync(result) : null, token);
         }
@@ -39,7 +40,8 @@ public partial class App
             {
                 return;
             }
-            var notice = new NoticeWindow("資源更新", result.Message, automatic: true);
+            string message = AppendPrtsNoticeOverride(result.Message);
+            var notice = new NoticeWindow("資源更新", message, automatic: true);
             await notice.ShowUpdateAsync(notes, "下載資源更新",
                 result.Update is { } available ? () => InstallAssetsAsync(available) : null, token);
         }

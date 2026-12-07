@@ -362,6 +362,156 @@ public sealed class PrtsTerminalEngineTests
         }
     }
 
+    [TestMethod]
+    public void EvaluateNoticeOverride_WhenRollSucceeds_ReturnsOverrideNoteAndRecordsIntrusion()
+    {
+        string directory = CreateTemporaryDirectory();
+        try
+        {
+            string memoryPath = Path.Combine(directory, "prts-memory.json");
+            PrtsScript script = PrtsScriptLoader.LoadEmbedded();
+            var now = new DateTimeOffset(2026, 12, 7, 10, 0, 0, TimeSpan.FromHours(8));
+            var engine = new PrtsTerminalEngine(
+                script,
+                new ConnectionMemoryStore(memoryPath),
+                () => now,
+                randomRoll: () => 0.0);
+
+            string? note = engine.EvaluateNoticeOverride(
+                new PrtsAppStateSnapshot(ActiveCharacterIds: [], ProactiveEnabled: true));
+
+            Assert.IsNotNull(note);
+            Assert.IsTrue(note.Contains("PRTS", StringComparison.Ordinal));
+            Assert.IsTrue(note.Contains("預言家", StringComparison.Ordinal));
+            Assert.AreEqual(now, engine.Memory.LastIntrusionUtc);
+            Assert.AreEqual("2026-12-07", engine.Memory.DailyIntrusionDate);
+            Assert.AreEqual(1, engine.Memory.DailyIntrusionCount);
+            Assert.IsTrue(engine.Memory.LastIntrusionByKindUtc!.ContainsKey(PrtsIntrusionKinds.NoticeOverride));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    public void EvaluateNoticeOverride_WhenRollExceedsProbability_ReturnsNullWithoutRecordingCooldown()
+    {
+        string directory = CreateTemporaryDirectory();
+        try
+        {
+            string memoryPath = Path.Combine(directory, "prts-memory.json");
+            PrtsScript script = PrtsScriptLoader.LoadEmbedded();
+            var now = new DateTimeOffset(2026, 12, 7, 10, 0, 0, TimeSpan.FromHours(8));
+            double roll = 0.25;
+            var engine = new PrtsTerminalEngine(
+                script,
+                new ConnectionMemoryStore(memoryPath),
+                () => now,
+                randomRoll: () => roll);
+
+            string? skipped = engine.EvaluateNoticeOverride(
+                new PrtsAppStateSnapshot(ActiveCharacterIds: [], ProactiveEnabled: true));
+
+            Assert.IsNull(skipped);
+            Assert.IsNull(engine.Memory.LastIntrusionUtc);
+            Assert.AreEqual(0, engine.Memory.DailyIntrusionCount);
+
+            roll = 0.24;
+            string? triggered = engine.EvaluateNoticeOverride(
+                new PrtsAppStateSnapshot(ActiveCharacterIds: [], ProactiveEnabled: true));
+            Assert.IsNotNull(triggered);
+            Assert.AreEqual(1, engine.Memory.DailyIntrusionCount);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    public void EvaluateNoticeOverride_WhenProactiveDisabled_ReturnsNullWithoutConsumingRollOrMemory()
+    {
+        string directory = CreateTemporaryDirectory();
+        try
+        {
+            string memoryPath = Path.Combine(directory, "prts-memory.json");
+            PrtsScript script = PrtsScriptLoader.LoadEmbedded();
+            var now = new DateTimeOffset(2026, 12, 7, 10, 0, 0, TimeSpan.FromHours(8));
+            int rollCalls = 0;
+            var engine = new PrtsTerminalEngine(
+                script,
+                new ConnectionMemoryStore(memoryPath),
+                () => now,
+                randomRoll: () =>
+                {
+                    rollCalls++;
+                    return 0.0;
+                });
+
+            string? note = engine.EvaluateNoticeOverride(
+                new PrtsAppStateSnapshot(ActiveCharacterIds: [], ProactiveEnabled: false));
+
+            Assert.IsNull(note);
+            Assert.AreEqual(0, rollCalls);
+            Assert.IsNull(engine.Memory.LastIntrusionUtc);
+            Assert.AreEqual(0, engine.Memory.DailyIntrusionCount);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    public void EvaluateNoticeOverride_EnforcesPerEventCooldownSharedCooldownAndDailyCap()
+    {
+        string directory = CreateTemporaryDirectory();
+        try
+        {
+            string memoryPath = Path.Combine(directory, "prts-memory.json");
+            PrtsScript script = PrtsScriptLoader.LoadEmbedded();
+            DateTimeOffset now = new(2026, 12, 7, 1, 0, 0, TimeSpan.FromHours(8));
+            var engine = new PrtsTerminalEngine(
+                script,
+                new ConnectionMemoryStore(memoryPath),
+                () => now,
+                randomRoll: () => 0.0);
+
+            // First intrusion: notice_override triggers.
+            Assert.IsNotNull(engine.EvaluateNoticeOverride(new PrtsAppStateSnapshot([], ProactiveEnabled: true)));
+            Assert.AreEqual(1, engine.Memory.DailyIntrusionCount);
+
+            // Within 30-minute shared cooldown: proactive intrusion and notice override are both blocked.
+            now = now.AddMinutes(10);
+            Assert.IsNull(engine.EvaluateProactiveIntrusion(new PrtsAppStateSnapshot([], ProactiveEnabled: true)));
+            Assert.IsNull(engine.EvaluateNoticeOverride(new PrtsAppStateSnapshot([], ProactiveEnabled: true)));
+
+            // After shared cooldown (35m), within 12-hour per-event cooldown: notice_override is still blocked,
+            // while other proactive intrusions can trigger.
+            now = now.AddMinutes(25);
+            Assert.IsNull(engine.EvaluateNoticeOverride(new PrtsAppStateSnapshot([], ProactiveEnabled: true)));
+            Assert.IsNotNull(engine.EvaluateProactiveIntrusion(new PrtsAppStateSnapshot([], ProactiveEnabled: true)));
+            now = now.AddMinutes(35);
+            Assert.IsNotNull(engine.EvaluateProactiveIntrusion(new PrtsAppStateSnapshot(["002-amiya"], ProactiveEnabled: true)));
+            Assert.AreEqual(3, engine.Memory.DailyIntrusionCount);
+
+            // After 12+ hours on the same day, daily cap (3) still blocks notice_override.
+            now = now.AddHours(13);
+            Assert.IsNull(engine.EvaluateNoticeOverride(new PrtsAppStateSnapshot([], ProactiveEnabled: true)));
+
+            // Next day: daily cap resets and notice_override can trigger again.
+            now = new DateTimeOffset(2026, 12, 8, 10, 0, 0, TimeSpan.FromHours(8));
+            Assert.IsNotNull(engine.EvaluateNoticeOverride(new PrtsAppStateSnapshot([], ProactiveEnabled: true)));
+            Assert.AreEqual("2026-12-08", engine.Memory.DailyIntrusionDate);
+            Assert.AreEqual(1, engine.Memory.DailyIntrusionCount);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     private static string CreateTemporaryDirectory()
     {
         string path = Path.Combine(Path.GetTempPath(), "ArkPet.Tests", Guid.NewGuid().ToString("N"));

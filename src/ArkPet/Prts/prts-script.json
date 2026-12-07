@@ -240,6 +240,14 @@
           "nextNodeId": "desktop_observation"
         }
       ]
+    },
+    {
+      "id": "intrusion_notice_override",
+      "intrusionKind": "notice_override",
+      "probability": 0.25,
+      "lines": [
+        "[PRTS 覆寫備註] 我替你校對過這份通知的座標了，{addressing}。別忘了，這條連線一直在這裡。"
+      ]
     }
   ]
 }

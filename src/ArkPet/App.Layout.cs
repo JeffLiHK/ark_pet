@@ -130,7 +130,7 @@ public partial class App
             SaveSettings();
         }
 
-        string message = DailyFortunes.Format(fortune, today)!;
+        string message = AppendPrtsNoticeOverride(DailyFortunes.Format(fortune, today)!);
         if (_fortuneWindow is { } open)
         {
             open.SetMessage(message);

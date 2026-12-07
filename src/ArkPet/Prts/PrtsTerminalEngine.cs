@@ -21,19 +21,26 @@ internal sealed class PrtsTerminalEngine
     internal static readonly TimeSpan SharedIntrusionCooldown = TimeSpan.FromMinutes(30);
     internal static readonly TimeSpan PerEventIntrusionCooldown = TimeSpan.FromHours(12);
     internal const int DailyIntrusionCap = 3;
+    internal const double DefaultNoticeOverrideProbability = 0.25;
 
     private readonly PrtsScript _script;
     private readonly ConnectionMemoryStore _store;
     private readonly Func<DateTimeOffset> _clock;
+    private readonly Func<double> _randomRoll;
     private ConnectionMemory _memory;
 
-    internal PrtsTerminalEngine(PrtsScript script, ConnectionMemoryStore store, Func<DateTimeOffset>? clock = null)
+    internal PrtsTerminalEngine(
+        PrtsScript script,
+        ConnectionMemoryStore store,
+        Func<DateTimeOffset>? clock = null,
+        Func<double>? randomRoll = null)
     {
         ArgumentNullException.ThrowIfNull(script);
         ArgumentNullException.ThrowIfNull(store);
         _script = script;
         _store = store;
         _clock = clock ?? (() => DateTimeOffset.UtcNow);
+        _randomRoll = randomRoll ?? (() => Random.Shared.NextDouble());
         _memory = store.Load();
     }
 
@@ -77,6 +84,36 @@ internal sealed class PrtsTerminalEngine
         }
 
         return RecordIntrusion(node, now);
+    }
+
+    internal string? EvaluateNoticeOverride(PrtsAppStateSnapshot state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        if (!state.ProactiveEnabled)
+        {
+            return null;
+        }
+
+        DateTimeOffset now = _clock();
+        if (!CanTriggerProactiveIntrusion(now))
+        {
+            return null;
+        }
+
+        PrtsDialogueNode? node = SelectNoticeOverrideNode(now);
+        if (node is null)
+        {
+            return null;
+        }
+
+        double probability = node.Probability ?? DefaultNoticeOverrideProbability;
+        if (_randomRoll() >= probability)
+        {
+            return null;
+        }
+
+        PrtsDialogueSession session = RecordIntrusion(node, now);
+        return string.Join("\n", session.Lines);
     }
 
     internal PrtsDialogueSession? SelectChoice(string nodeId, string choiceId)
@@ -203,6 +240,21 @@ internal sealed class PrtsTerminalEngine
                 {
                     return node;
                 }
+            }
+        }
+
+        return null;
+    }
+
+    private PrtsDialogueNode? SelectNoticeOverrideNode(DateTimeOffset now)
+    {
+        foreach (PrtsDialogueNode node in _script.Nodes)
+        {
+            if (string.Equals(node.IntrusionKind, PrtsIntrusionKinds.NoticeOverride, StringComparison.Ordinal) &&
+                IsEventOffCooldown(node, now) &&
+                IsNodeEligible(node, _memory))
+            {
+                return node;
             }
         }
 
