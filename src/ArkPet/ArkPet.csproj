@@ -21,6 +21,9 @@
     <NoWarn>$(NoWarn);WFO0003</NoWarn>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="ArkPet.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <Resource Include="Media/ArkPet.ico" />
     <Resource Include="Desktop/PropIcons/*.png" />
     <Resource Include="Wardrobe/ProfessionIcons/*.png" />
@@ -28,6 +31,7 @@
     <EmbeddedResource Include="Wardrobe/CharacterRarities.json" LogicalName="ArkPet.CharacterRarities.json" />
     <EmbeddedResource Include="Wardrobe/OutfitStyles.json" LogicalName="ArkPet.OutfitStyles.json" />
     <EmbeddedResource Include="Media/FurnitureCatalog.json" LogicalName="ArkPet.FurnitureCatalog.json" />
+    <EmbeddedResource Include="Prts/prts-script.json" LogicalName="ArkPet.prts-script.json" />
     <EmbeddedResource Include="Desktop/ApplyUpdate.ps1" LogicalName="ArkPet.ApplyUpdate.ps1" />
     <EmbeddedResource Include="Media/SpineFrameRenderer.js" LogicalName="ArkPet.SpineFrameRenderer.js" />
     <EmbeddedResource Include="$(BaseIntermediateOutputPath)spine/spine-webgl.js" LogicalName="ArkPet.SpineWebGL.js" />

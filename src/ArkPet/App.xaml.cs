@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using ArkPet.Windows.Desktop;
 using ArkPet.Windows.Media;
+using ArkPet.Windows.Prts;
 using ArkPet.Windows.Wardrobe;
 
 namespace ArkPet.Windows;
@@ -29,6 +30,8 @@ public partial class App : Application
     private bool _exiting;
     private MainInterfaceWindow? _mainInterface;
     private FurniturePickerWindow? _furniturePicker;
+    private PrtsTerminalWindow? _prtsWindow;
+    private PrtsTerminalEngine? _prtsEngine;
     private string? _assetStatus;
     private readonly List<VoiceFavorite> _recentVoices = [];
     internal DesktopScenario Scenario { get; private set; }
@@ -120,7 +123,7 @@ public partial class App : Application
         _assetStatus = setupStatus;
         _tray = new TrayIcon(primary.Window, ExitApplication, OpenSettings, OpenMainInterface, WardrobeCommand(primary),
             () => AddPet(primary), GetTrayPets, _artwork?.AppIcon, DropTreat, ToggleChase, StopChase, () => IsChasing,
-            OpenFurniturePicker);
+            OpenFurniturePicker, OpenPrtsTerminal);
         _desktopReady = true;
         ConfigureDesktopAutomation();
         ConfigureFurniture();
@@ -447,6 +450,21 @@ public partial class App : Application
         });
     }
 
+    internal void OpenPrtsTerminal()
+    {
+        _prtsEngine ??= new PrtsTerminalEngine(
+            PrtsScriptLoader.LoadEmbedded(),
+            new ConnectionMemoryStore(Path.Combine(ProjectStorage.DataDirectory, "prts-memory.json")));
+        PrtsDialogueSession session = _prtsEngine.OpenManualSession();
+
+        if (_prtsWindow is null)
+        {
+            _prtsWindow = new PrtsTerminalWindow();
+            _prtsWindow.Closed += (_, _) => _prtsWindow = null;
+        }
+        _prtsWindow.ShowSession(session);
+    }
+
     internal void OpenFurniturePicker()
     {
         if (_furniturePicker is null)
@@ -614,6 +632,7 @@ public partial class App : Application
         StopChase();
         FinishRace();
         _furniturePicker?.Close();
+        _prtsWindow?.Close();
         ConfigureFurniture();
         _desktopSave?.Stop();
         RemoveTreat();

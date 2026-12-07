@@ -18,7 +18,7 @@ internal sealed class TrayIcon : IDisposable
 
     public TrayIcon(PetWindow pet, Action exit, Action openSettings, Action openMain, Action? openWardrobe,
         Action addPet, Func<IEnumerable<TrayPet>> getPets, BitmapSource? appIcon, Action<TreatKind> dropTreat,
-        Action<TreatKind> chase, Action stopChase, Func<bool> isChasing, Action openFurniture)
+        Action<TreatKind> chase, Action stopChase, Func<bool> isChasing, Action openFurniture, Action openPrts)
     {
         RefreshTheme();
 
@@ -75,7 +75,8 @@ internal sealed class TrayIcon : IDisposable
         chaseItem.DropDownItems.Add("理智液", null, (_, _) => chase(TreatKind.Sanity));
         var stopChaseItem = new ToolStripMenuItem("結束追逐", null, (_, _) => stopChase());
         var furnitureItem = new ToolStripMenuItem("桌面家具…", null, (_, _) => openFurniture());
-        _menu.Items.AddRange([settingsItem, new ToolStripSeparator(), showAllItem, hideAllItem, topmostItem, resetItem,
+        var prtsItem = new ToolStripMenuItem("PRTS 終端", null, (_, _) => openPrts());
+        _menu.Items.AddRange([settingsItem, prtsItem, new ToolStripSeparator(), showAllItem, hideAllItem, topmostItem, resetItem,
             new ToolStripSeparator(), addPetItem, petsItem, foodItem, chaseItem, stopChaseItem, furnitureItem, new ToolStripSeparator(), exitItem]);
         _menu.Opening += (_, _) =>
         {
