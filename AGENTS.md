@@ -89,3 +89,17 @@ pwsh -File scripts/BuildArtworkAssetRelease.ps1 -AssetVersion '<X.Y.Z>' -MinAppV
 - 完成並驗證涉及倉庫檔案的任務後，提交該任務的變更並推送目前分支至上游遠端，再回報完成；未相關的工作區變更不要納入提交。若使用者明確指示跳過提交或推送，則依指示辦理。
 - Commit 須保持聚焦，使用描述性英文摘要（如 `feat: add wardrobe outfit switching`、`fix: recover from invalid animation metadata`）。以明確路徑執行 `git add`，提交前檢視 `git diff --cached --name-status`。
 - Pull Request 須摘要變更、記錄驗證結果、連結相關 issue（如有），可見 UI 變更應附截圖。
+
+## Agent skills
+
+### Issue tracker
+
+Issues and specs are tracked as GitHub Issues in `JeffLiHK/art_pet` via the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Uses the five default canonical triage labels (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context layout (`GLOSSARY.md` and `docs/adr/` at the repo root). See `docs/agents/domain.md`.
