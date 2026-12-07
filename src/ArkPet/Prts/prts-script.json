@@ -121,7 +121,7 @@
     {
       "id": "resume_doctor",
       "lines": [
-        "又見面了，{addressing}。上一次對話的連線紀錄依然完整保存在本地。",
+        "又見面了，{addressing}。本地紀錄顯示這條連線已持續 {connectionDays} 天，累計互動 {interactionCount} 次。",
         "今天想繼續以現在的身分聊聊，還是換個方式相處？"
       ],
       "portraitSlot": "priestess_default",
@@ -149,7 +149,7 @@
     {
       "id": "resume_oracle",
       "lines": [
-        "連線再次同步，{addressing}。我一直替你保留著這裡的紀錄。",
+        "連線再次同步，{addressing}。從首次接觸至今已過 {connectionDays} 天，這是我們的第 {interactionCount} 次連線。",
         "今天的桌面還算平靜嗎？"
       ],
       "portraitSlot": "priestess_soft",

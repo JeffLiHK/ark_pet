@@ -10,7 +10,6 @@ using System.Windows;
 using System.Windows.Threading;
 using ArkPet.Windows.Desktop;
 using ArkPet.Windows.Media;
-using ArkPet.Windows.Prts;
 using ArkPet.Windows.Wardrobe;
 
 namespace ArkPet.Windows;
@@ -31,9 +30,6 @@ public partial class App : Application
     private bool _exiting;
     private MainInterfaceWindow? _mainInterface;
     private FurniturePickerWindow? _furniturePicker;
-    private PrtsTerminalWindow? _prtsWindow;
-    private PrtsTerminalEngine? _prtsEngine;
-    private DispatcherTimer? _prtsIntrusionTimer;
     private string? _assetStatus;
     private readonly List<VoiceFavorite> _recentVoices = [];
     internal DesktopScenario Scenario { get; private set; }
@@ -62,10 +58,12 @@ public partial class App : Application
         CancellationToken token = _startup.Token;
         PersonalBackupStartup profile;
         CompanionshipData companionship;
+        (Prts.PrtsScript Script, Prts.ConnectionMemory Memory) prtsState;
         try
         {
             profile = await Task.Run(() => PersonalBackups.LoadAtStartupAsync(_settingsStore, token), token);
             companionship = await Task.Run(_companionshipStore.Load, token);
+            prtsState = await Task.Run(LoadPrtsState, token);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
@@ -79,6 +77,7 @@ public partial class App : Application
         ApplyInterfaceTheme(_settings.InterfaceTheme);
         ResourceCleanup.UpdateProtection(_settings);
         StartCompanionship(companionship);
+        StartPrts(prtsState);
         PersonalRestoreStatus = profile.Status;
         ObserveWindowsAppearance();
         Microsoft.Win32.SystemEvents.SessionSwitch += DesktopSessionChanged;
@@ -458,96 +457,6 @@ public partial class App : Application
         });
     }
 
-    internal void OpenPrtsTerminal()
-    {
-        PrtsTerminalEngine engine = EnsurePrtsEngine();
-        PrtsDialogueSession session = engine.OpenManualSession();
-        ShowPrtsSession(session);
-    }
-
-    private PrtsTerminalEngine EnsurePrtsEngine() => _prtsEngine ??= new PrtsTerminalEngine(
-        PrtsScriptLoader.LoadEmbedded(),
-        new ConnectionMemoryStore(Path.Combine(ProjectStorage.DataDirectory, "prts-memory.json")),
-        () => DateTimeOffset.Now);
-
-    private void StartPrtsIntrusionTimer()
-    {
-        _prtsIntrusionTimer?.Stop();
-        _prtsIntrusionTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher)
-        {
-            Interval = TimeSpan.FromMinutes(5)
-        };
-        _prtsIntrusionTimer.Tick += (_, _) => EvaluatePrtsProactiveIntrusion();
-        _prtsIntrusionTimer.Start();
-    }
-
-    private void EvaluatePrtsProactiveIntrusion()
-    {
-        if (_exiting || _sessionLocked || !_desktopReady || _prtsWindow is { IsVisible: true })
-        {
-            return;
-        }
-
-        PrtsDialogueSession? session = EnsurePrtsEngine().EvaluateProactiveIntrusion(
-            new PrtsAppStateSnapshot(GetActivePrtsCharacterIds(), _settings.PrtsProactiveIntrusion));
-        if (session is not null)
-        {
-            ShowPrtsSession(session);
-        }
-    }
-
-    internal string AppendPrtsNoticeOverride(string message) =>
-        EvaluatePrtsNoticeOverride() is { } overrideNote
-            ? $"{message}\n\n{overrideNote}"
-            : message;
-
-    private string? EvaluatePrtsNoticeOverride()
-    {
-        if (_exiting || _sessionLocked)
-        {
-            return null;
-        }
-
-        return EnsurePrtsEngine().EvaluateNoticeOverride(
-            new PrtsAppStateSnapshot(GetActivePrtsCharacterIds(), _settings.PrtsProactiveIntrusion));
-    }
-
-    private string[] GetActivePrtsCharacterIds() =>
-        _pets
-            .Select(pet => pet.Session.Pack?.Id)
-            .OfType<string>()
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToArray();
-
-    private void ShowPrtsSession(PrtsDialogueSession session)
-    {
-        if (_prtsWindow is null)
-        {
-            _prtsWindow = new PrtsTerminalWindow();
-            _prtsWindow.ChoiceSelected += OnPrtsChoiceSelected;
-            _prtsWindow.Closed += (_, _) => _prtsWindow = null;
-        }
-        _prtsWindow.ShowSession(session);
-    }
-
-    private void OnPrtsChoiceSelected(string nodeId, string choiceId)
-    {
-        if (_prtsEngine is null || _prtsWindow is null)
-        {
-            return;
-        }
-
-        PrtsDialogueSession? next = _prtsEngine.SelectChoice(nodeId, choiceId);
-        if (next is not null)
-        {
-            _prtsWindow.ShowSession(next);
-        }
-        else
-        {
-            _prtsWindow.ShowBranchCompleted();
-        }
-    }
-
     internal void OpenFurniturePicker()
     {
         if (_furniturePicker is null)
@@ -700,6 +609,7 @@ public partial class App : Application
     protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
     {
         SaveCompanionshipNow();
+        SavePrtsMemoryNow();
         SavePendingDesktop();
         base.OnSessionEnding(e);
     }
@@ -708,6 +618,7 @@ public partial class App : Application
     {
         _exiting = true;
         StopCompanionship();
+        StopPrts();
         Microsoft.Win32.SystemEvents.UserPreferenceChanged -= WindowsAppearanceChanged;
         Microsoft.Win32.SystemEvents.SessionSwitch -= DesktopSessionChanged;
         StopDesktopAutomation();
@@ -715,8 +626,6 @@ public partial class App : Application
         StopChase();
         FinishRace();
         _furniturePicker?.Close();
-        _prtsIntrusionTimer?.Stop();
-        _prtsWindow?.Close();
         ConfigureFurniture();
         _desktopSave?.Stop();
         RemoveTreat();

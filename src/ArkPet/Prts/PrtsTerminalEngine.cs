@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 
 namespace ArkPet.Windows.Prts;
@@ -24,7 +25,7 @@ internal sealed class PrtsTerminalEngine
     internal const double DefaultNoticeOverrideProbability = 0.25;
 
     private readonly PrtsScript _script;
-    private readonly ConnectionMemoryStore _store;
+    private readonly Action<ConnectionMemory>? _onMemoryChanged;
     private readonly Func<DateTimeOffset> _clock;
     private readonly Func<double> _randomRoll;
     private ConnectionMemory _memory;
@@ -34,14 +35,29 @@ internal sealed class PrtsTerminalEngine
         ConnectionMemoryStore store,
         Func<DateTimeOffset>? clock = null,
         Func<double>? randomRoll = null)
+        : this(
+            script,
+            (store ?? throw new ArgumentNullException(nameof(store))).Load(),
+            memory => store.TrySave(memory),
+            clock,
+            randomRoll)
+    {
+    }
+
+    internal PrtsTerminalEngine(
+        PrtsScript script,
+        ConnectionMemory initialMemory,
+        Action<ConnectionMemory>? onMemoryChanged = null,
+        Func<DateTimeOffset>? clock = null,
+        Func<double>? randomRoll = null)
     {
         ArgumentNullException.ThrowIfNull(script);
-        ArgumentNullException.ThrowIfNull(store);
+        ArgumentNullException.ThrowIfNull(initialMemory);
         _script = script;
-        _store = store;
+        _onMemoryChanged = onMemoryChanged;
         _clock = clock ?? (() => DateTimeOffset.UtcNow);
         _randomRoll = randomRoll ?? (() => Random.Shared.NextDouble());
-        _memory = store.Load();
+        _memory = initialMemory;
     }
 
     internal ConnectionMemory Memory => _memory;
@@ -51,15 +67,7 @@ internal sealed class PrtsTerminalEngine
         PrtsDialogueNode node = SelectManualEntryNode();
         DateTimeOffset now = _clock();
 
-        List<string> unlocked = UnlockNodes(_memory.UnlockedNodeIds, [node.Id]);
-        _memory = _memory with
-        {
-            FirstContactUtc = _memory.FirstContactUtc ?? now,
-            InteractionCount = _memory.InteractionCount < int.MaxValue ? _memory.InteractionCount + 1 : int.MaxValue,
-            UnlockedNodeIds = unlocked
-        };
-        _store.TrySave(_memory);
-
+        CommitMemory(RecordSessionProgress(_memory, node.Id, now));
         return BuildSession(node);
     }
 
@@ -95,11 +103,6 @@ internal sealed class PrtsTerminalEngine
         }
 
         DateTimeOffset now = _clock();
-        if (!CanTriggerProactiveIntrusion(now))
-        {
-            return null;
-        }
-
         PrtsDialogueNode? node = SelectNoticeOverrideNode(now);
         if (node is null)
         {
@@ -112,7 +115,7 @@ internal sealed class PrtsTerminalEngine
             return null;
         }
 
-        PrtsDialogueSession session = RecordIntrusion(node, now);
+        PrtsDialogueSession session = RecordNoticeOverride(node, now);
         return string.Join("\n", session.Lines);
     }
 
@@ -176,13 +179,12 @@ internal sealed class PrtsTerminalEngine
             unlocked = UnlockNodes(unlocked, [nextNode.Id]);
         }
 
-        _memory = _memory with
+        CommitMemory(_memory with
         {
             Addressing = addressing,
             UnlockedNodeIds = unlocked,
             SelectedChoices = choices
-        };
-        _store.TrySave(_memory);
+        });
 
         return nextNode is null ? null : BuildSession(nextNode);
     }
@@ -320,8 +322,54 @@ internal sealed class PrtsTerminalEngine
             ? _memory.DailyIntrusionCount + 1
             : 1;
 
+        ConnectionMemory updated = RecordSessionProgress(_memory, node.Id, now) with
+        {
+            LastIntrusionUtc = now,
+            LastIntrusionByKindUtc = RecordIntrusionKindTimestamp(_memory.LastIntrusionByKindUtc, node, now),
+            DailyIntrusionDate = todayKey,
+            DailyIntrusionCount = dailyCount
+        };
+        CommitMemory(updated);
+
+        return BuildSession(node);
+    }
+
+    private PrtsDialogueSession RecordNoticeOverride(PrtsDialogueNode node, DateTimeOffset now)
+    {
+        ConnectionMemory updated = _memory with
+        {
+            UnlockedNodeIds = UnlockNodes(_memory.UnlockedNodeIds, [node.Id]),
+            LastIntrusionByKindUtc = RecordIntrusionKindTimestamp(_memory.LastIntrusionByKindUtc, node, now)
+        };
+        CommitMemory(updated);
+
+        return BuildSession(node);
+    }
+
+    private void CommitMemory(ConnectionMemory updated)
+    {
+        _memory = updated;
+        _onMemoryChanged?.Invoke(_memory);
+    }
+
+    private static ConnectionMemory RecordSessionProgress(
+        ConnectionMemory memory,
+        string unlockedNodeId,
+        DateTimeOffset now) =>
+        memory with
+        {
+            FirstContactUtc = memory.FirstContactUtc ?? now,
+            InteractionCount = memory.InteractionCount < int.MaxValue ? memory.InteractionCount + 1 : int.MaxValue,
+            UnlockedNodeIds = UnlockNodes(memory.UnlockedNodeIds, [unlockedNodeId])
+        };
+
+    private static Dictionary<string, DateTimeOffset> RecordIntrusionKindTimestamp(
+        IReadOnlyDictionary<string, DateTimeOffset>? existing,
+        PrtsDialogueNode node,
+        DateTimeOffset now)
+    {
         var byKind = new Dictionary<string, DateTimeOffset>(
-            _memory.LastIntrusionByKindUtc ?? new Dictionary<string, DateTimeOffset>(StringComparer.Ordinal),
+            existing ?? new Dictionary<string, DateTimeOffset>(StringComparer.Ordinal),
             StringComparer.Ordinal);
         string eventKey = GetIntrusionEventKey(node);
         if (!string.IsNullOrEmpty(eventKey))
@@ -329,20 +377,7 @@ internal sealed class PrtsTerminalEngine
             byKind[eventKey] = now;
         }
 
-        List<string> unlocked = UnlockNodes(_memory.UnlockedNodeIds, [node.Id]);
-        _memory = _memory with
-        {
-            FirstContactUtc = _memory.FirstContactUtc ?? now,
-            InteractionCount = _memory.InteractionCount < int.MaxValue ? _memory.InteractionCount + 1 : int.MaxValue,
-            UnlockedNodeIds = unlocked,
-            LastIntrusionUtc = now,
-            LastIntrusionByKindUtc = byKind,
-            DailyIntrusionDate = todayKey,
-            DailyIntrusionCount = dailyCount
-        };
-        _store.TrySave(_memory);
-
-        return BuildSession(node);
+        return byKind;
     }
 
     private static string GetIntrusionEventKey(PrtsDialogueNode node)
@@ -377,8 +412,17 @@ internal sealed class PrtsTerminalEngine
     private PrtsDialogueSession BuildSession(PrtsDialogueNode node)
     {
         string addressing = PrtsAddressing.Normalize(_memory.Addressing);
+        string interactionCount = _memory.InteractionCount.ToString(CultureInfo.InvariantCulture);
+        int days = _memory.FirstContactUtc is { } firstContact
+            ? Math.Max(0, (int)(_clock() - firstContact).TotalDays)
+            : 0;
+        string connectionDays = days.ToString(CultureInfo.InvariantCulture);
+
         string[] lines = node.Lines
-            .Select(line => line.Replace("{addressing}", addressing, StringComparison.Ordinal))
+            .Select(line => line
+                .Replace("{addressing}", addressing, StringComparison.Ordinal)
+                .Replace("{interactionCount}", interactionCount, StringComparison.Ordinal)
+                .Replace("{connectionDays}", connectionDays, StringComparison.Ordinal))
             .ToArray();
         PrtsDialogueChoice[] availableChoices = (node.Choices ?? [])
             .Where(choice => IsChoiceAvailable(choice, _memory))
@@ -395,8 +439,7 @@ internal sealed class PrtsTerminalEngine
 
     private static bool IsNodeEligible(PrtsDialogueNode node, ConnectionMemory memory)
     {
-        if (node.RequiredAddressing is not null &&
-            !string.Equals(node.RequiredAddressing, memory.Addressing, StringComparison.Ordinal))
+        if (!MatchesCondition(node.RequiredAddressing, node.RequiredFlags, memory))
         {
             return false;
         }
@@ -412,18 +455,24 @@ internal sealed class PrtsTerminalEngine
             }
         }
 
-        return MatchesFlags(node.RequiredFlags, memory.SelectedChoices);
+        return true;
     }
 
-    private static bool IsChoiceAvailable(PrtsDialogueChoice choice, ConnectionMemory memory)
+    private static bool IsChoiceAvailable(PrtsDialogueChoice choice, ConnectionMemory memory) =>
+        MatchesCondition(choice.RequiredAddressing, choice.RequiredFlags, memory);
+
+    private static bool MatchesCondition(
+        string? requiredAddressing,
+        IReadOnlyDictionary<string, string>? requiredFlags,
+        ConnectionMemory memory)
     {
-        if (choice.RequiredAddressing is not null &&
-            !string.Equals(choice.RequiredAddressing, memory.Addressing, StringComparison.Ordinal))
+        if (requiredAddressing is not null &&
+            !string.Equals(requiredAddressing, memory.Addressing, StringComparison.Ordinal))
         {
             return false;
         }
 
-        return MatchesFlags(choice.RequiredFlags, memory.SelectedChoices);
+        return MatchesFlags(requiredFlags, memory.SelectedChoices);
     }
 
     private static bool MatchesFlags(

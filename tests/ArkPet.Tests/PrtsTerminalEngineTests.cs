@@ -363,7 +363,7 @@ public sealed class PrtsTerminalEngineTests
     }
 
     [TestMethod]
-    public void EvaluateNoticeOverride_WhenRollSucceeds_ReturnsOverrideNoteAndRecordsIntrusion()
+    public void EvaluateNoticeOverride_WhenRollSucceeds_ReturnsOverrideNoteWithoutConsumingFirstContactOrPopupQuota()
     {
         string directory = CreateTemporaryDirectory();
         try
@@ -383,10 +383,11 @@ public sealed class PrtsTerminalEngineTests
             Assert.IsNotNull(note);
             Assert.IsTrue(note.Contains("PRTS", StringComparison.Ordinal));
             Assert.IsTrue(note.Contains("預言家", StringComparison.Ordinal));
-            Assert.AreEqual(now, engine.Memory.LastIntrusionUtc);
-            Assert.AreEqual("2026-12-07", engine.Memory.DailyIntrusionDate);
-            Assert.AreEqual(1, engine.Memory.DailyIntrusionCount);
-            Assert.IsTrue(engine.Memory.LastIntrusionByKindUtc!.ContainsKey(PrtsIntrusionKinds.NoticeOverride));
+            Assert.IsNull(engine.Memory.FirstContactUtc);
+            Assert.IsNull(engine.Memory.LastIntrusionUtc);
+            Assert.IsNull(engine.Memory.DailyIntrusionDate);
+            Assert.AreEqual(0, engine.Memory.DailyIntrusionCount);
+            Assert.AreEqual(now, engine.Memory.LastIntrusionByKindUtc![PrtsIntrusionKinds.NoticeOverride]);
         }
         finally
         {
@@ -421,7 +422,8 @@ public sealed class PrtsTerminalEngineTests
             string? triggered = engine.EvaluateNoticeOverride(
                 new PrtsAppStateSnapshot(ActiveCharacterIds: [], ProactiveEnabled: true));
             Assert.IsNotNull(triggered);
-            Assert.AreEqual(1, engine.Memory.DailyIntrusionCount);
+            Assert.AreEqual(0, engine.Memory.DailyIntrusionCount);
+            Assert.AreEqual(now, engine.Memory.LastIntrusionByKindUtc![PrtsIntrusionKinds.NoticeOverride]);
         }
         finally
         {
@@ -464,7 +466,7 @@ public sealed class PrtsTerminalEngineTests
     }
 
     [TestMethod]
-    public void EvaluateNoticeOverride_EnforcesPerEventCooldownSharedCooldownAndDailyCap()
+    public void EvaluateNoticeOverride_UsesIndependentCooldownAndDoesNotBlockFirstContactOrDailyCap()
     {
         string directory = CreateTemporaryDirectory();
         try
@@ -478,38 +480,87 @@ public sealed class PrtsTerminalEngineTests
                 () => now,
                 randomRoll: () => 0.0);
 
-            // First intrusion: notice_override triggers.
+            // Startup notice_override triggers without setting FirstContactUtc or consuming popup quota.
             Assert.IsNotNull(engine.EvaluateNoticeOverride(new PrtsAppStateSnapshot([], ProactiveEnabled: true)));
+            Assert.IsNull(engine.Memory.FirstContactUtc);
+            Assert.IsNull(engine.Memory.LastIntrusionUtc);
+            Assert.AreEqual(0, engine.Memory.DailyIntrusionCount);
+
+            // Proactive first_contact still triggers immediately on the same startup.
+            PrtsDialogueSession? firstContact = engine.EvaluateProactiveIntrusion(
+                new PrtsAppStateSnapshot([], ProactiveEnabled: true));
+            Assert.IsNotNull(firstContact);
+            Assert.AreEqual("first_contact", firstContact.NodeId);
             Assert.AreEqual(1, engine.Memory.DailyIntrusionCount);
 
-            // Within 30-minute shared cooldown: proactive intrusion and notice override are both blocked.
-            now = now.AddMinutes(10);
-            Assert.IsNull(engine.EvaluateProactiveIntrusion(new PrtsAppStateSnapshot([], ProactiveEnabled: true)));
-            Assert.IsNull(engine.EvaluateNoticeOverride(new PrtsAppStateSnapshot([], ProactiveEnabled: true)));
-
-            // After shared cooldown (35m), within 12-hour per-event cooldown: notice_override is still blocked,
-            // while other proactive intrusions can trigger.
-            now = now.AddMinutes(25);
+            // Within 12-hour per-event cooldown: notice_override is blocked even though proactive popups can still run.
+            now = now.AddMinutes(35);
             Assert.IsNull(engine.EvaluateNoticeOverride(new PrtsAppStateSnapshot([], ProactiveEnabled: true)));
             Assert.IsNotNull(engine.EvaluateProactiveIntrusion(new PrtsAppStateSnapshot([], ProactiveEnabled: true)));
             now = now.AddMinutes(35);
             Assert.IsNotNull(engine.EvaluateProactiveIntrusion(new PrtsAppStateSnapshot(["002-amiya"], ProactiveEnabled: true)));
             Assert.AreEqual(3, engine.Memory.DailyIntrusionCount);
 
-            // After 12+ hours on the same day, daily cap (3) still blocks notice_override.
+            // After 12+ hours on the same day, notice_override can trigger again even though popup daily cap (3) is reached.
             now = now.AddHours(13);
-            Assert.IsNull(engine.EvaluateNoticeOverride(new PrtsAppStateSnapshot([], ProactiveEnabled: true)));
-
-            // Next day: daily cap resets and notice_override can trigger again.
-            now = new DateTimeOffset(2026, 12, 8, 10, 0, 0, TimeSpan.FromHours(8));
+            Assert.IsNull(engine.EvaluateProactiveIntrusion(new PrtsAppStateSnapshot(["003-kalts"], ProactiveEnabled: true)));
             Assert.IsNotNull(engine.EvaluateNoticeOverride(new PrtsAppStateSnapshot([], ProactiveEnabled: true)));
-            Assert.AreEqual("2026-12-08", engine.Memory.DailyIntrusionDate);
-            Assert.AreEqual(1, engine.Memory.DailyIntrusionCount);
+            Assert.AreEqual(3, engine.Memory.DailyIntrusionCount);
+            Assert.AreEqual(now, engine.Memory.LastIntrusionByKindUtc![PrtsIntrusionKinds.NoticeOverride]);
         }
         finally
         {
             Directory.Delete(directory, recursive: true);
         }
+    }
+
+    [TestMethod]
+    public void OpenManualSession_ResumeNode_InterpolatesInteractionCountAndConnectionDays()
+    {
+        string directory = CreateTemporaryDirectory();
+        try
+        {
+            string memoryPath = Path.Combine(directory, "prts-memory.json");
+            PrtsScript script = PrtsScriptLoader.LoadEmbedded();
+            DateTimeOffset firstContact = new(2026, 12, 1, 8, 0, 0, TimeSpan.Zero);
+            DateTimeOffset now = firstContact;
+            var engine = new PrtsTerminalEngine(script, new ConnectionMemoryStore(memoryPath), () => now);
+
+            engine.OpenManualSession();
+            engine.SelectChoice("first_contact", "shift_doctor");
+
+            now = firstContact.AddDays(5);
+            PrtsDialogueSession resumed = engine.OpenManualSession();
+
+            Assert.AreEqual("resume_doctor", resumed.NodeId);
+            Assert.IsTrue(resumed.Lines[0].Contains("博士", StringComparison.Ordinal));
+            Assert.IsTrue(resumed.Lines[0].Contains("5", StringComparison.Ordinal));
+            Assert.IsTrue(resumed.Lines[0].Contains("2", StringComparison.Ordinal));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    public void PrtsTerminalEngine_WithInMemoryStateAndSaveCallback_InvokesCallbackWithoutDirectStoreIo()
+    {
+        PrtsScript script = PrtsScriptLoader.LoadEmbedded();
+        DateTimeOffset now = new(2026, 12, 7, 12, 0, 0, TimeSpan.Zero);
+        List<ConnectionMemory> snapshots = [];
+        var engine = new PrtsTerminalEngine(
+            script,
+            ConnectionMemory.CreateEmpty(),
+            onMemoryChanged: saved => snapshots.Add(saved),
+            clock: () => now);
+
+        engine.OpenManualSession();
+        engine.SelectChoice("first_contact", "shift_doctor");
+
+        Assert.AreEqual(2, snapshots.Count);
+        Assert.AreEqual(1, snapshots[0].InteractionCount);
+        Assert.AreEqual(PrtsAddressing.Doctor, snapshots[1].Addressing);
     }
 
     private static string CreateTemporaryDirectory()
