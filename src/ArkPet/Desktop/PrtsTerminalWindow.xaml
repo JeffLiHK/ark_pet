@@ -12,6 +12,45 @@
         ShowInTaskbar="False"
         ShowActivated="False"
         Topmost="True">
+    <Window.Resources>
+        <Style x:Key="PrtsChoiceButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="#FF16252E" />
+            <Setter Property="Foreground" Value="#FFEBF5F7" />
+            <Setter Property="BorderBrush" Value="#668EE8EB" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="10,7" />
+            <Setter Property="Margin" Value="0,0,0,6" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="FontFamily" Value="Microsoft JhengHei UI, Segoe UI" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Chrome"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="2"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Chrome" Property="Background" Value="#FF1F3542" />
+                                <Setter TargetName="Chrome" Property="BorderBrush" Value="#FF8EE8EB" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Chrome" Property="Background" Value="#FF294657" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
     <Border Margin="8"
             Background="#F0101A20"
             BorderBrush="#8EE8EB"
@@ -23,6 +62,7 @@
         </Border.Effect>
         <Grid>
             <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
@@ -122,8 +162,14 @@
                 </Grid>
             </Border>
 
+            <!-- Dynamic branching choices -->
+            <StackPanel x:Name="ChoicesPanel"
+                        Grid.Row="2"
+                        Margin="16,0,16,6"
+                        Visibility="Collapsed" />
+
             <!-- Footer status / click hint -->
-            <Border Grid.Row="2"
+            <Border Grid.Row="3"
                     Padding="16,4,16,10"
                     Background="Transparent">
                 <Grid>

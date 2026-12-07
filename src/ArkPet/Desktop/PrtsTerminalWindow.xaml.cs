@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Threading;
@@ -13,10 +14,14 @@ internal partial class PrtsTerminalWindow : Window
     private static readonly TimeSpan TypewriterInterval = TimeSpan.FromMilliseconds(32);
 
     private readonly DispatcherTimer _typewriterTimer;
+    private string _currentNodeId = string.Empty;
     private IReadOnlyList<string> _lines = [];
+    private IReadOnlyList<PrtsDialogueChoice> _choices = [];
     private int _lineIndex;
     private int _visibleChars;
     private bool _positioned;
+
+    internal event Action<string, string>? ChoiceSelected;
 
     internal PrtsTerminalWindow()
     {
@@ -33,12 +38,14 @@ internal partial class PrtsTerminalWindow : Window
     internal void ShowSession(PrtsDialogueSession session)
     {
         ArgumentNullException.ThrowIfNull(session);
+        _currentNodeId = session.NodeId;
         _lines = session.Lines;
+        _choices = session.Choices;
         _lineIndex = 0;
 
-        SlotMetaText.Text = string.IsNullOrEmpty(session.AudioSlot)
-            ? $"NODE // {session.NodeId}"
-            : $"NODE // {session.NodeId}";
+        ChoicesPanel.Children.Clear();
+        ChoicesPanel.Visibility = Visibility.Collapsed;
+        SlotMetaText.Text = $"NODE // {session.NodeId} · {session.Addressing}";
 
         if (!_positioned)
         {
@@ -51,6 +58,15 @@ internal partial class PrtsTerminalWindow : Window
         {
             Show();
         }
+    }
+
+    internal void ShowBranchCompleted()
+    {
+        _choices = [];
+        ChoicesPanel.Children.Clear();
+        ChoicesPanel.Visibility = Visibility.Collapsed;
+        ContinueHint.Text = "連線待機中";
+        ContinueHint.Visibility = Visibility.Visible;
     }
 
     private void OnSourceInitialized(object? sender, EventArgs e)
@@ -127,17 +143,51 @@ internal partial class PrtsTerminalWindow : Window
         {
             ContinueHint.Text = "點擊顯示全文 ▸";
             ContinueHint.Visibility = Visibility.Visible;
+            ChoicesPanel.Visibility = Visibility.Collapsed;
         }
         else if (hasNext)
         {
             ContinueHint.Text = "點擊繼續 ▸";
             ContinueHint.Visibility = Visibility.Visible;
+            ChoicesPanel.Visibility = Visibility.Collapsed;
+        }
+        else if (_choices.Count > 0)
+        {
+            ContinueHint.Text = "請選擇回應 ▸";
+            ContinueHint.Visibility = Visibility.Visible;
+            ShowChoices();
         }
         else
         {
             ContinueHint.Text = "連線待機中";
             ContinueHint.Visibility = Visibility.Visible;
+            ChoicesPanel.Visibility = Visibility.Collapsed;
         }
+    }
+
+    private void ShowChoices()
+    {
+        if (ChoicesPanel.Visibility == Visibility.Visible && ChoicesPanel.Children.Count == _choices.Count)
+        {
+            return;
+        }
+
+        ChoicesPanel.Children.Clear();
+        Style? buttonStyle = TryFindResource("PrtsChoiceButtonStyle") as Style;
+        foreach (PrtsDialogueChoice choice in _choices)
+        {
+            var button = new Button
+            {
+                Content = $"> {choice.Label}",
+                Style = buttonStyle
+            };
+            string nodeId = _currentNodeId;
+            string choiceId = choice.Id;
+            button.Click += (_, _) => ChoiceSelected?.Invoke(nodeId, choiceId);
+            ChoicesPanel.Children.Add(button);
+        }
+
+        ChoicesPanel.Visibility = Visibility.Visible;
     }
 
     private void HeaderMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
