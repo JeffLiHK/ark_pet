@@ -698,12 +698,8 @@ internal partial class MainInterfaceWindow : Window
         {
             FrameClip clip = pose.Clip;
             double seconds = Stopwatch.GetElapsedTime(_poseStarted).TotalSeconds;
-            int outputFps = _app.Settings.AnimationFps;
-            double sampled = Math.Floor(seconds * outputFps) / outputFps;
-            double sourceFrame = sampled * clip.Fps;
-            int frame = pose.Action == ManualPetAction.Interact
-                ? (int)Math.Min(sourceFrame, clip.Frames.Length - 1)
-                : (int)(sourceFrame % clip.Frames.Length);
+            var sampling = new FrameSampling(clip, _app.Settings.AnimationFps);
+            int frame = sampling.PreviewFrame(seconds, holdLast: pose.Action == ManualPetAction.Interact);
             PreviewImage.ShowFrame(clip.Frames[frame], centerOffset: clip.PreviewOffset);
         }
         else

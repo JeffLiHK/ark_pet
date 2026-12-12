@@ -8,18 +8,20 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using ArkPet.Windows.Media;
 using static ArkPet.Windows.App;
+using RaceChoice = ArkPet.Windows.Desktop.RaceRoster<ArkPet.Windows.App.PetEntry>.Choice;
 using Screen = System.Windows.Forms.Screen;
 
 namespace ArkPet.Windows.Desktop;
 
 internal partial class MainInterfaceWindow
 {
-    private readonly Dictionary<PetEntry, RaceChoice> _raceChoices = [];
+    private readonly RaceRoster<PetEntry> _raceRoster = new();
     private readonly DispatcherTimer _raceSetupTimer = new(DispatcherPriority.Background)
     {
         Interval = TimeSpan.FromMilliseconds(250)
     };
-    private double _raceDisplayScale = 1;
+    private Screen? _measuredRaceScreen;
+    private double _raceDisplayScale;
     private bool IsRaceSetupActive => !_closed && RaceSetup.IsVisible && WindowState != WindowState.Minimized;
 
     private void InitializeRaceSetup()
@@ -147,11 +149,11 @@ internal partial class MainInterfaceWindow
 
     private void RaceScreenChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (RaceScreen.SelectedItem is not DesktopScreenChoice choice || RaceEntrants is null)
+        if (RaceScreen.SelectedItem is null || RaceEntrants is null)
         {
             return;
         }
-        _raceDisplayScale = DesktopRaceTrack.DisplayScale(choice.Screen.WorkingArea);
+        _measuredRaceScreen = null;
         RefreshRaceEntrants();
     }
 
@@ -163,50 +165,44 @@ internal partial class MainInterfaceWindow
             return;
         }
 
-        PetEntry[] pets = _app.Pets.ToArray();
-        foreach (PetEntry removed in _raceChoices.Keys.Except(pets).ToArray())
-        {
-            _raceChoices.Remove(removed);
-        }
-
         string display = choice.Screen.DeviceName;
-        var eligible = new List<RaceChoice>();
-        if (_app.CanPlayDesktopGames)
+        Screen? connected = Screen.AllScreens.FirstOrDefault(screen => screen.DeviceName == display);
+        if (connected is null || connected.Bounds != choice.Screen.Bounds || connected.WorkingArea != choice.Screen.WorkingArea)
         {
-            foreach (PetEntry pet in pets.Where(pet => pet.Window.CanRaceOn(display)))
-            {
-                string name = $"小人 {pet.Slot + 1} · {pet.Session.Pack?.DisplayName}";
-                if (!_raceChoices.TryGetValue(pet, out RaceChoice? row) || row.Name != name)
-                {
-                    row = row is null ? new RaceChoice(pet, name) : row with { Name = name };
-                    _raceChoices[pet] = row;
-                }
-                eligible.Add(row);
-            }
-        }
-
-        if (RaceEntrants.ItemsSource is not RaceChoice[] current || !current.SequenceEqual(eligible))
-        {
-            RaceEntrants.ItemsSource = eligible.ToArray();
-        }
-        UpdateRaceCapacity();
-    }
-
-    private void RaceEntrantChanged(object sender, RoutedEventArgs e) => UpdateRaceCapacity();
-
-    private void UpdateRaceCapacity()
-    {
-        if (RaceScreen.SelectedItem is not DesktopScreenChoice choice || RaceEntrants.ItemsSource is not RaceChoice[] rows)
-        {
+            RefreshRaceScreens();
             return;
         }
-        var selected = rows.Where(row => row.Selected).Select(row => row.Pet).ToArray();
-        int capacity = rows.Length == 0 ? 0 : _app.RaceCapacity(choice.Screen, _raceDisplayScale, selected.Length == 0
-            ? rows.Select(row => row.Pet) : selected);
-        RaceCapacityText.Text = rows.Length == 0
+
+        // WinForms replaces its cached screens on a display change. Avoid creating a DPI probe every tick.
+        if (!ReferenceEquals(_measuredRaceScreen, connected))
+        {
+            _raceDisplayScale = DesktopRaceTrack.DisplayScale(connected.WorkingArea);
+            _measuredRaceScreen = connected;
+        }
+        var candidates = _app.MeasureRacePets(display);
+        RaceChoice[] eligible = _raceRoster.Refresh(_app.Pets.ToArray(), pet => candidates.ContainsKey(pet)
+            ? $"小人 {pet.Slot + 1} · {pet.Session.Pack?.DisplayName}" : null);
+        if (RaceEntrants.ItemsSource is not RaceChoice[] current || !current.SequenceEqual(eligible))
+        {
+            RaceEntrants.ItemsSource = eligible;
+        }
+        RacePlan plan = RacePlan.Measure(connected.WorkingArea, _raceDisplayScale,
+            eligible.Select(row => candidates[row.Pet] with { Selected = row.Selected }).ToArray());
+        UpdateRaceCapacity(plan, eligible.Length);
+    }
+
+    private void RaceEntrantChanged(object sender, RoutedEventArgs e) => RefreshRaceEntrants();
+
+    private void UpdateRaceCapacity(RacePlan plan, int eligibleCount)
+    {
+        RaceCapacityText.Text = eligibleCount == 0
             ? "這個螢幕目前沒有可參賽的小人。"
-            : $"跑道容量 {capacity} · 已選 {selected.Length} · 至少兩隻";
-        RaceStart.IsEnabled = selected.Length >= 2 && selected.Length <= capacity && !_app.IsRacing;
+            : $"跑道容量 {plan.Capacity} · 已選 {plan.SelectedCount} · 至少兩隻";
+        if (plan.SelectedCount >= 2 && plan.Error is { } reason)
+        {
+            RaceCapacityText.Text += Environment.NewLine + reason;
+        }
+        RaceStart.IsEnabled = plan.CanStart;
     }
 
     private void RaceStartClick(object sender, RoutedEventArgs e)
@@ -219,6 +215,7 @@ internal partial class MainInterfaceWindow
             if (error is not null)
             {
                 SetRaceStatus(error);
+                _measuredRaceScreen = null;
                 RefreshRaceEntrants();
             }
         }
@@ -260,11 +257,5 @@ internal partial class MainInterfaceWindow
                 PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Thumbnail)));
             }
         }
-    }
-
-    private sealed record RaceChoice(PetEntry Pet, string Name)
-    {
-        public bool Selected { get; set; } = true;
-        public string Label { get; set; } = string.Empty;
     }
 }

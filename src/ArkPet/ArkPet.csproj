@@ -21,6 +21,7 @@
     <NoWarn>$(NoWarn);WFO0003</NoWarn>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="ArkPet.Core.Tests" />
     <Resource Include="Media/ArkPet.ico" />
     <Resource Include="Desktop/PropIcons/*.png" />
     <Resource Include="Wardrobe/ProfessionIcons/*.png" />

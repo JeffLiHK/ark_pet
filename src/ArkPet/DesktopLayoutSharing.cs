@@ -15,8 +15,8 @@ internal sealed record SharedDesktopLayout([property: JsonRequired] int SchemaVe
 
 internal sealed record SharedPet([property: JsonRequired] int Slot, [property: JsonRequired] OutfitKey Outfit,
     SharedPosition? Position, [property: JsonRequired] bool Topmost, [property: JsonRequired] bool Visible,
-    [property: JsonRequired] SharedActivity Activity, bool AllowPetInteraction = true, bool Flipped = false,
-    bool FollowLeader = false);
+    [property: JsonRequired] SharedActivity Activity, bool AllowPetInteraction = SavedPet.DefaultInteraction, bool Flipped = false,
+    bool FollowLeader = false) : ILayoutPet;
 
 internal sealed record SharedPosition([property: JsonRequired] int Display,
     [property: JsonRequired] double X, [property: JsonRequired] double Y);
@@ -125,8 +125,7 @@ internal static class DesktopLayoutSharing
         {
             throw new InvalidDataException("配置檔使用不支援的版本。");
         }
-        if (layout.Name?.Trim() is not { Length: > 0 and <= DesktopConfiguration.MaxNameLength } name ||
-            name.Any(char.IsControl))
+        if (layout.Name?.Trim() is not { } name || !DesktopConfiguration.IsValidName(name))
         {
             throw new InvalidDataException($"配置檔須有 1 至 {DesktopConfiguration.MaxNameLength} 字元的有效名稱。");
         }
@@ -134,14 +133,12 @@ internal static class DesktopLayoutSharing
         {
             throw new InvalidDataException("分享配置須包含 1 至 16 隻小人。");
         }
-        if (pets.Any(pet => pet is null || pet.Slot < 0 ||
-            string.IsNullOrWhiteSpace(pet.Outfit?.CharacterId) || string.IsNullOrWhiteSpace(pet.Outfit?.OutfitId)) ||
-            !pets.Any(pet => pet.Slot == 0) || pets.DistinctBy(pet => pet.Slot).Count() != pets.Length)
+        if (!DesktopConfiguration.HasValidPets(pets))
         {
             throw new InvalidDataException("配置檔的小人槽位或造型識別碼無效。");
         }
         if (pets.Any(pet => pet.Position is { } position &&
-            (position.Display < 0 || !IsCoordinate(position.X) || !IsCoordinate(position.Y))))
+            (position.Display < 0 || !DesktopPosition.IsCoordinate(position.X) || !DesktopPosition.IsCoordinate(position.Y))))
         {
             throw new InvalidDataException("配置檔的螢幕序位或腳底位置無效。");
         }
@@ -181,6 +178,4 @@ internal static class DesktopLayoutSharing
         }
         return 0;
     }
-
-    private static bool IsCoordinate(double value) => double.IsFinite(value) && value is >= 0 and <= 1;
 }

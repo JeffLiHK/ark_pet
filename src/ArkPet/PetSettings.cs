@@ -124,15 +124,12 @@ internal sealed class PetSettingsStore(string filePath)
             VoiceFavorites = settings.VoiceFavorites is { } favorites
                 ? Array.FindAll(favorites, favorite => favorite is { CharacterId.Length: > 0, LineId.Length: > 0 })
                 : [],
-            DesktopLayout = settings.DesktopLayout is { } layout
-                ? Array.FindAll(layout, IsSavedPet)
-                : [],
+            DesktopLayout = (settings.DesktopLayout ?? []).Where(DesktopConfiguration.IsValidPet)
+                .DistinctBy(pet => pet.Slot).ToArray(),
             DesktopConfigurations = (settings.DesktopConfigurations ?? [])
                 .Where(configuration => configuration is { Pets: { Length: > 0 } } &&
-                    !string.IsNullOrWhiteSpace(configuration.Name) &&
-                    configuration.Name.Trim().Length <= DesktopConfiguration.MaxNameLength &&
-                    configuration.Pets.All(IsSavedPet) && configuration.Pets.Any(pet => pet.Slot == 0) &&
-                    configuration.Pets.DistinctBy(pet => pet.Slot).Count() == configuration.Pets.Length)
+                    DesktopConfiguration.IsValidName(configuration.Name?.Trim()) &&
+                    DesktopConfiguration.HasValidPets(configuration.Pets))
                 .Select(configuration => configuration with { Name = configuration.Name.Trim() })
                 .DistinctBy(configuration => configuration.Name, StringComparer.OrdinalIgnoreCase).ToArray(),
             Furniture = NormalizeFurnitureList(settings.Furniture),
@@ -178,9 +175,6 @@ internal sealed class PetSettingsStore(string filePath)
                 : PetSettings.OverheadSubtitlePosition
         };
     }
-
-    private static bool IsSavedPet(SavedPet pet) =>
-        pet is { Slot: >= 0, Outfit.CharacterId.Length: > 0, Outfit.OutfitId.Length: > 0 };
 
     internal static DesktopFurniture[] NormalizeFurnitureList(DesktopFurniture[]? list)
     {

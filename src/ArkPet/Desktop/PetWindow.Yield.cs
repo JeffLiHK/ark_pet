@@ -18,7 +18,6 @@ public partial class PetWindow
     private long _yieldCooldown;
 
     internal bool IsYielding => _yieldPosition is not null;
-    internal bool IsGoalWalking => _goalWalk is not null;
     internal bool SavedFacing => _yieldPosition?.Flipped ?? LayoutFlipped;
 
     internal void UpdateAutoYield(CursorPosition cursorPosition, bool buttonsDown, long now)
@@ -53,9 +52,9 @@ public partial class PetWindow
             {
                 _yieldClearSince ??= now;
                 if (!IsGoalWalking && Stopwatch.GetElapsedTime(_yieldClearSince.Value, now).TotalMilliseconds >= 600 &&
-                    CanAcceptWalkGoal(allowStationary: true))
+                    _movement.CanAcceptGoal(CurrentWalkState, WalkPurpose.Yield))
                 {
-                    previous.Returning = TryWalkTo(this, previous.Feet, FinishYieldReturn, allowStationary: true);
+                    previous.Returning = TryWalkTo(this, previous.Feet, FinishYieldReturn, WalkPurpose.Yield);
                     if (!previous.Returning)
                     {
                         EndAutoYield(restore: true);
@@ -67,7 +66,7 @@ public partial class PetWindow
         var vicinity = artwork;
         vicinity.Inflate(YieldClearanceDip * scale, YieldClearanceDip * scale);
         if (buttonsDown || IsGoalWalking || artwork.Contains(cursor) || !vicinity.Contains(cursor) ||
-            now < _yieldCooldown || !CanAcceptWalkGoal(allowStationary: true) ||
+            now < _yieldCooldown || !_movement.CanAcceptGoal(CurrentWalkState, WalkPurpose.Yield) ||
             NativeMethods.WindowFromPoint(cursorPosition) == _handle)
         {
             _yieldApproach = null;
@@ -89,7 +88,7 @@ public partial class PetWindow
                 {
                     EndAutoYield(restore: true);
                 }
-            }, allowStationary: true))
+            }, WalkPurpose.Yield))
         {
             _yieldPosition = new YieldPosition(feet, artwork, IsFlipped);
         }

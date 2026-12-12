@@ -4,6 +4,23 @@ ArkPet is a Windows desktop pet application featuring Arknights characters, offl
 
 ## Language
 
+### 桌面活動與配置
+
+**散步（Roaming）**
+小人在自由模式下自行決定走動方向、距離和休息時間。
+
+**目標行走（Goal walk）**
+小人為追逐、前往家具或其他活動走向指定位置。暫停時保留目的地，取消時結束這次行走並通知發起者。
+
+**跑道容量（Lane capacity）**
+選定螢幕的工作區依小人高度可容納的跑道數。開跑還需要扣除兩側邊距後至少 100 DIP 的行走距離。
+
+**桌面配置（Desktop configuration）**
+可命名、保存及分享的一組小人和各自的造型、位置與活動設定。
+
+**槽位（Slot）**
+同一配置內用來區分小人的編號，從 0 起算。槽位 0 是主要小人，畫面上的小人編號從 1 起算。
+
 ### Meta Layer (PRTS)
 
 **PRTS 終端（PRTS Terminal）**:

@@ -87,13 +87,14 @@ public partial class App
             double halfWidth = window.DesktopArtworkWidth / 2;
             double gap = 12 * window.DesktopDpiScale;
             double distance = chaseSpacing + halfWidth + gap;
-            if (window.IsChasePaused)
+            WalkDecision decision = window.ChaseDecision;
+            if (decision == WalkDecision.Pause)
             {
                 chaseSpacing = distance + halfWidth;
                 previousTarget = feet;
                 continue;
             }
-            if (!window.CanContinueDesktopWalk(DesktopActivity.Chase) ||
+            if (decision == WalkDecision.Cancel ||
                 window.ChaseTarget(point, feet, distance, previousTarget) is not { } target)
             {
                 window.EndDesktopActivity(DesktopActivity.Chase);
@@ -133,41 +134,46 @@ public partial class App
         _mainInterface?.SetChaseStatus(string.Empty);
     }
 
-    internal int RaceCapacity(Screen screen, double dpi, IEnumerable<PetEntry> pets)
+    internal Dictionary<PetEntry, RaceCandidate> MeasureRacePets(string display)
     {
-        double tallest = pets.Max(pet => dpi * (16 + pet.Window.DesktopArtworkHeight / pet.Window.DesktopDpiScale));
-        return Math.Max(0, (int)((screen.WorkingArea.Height - 24) / tallest));
+        var candidates = new Dictionary<PetEntry, RaceCandidate>();
+        if (IsRacing || !CanPlayDesktopGames)
+        {
+            return candidates;
+        }
+        foreach (PetEntry pet in _pets)
+        {
+            PetWindow window = pet.Window;
+            if (window.CanRaceOn(display))
+            {
+                double scale = window.DesktopDpiScale;
+                candidates.Add(pet, new RaceCandidate(window.DesktopArtworkWidth / scale, window.DesktopArtworkHeight / scale));
+            }
+        }
+        return candidates;
     }
 
-    internal string? StartRace(Screen screen, (PetEntry Pet, string Label)[] entrants)
+    internal string? StartRace(Screen selectedScreen, (PetEntry Pet, string Label)[] entrants)
     {
-        if (_race is not null || !CanPlayDesktopGames || entrants.Length < 2)
+        Screen? screen = Screen.AllScreens.FirstOrDefault(item => item.DeviceName == selectedScreen.DeviceName);
+        if (screen is null)
         {
-            return "日常情境下至少需要兩隻可見且能走路的小人。";
+            return "所選螢幕已中斷連線，請重新選擇。";
         }
         var work = screen.WorkingArea;
-        if (entrants.Any(entry => !_pets.Contains(entry.Pet) || !entry.Pet.Window.CanRaceOn(screen.DeviceName)))
-        {
-            return "參賽小人需能在所選螢幕全區活動。";
-        }
         double dpi = DesktopRaceTrack.DisplayScale(work);
-        if (entrants.Length > RaceCapacity(screen, dpi, entrants.Select(entry => entry.Pet)))
+        var candidates = MeasureRacePets(screen.DeviceName);
+        RacePlan plan = RacePlan.Measure(work, dpi, entrants.Select(entry =>
+            candidates.GetValueOrDefault(entry.Pet, new RaceCandidate(0, 0, Eligible: false))).ToArray());
+        if (plan.Error is { } error)
         {
-            return "所選小人超出這個螢幕的跑道容量。";
-        }
-        double margin = entrants.Max(entry => entry.Pet.Window.DesktopArtworkWidth /
-            entry.Pet.Window.DesktopDpiScale + 24) * dpi;
-        double left = work.Left + margin;
-        double distance = (work.Width - 2 * margin) / dpi;
-        if (distance < 100)
-        {
-            return "螢幕寬度不足以使用目前的小人尺寸。";
+            return error;
         }
 
         StopChase();
         ReleaseFurnitureClaims();
-        var motion = new DesktopRace(entrants.Length, distance, Random.Shared.Next());
-        var race = new Race(screen, entrants, motion, left, work.Top + 12,
+        var motion = new DesktopRace(entrants.Length, plan.DistanceDip, Random.Shared.Next());
+        var race = new Race(screen, entrants, motion, plan.Left, work.Top + 12,
             (work.Height - 24.0) / entrants.Length, dpi, Stopwatch.GetTimestamp());
         _race = race;
         UpdateRoamingActivities(_automationClock.Elapsed);
@@ -179,8 +185,8 @@ public partial class App
                 return "小人的狀態已變更，請重新選擇。";
             }
         }
-        race.Track = new DesktopRaceTrack(entrants.Select(entry => entry.Label), distance,
-            (work.Height - 24.0) / dpi, (int)Math.Round(left), work.Top + 12);
+        race.Track = new DesktopRaceTrack(entrants.Select(entry => entry.Label), plan.DistanceDip,
+            (work.Height - 24.0) / dpi, (int)Math.Round(plan.Left), work.Top + 12);
         race.Track.Show();
         UpdateRace(race, race.Started);
         StartGamesTimer();

@@ -8,17 +8,29 @@ using WindowBounds = ArkPet.Windows.Desktop.NativeMethods.WindowBounds;
 
 namespace ArkPet.Windows.Desktop;
 
-internal enum WalkResult { Arrived, Cancelled, Unreachable }
-
 public partial class PetWindow
 {
-    private GoalWalk? _goalWalk;
+    private readonly PetMovement _movement;
 
+    private WalkState CurrentWalkState => new(
+        IsVisible && HasOutfit && !IsPinned && !IsStacked && !HasScreenEdgeActivity &&
+        _scenario == DesktopScenario.Daily && (!Settings.PhysicsModeEnabled || _support is not null),
+        WalkEnabled, _player.CanWalk, _player.HasManualLoop)
+    {
+        Pressed = _press is not null,
+        Hovered = IsMouseOver,
+        Speaking = _voice.IsPlaying,
+        Reaction = _player.Reaction,
+        MenuOpen = ContextMenu.IsOpen,
+        AnimationsDisabled = !SystemParameters.ClientAreaAnimation
+    };
+
+    internal bool IsGoalWalking => _movement.Goal is not null;
     internal bool HasWalkAnimation => _player.CanWalk;
 
     internal Point? TreatDestination(int x, DesktopSurface support, Rectangle display)
     {
-        if (HasDesktopActivity || !CanAcceptWalkGoal() || Screen.FromHandle(_handle).Bounds != display ||
+        if (HasDesktopActivity || !_movement.CanAcceptGoal(CurrentWalkState) || Screen.FromHandle(_handle).Bounds != display ||
             !NativeMethods.GetWindowRect(_handle, out WindowBounds bounds))
         {
             return null;
@@ -49,31 +61,22 @@ public partial class PetWindow
         }
     }
 
-    internal bool CanAcceptWalkGoal(bool allowStationary = false, bool allowManualAction = false) =>
-        (allowManualAction || HasDesktopActivity || !_player.HasManualLoop) &&
-        _press is null && !_player.IsPlayingReactionClip && CanContinueWalkGoal(allowStationary);
+    internal bool CanWalkTo(Point destination, WalkPurpose purpose = WalkPurpose.Automatic) =>
+        _movement.CanWalkTo(CurrentWalkState, destination, purpose);
 
-    private bool CanContinueWalkGoal(bool allowStationary) =>
-        IsVisible && HasOutfit && !IsPinned && !IsStacked && !HasScreenEdgeActivity &&
-        _scenario == DesktopScenario.Daily && SystemParameters.ClientAreaAnimation &&
-        (allowStationary || WalkEnabled && _player.CanWalk) &&
-        !ContextMenu.IsOpen &&
-        (!Settings.PhysicsModeEnabled || _support is not null);
-
-    internal bool CanWalkTo(Point destination, bool allowStationary = false, bool allowManualAction = false) =>
-        CanAcceptWalkGoal(allowStationary, allowManualAction) && NativeMethods.GetWindowRect(_handle, out WindowBounds bounds) &&
+    private bool IsWithinReach(Point destination) =>
+        NativeMethods.GetWindowRect(_handle, out WindowBounds bounds) &&
         IsGoalReachable(destination, bounds, _support, Stopwatch.GetTimestamp());
 
-    internal bool TryWalkTo(object owner, Point destination, Action<WalkResult> onFinished, bool allowStationary = false)
+    internal bool TryWalkTo(object owner, Point destination, Action<WalkResult> onFinished,
+        WalkPurpose purpose = WalkPurpose.Automatic)
     {
-        if (_goalWalk is not null || (_desktopActivity is { } activity && !Equals(activity, owner)) ||
-            !CanWalkTo(destination, allowStationary))
+        if (!_movement.TryStartGoal(CurrentWalkState, owner, destination, _support, onFinished, purpose))
         {
             return false;
         }
 
         PauseRoaming();
-        _goalWalk = new GoalWalk(owner, destination, _support, onFinished, allowStationary);
         RefreshRoaming();
         if (_player.CanWalk)
         {
@@ -82,34 +85,27 @@ public partial class PetWindow
         return true;
     }
 
-    internal void CancelGoalWalk(object? owner = null)
-    {
-        if (_goalWalk is { } goal && (owner is null || Equals(goal.Owner, owner)))
-        {
-            FinishGoalWalk(goal, WalkResult.Cancelled);
-        }
-    }
+    internal void CancelGoalWalk(object? owner = null) => _movement.CancelGoal(owner);
 
     private bool UpdateGoalWalk(double elapsed, long now)
     {
-        if (_goalWalk is not { } goal)
+        if (_movement.Goal is not { } goal)
         {
             return false;
         }
 
-        if (_press is not null)
+        switch (_movement.AdvanceGoal(CurrentWalkState))
         {
-            return true;
-        }
-        if (!CanContinueWalkGoal(goal.AllowStationary))
-        {
-            FinishGoalWalk(goal, WalkResult.Cancelled);
-            return true;
+            case WalkDecision.Pause:
+                return true;
+            case WalkDecision.Cancel:
+                _movement.CancelGoal();
+                return true;
         }
         if (!NativeMethods.GetWindowRect(_handle, out WindowBounds bounds) ||
             !SameSurface(_support, goal.Support) || !IsGoalReachable(goal.Destination, bounds, goal.Support, now, checkPath: false))
         {
-            FinishGoalWalk(goal, WalkResult.Unreachable);
+            _movement.FinishGoal(goal, WalkResult.Unreachable);
             return true;
         }
 
@@ -120,14 +116,14 @@ public partial class PetWindow
         double dpiScale = NativeMethods.GetDpiForWindow(_handle) / 96.0;
         if (distance < 1)
         {
-            FinishGoalWalk(goal, WalkResult.Arrived);
+            _movement.FinishGoal(goal, WalkResult.Arrived);
             return true;
         }
 
         FaceDirection(dx);
         if (!NativeMethods.GetWindowRect(_handle, out bounds))
         {
-            FinishGoalWalk(goal, WalkResult.Unreachable);
+            _movement.FinishGoal(goal, WalkResult.Unreachable);
             return true;
         }
         double step = Math.Min(distance, elapsed * GetWalkingSpeed(dpiScale)) + goal.Remainder;
@@ -142,12 +138,12 @@ public partial class PetWindow
         int deltaY = (int)Math.Round(dy * progress);
         if (Settings.PhysicsModeEnabled && !HasSupportAt(feet.X + deltaX, goal.Support, now))
         {
-            FinishGoalWalk(goal, WalkResult.Unreachable);
+            _movement.FinishGoal(goal, WalkResult.Unreachable);
             return true;
         }
         if (!NativeMethods.MoveWindow(_handle, bounds.Left + deltaX, bounds.Top + deltaY, deferErase: true))
         {
-            FinishGoalWalk(goal, WalkResult.Unreachable);
+            _movement.FinishGoal(goal, WalkResult.Unreachable);
             return true;
         }
 
@@ -155,7 +151,7 @@ public partial class PetWindow
         _atPrimaryCorner = false;
         if (progress == 1)
         {
-            FinishGoalWalk(goal, WalkResult.Arrived);
+            _movement.FinishGoal(goal, WalkResult.Arrived);
         }
         return true;
     }
@@ -215,20 +211,12 @@ public partial class PetWindow
     private static bool SameSurface(DesktopSurface? left, DesktopSurface? right) =>
         left?.Handle == right?.Handle && left?.Kind == right?.Kind;
 
-    private void FinishGoalWalk(GoalWalk goal, WalkResult result)
+    private void RestAfterGoal()
     {
-        _goalWalk = null;
         PauseRoaming();
         if (!Settings.PhysicsModeEnabled && !CanChooseRoamingAction)
         {
             StopRoaming();
         }
-        goal.OnFinished(result);
-    }
-
-    private sealed record GoalWalk(object Owner, Point Destination, DesktopSurface? Support, Action<WalkResult> OnFinished,
-        bool AllowStationary)
-    {
-        internal double Remainder { get; set; }
     }
 }

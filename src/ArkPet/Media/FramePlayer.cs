@@ -7,6 +7,8 @@ using System.Windows.Media.Imaging;
 
 namespace ArkPet.Windows.Media;
 
+internal enum PetReaction { None, Breeze, Clip }
+
 internal enum RoamingAction
 {
     Idle,
@@ -19,7 +21,6 @@ internal sealed class FramePlayer
 {
     private const double ActionTransitionSeconds = 0.16;
     private const double TouchTransitionSeconds = 0.10;
-    private const double PresentationToleranceFrames = 0.125;
     private const int PlaybackSizeStep = 16;
     private const int MaximumPlaybackSize = 1024;
     private readonly PetAnimationSurface _image;
@@ -68,8 +69,9 @@ internal sealed class FramePlayer
     internal bool CanSleep => _outfit?.Sleep is not null;
     internal bool CanSit => _outfit?.Sit is not null;
     internal bool IsRestingPose => _roamingAction is RoamingAction.Sit or RoamingAction.Sleep;
-    internal bool IsPlayingReactionClip => _playingTouch;
-    internal bool IsReacting => _playingTouch || _breezeStarted is not null;
+    internal PetReaction Reaction => _playingTouch ? PetReaction.Clip :
+        _breezeStarted is not null ? PetReaction.Breeze : PetReaction.None;
+    internal bool IsReacting => Reaction != PetReaction.None;
     internal bool MoveFacesLeft => _outfit?.Definition.MoveFacesLeft == true;
     internal int FramesPerSecond { get; set; } = PetSettings.DefaultAnimationFps;
     internal int IdleLoopsPerAction
@@ -367,17 +369,18 @@ internal sealed class FramePlayer
 
         long now = Stopwatch.GetTimestamp();
         TimeSpan renderingTime = rendering.RenderingTime;
+        var sampling = new FrameSampling(clip, FramesPerSecond);
         if (_clipRenderingStart is null)
         {
             // Input can start a clip before a presentation is available. Keep it in sync with its reaction audio.
-            _elapsedSourceFrames = SampleSourceFrame(Stopwatch.GetElapsedTime(_clipStartedAt, now), clip.Fps);
+            _elapsedSourceFrames = sampling.DesktopSourceFrame(Stopwatch.GetElapsedTime(_clipStartedAt, now));
         }
         if (_clipRenderingStart is null || _lastRenderingTime > renderingTime)
         {
             _clipRenderingStart = renderingTime - TimeSpan.FromSeconds((double)_elapsedSourceFrames / clip.Fps);
         }
         _lastRenderingTime = renderingTime;
-        _elapsedSourceFrames = SampleSourceFrame(renderingTime - _clipRenderingStart.Value, clip.Fps);
+        _elapsedSourceFrames = sampling.DesktopSourceFrame(renderingTime - _clipRenderingStart.Value);
 
         if (_breezeStarted is { } start)
         {
@@ -388,8 +391,7 @@ internal sealed class FramePlayer
             }
         }
 
-        int frameCount = clip.Frames.Length;
-        if (_playingTouch && _elapsedSourceFrames >= frameCount)
+        if (sampling.DesktopFrame(_elapsedSourceFrames, _playingTouch) is not { } index)
         {
             ManualPetAction previous = SelectedManualAction;
             BeginClip(GetRestingClip(outfit), playingTouch: false, now, renderingTime);
@@ -399,7 +401,7 @@ internal sealed class FramePlayer
 
         if (!_playingTouch && !IsManualLoopActive && !_physicsMode && !_freeMode &&
             _roamingAction == RoamingAction.Idle && outfit.IdleClips.Count > 1 &&
-            _elapsedSourceFrames >= frameCount * _nextIdleChoiceLoop)
+            _elapsedSourceFrames >= sampling.FrameCount * _nextIdleChoiceLoop)
         {
             // The default idle has two entries in the draw. Every clip can repeat.
             int nextIndex = Math.Max(0, Random.Shared.Next(outfit.IdleClips.Count + 1) - 1);
@@ -411,15 +413,10 @@ internal sealed class FramePlayer
             }
 
             // Keep the frame clock running if the same animation was selected.
-            _nextIdleChoiceLoop = _elapsedSourceFrames / frameCount + PickIdleLoopCount();
+            _nextIdleChoiceLoop = _elapsedSourceFrames / sampling.FrameCount + PickIdleLoopCount();
         }
 
-        int playbackRate = Math.Min(FramesPerSecond, clip.Fps);
-        // Sample each loop from its first frame, including clips with an odd frame count at half rate.
-        int sourceFramesInLoop = (int)(_elapsedSourceFrames % frameCount);
-        int displayedFrame = sourceFramesInLoop * playbackRate / clip.Fps;
-        int index = displayedFrame * clip.Fps / playbackRate;
-        BitmapSource? liveFrame = GetSpineFrame(outfit, clip, index, clip.Fps / playbackRate, now);
+        BitmapSource? liveFrame = GetSpineFrame(outfit, clip, index, sampling.DesktopStep, now);
         if (_transition is { IsActive: true } transition)
         {
             _image.ShowFrame(transition.Blend(clip.Frames[index], now));
@@ -430,10 +427,6 @@ internal sealed class FramePlayer
         }
         _index = index;
     }
-
-    // A small tolerance absorbs timestamp jitter without advancing at the midpoint on a 120 Hz display.
-    private static long SampleSourceFrame(TimeSpan elapsed, int fps) =>
-        (long)Math.Floor(elapsed.TotalSeconds * fps + PresentationToleranceFrames);
 
     private BitmapSource? GetSpineFrame(LoadedOutfit outfit, FrameClip clip, int index, int step, long now)
     {

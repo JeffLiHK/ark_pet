@@ -34,7 +34,7 @@ public partial class PetWindow
 
     private void RefreshRoaming()
     {
-        if (IsVisible && !IsPinned && (Settings.PhysicsModeEnabled || CanChooseRoamingAction || _goalWalk is not null))
+        if (IsVisible && !IsPinned && (Settings.PhysicsModeEnabled || CanChooseRoamingAction || IsGoalWalking))
         {
             if (!_roaming)
             {
@@ -128,7 +128,8 @@ public partial class PetWindow
             return;
         }
 
-        if (Settings.PhysicsModeEnabled && _press is null && !ContextMenu.IsOpen)
+        WalkState state = CurrentWalkState;
+        if (Settings.PhysicsModeEnabled && state.AllowsGravity)
         {
             DesktopSurface? previousSupport = _support;
             UpdatePhysics(elapsed, now);
@@ -150,22 +151,22 @@ public partial class PetWindow
         }
         _pairReaction = false;
 
-        bool animate = SystemParameters.ClientAreaAnimation;
-        if (!animate || ContextMenu.IsOpen)
+        WalkDecision decision = state.Roaming;
+        if (decision == WalkDecision.Cancel)
         {
             if (_walk is not null || (!Settings.PhysicsModeEnabled && _player.IsRestingPose))
             {
                 PauseRoaming();
             }
 
-            if (!animate && now >= _restUntil)
+            if (state.AnimationsDisabled && now >= _restUntil)
             {
                 TryPeekAtForegroundWindow(now);
             }
             return;
         }
 
-        if (_press is not null || (IsMouseOver && !_player.IsReacting && !_voice.IsPlaying))
+        if (decision == WalkDecision.Pause)
         {
             if (_walk is not null || (!Settings.PhysicsModeEnabled && _player.IsRestingPose))
             {
@@ -176,7 +177,7 @@ public partial class PetWindow
 
         if (_walk is not { } walk)
         {
-            if (!_player.IsPlayingReactionClip && now >= _restUntil)
+            if (state.CanChooseNext && now >= _restUntil)
             {
                 if (!TryPeekAtForegroundWindow(now))
                 {

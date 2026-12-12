@@ -260,7 +260,7 @@ public partial class App
     internal string? ValidateDesktopConfigurationName(string name)
     {
         name = name.Trim();
-        if (name.Length is 0 or > DesktopConfiguration.MaxNameLength || name.Any(char.IsControl))
+        if (!DesktopConfiguration.IsValidName(name))
         {
             return $"請輸入 1 至 {DesktopConfiguration.MaxNameLength} 字元的配置名稱。";
         }
@@ -277,6 +277,10 @@ public partial class App
         if (ValidateDesktopConfigurationName(configuration.Name) is { } error)
         {
             return error;
+        }
+        if (!DesktopConfiguration.HasValidPets(configuration.Pets))
+        {
+            return "配置的小人槽位或造型識別碼無效。";
         }
 
         return SaveDesktopConfigurations(

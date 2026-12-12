@@ -66,8 +66,10 @@ public partial class PetWindow : Window
     {
         _placementSlot = placementSlot;
         _portalArtwork = portalArtwork;
+        _movement = new PetMovement(IsWithinReach);
         InitializeComponent();
         _player = new FramePlayer(CharacterImage, Breeze);
+        _movement.GoalStopped += RestAfterGoal;
         _player.ManualActionChanged += NotifyManualActionChanged;
         _voice = new PetVoicePlayer(SetVoiceSubtitle, voiceRoot);
         ContextMenu.Opened += (_, _) =>
@@ -100,7 +102,7 @@ public partial class PetWindow : Window
         bool sizeChanged = Settings.SizePercent != settings.SizePercent;
         bool movementModesChanged = Settings.FreeModeEnabled != settings.FreeModeEnabled || physicsModeChanged;
         if (physicsModeChanged || sizeChanged ||
-            (movementModesChanged && _desktopActivity is DesktopActivity.Race or DesktopActivity.Furniture))
+            (movementModesChanged && _movement.Activity is DesktopActivity.Race or DesktopActivity.Furniture))
         {
             EndDesktopActivity();
             BreakStack();
@@ -806,7 +808,7 @@ public partial class PetWindow : Window
         if (touched && _player.HasOutfit)
         {
             PetTouched?.Invoke(this, EventArgs.Empty);
-            _player.React(keepWalking: _walk is not null || (_goalWalk is not null && _player.CanWalk));
+            _player.React(keepWalking: _movement.KeepWalkingOnTap(_walk is not null, _player.CanWalk));
             if (_scenario != DesktopScenario.Focus)
             {
                 await _voice.PlayRandomAsync(Settings.PreferFavoriteVoices

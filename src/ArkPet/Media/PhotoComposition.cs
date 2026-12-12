@@ -28,8 +28,8 @@ internal readonly record struct PhotoLayer(BitmapSource Preview, FrameClip Clip,
             return Preview;
         }
 
-        int frame = outputIndex * Clip.Fps / outputFps;
-        return Clip.Frames[HoldLastFrame ? Math.Min(frame, Clip.Frames.Length - 1) : frame % Clip.Frames.Length];
+        var sampling = new FrameSampling(Clip, outputFps);
+        return Clip.Frames[sampling.VideoFrame(outputIndex, HoldLastFrame)];
     }
 }
 

@@ -6,11 +6,8 @@ using Bounds = ArkPet.Windows.Desktop.NativeMethods.WindowBounds;
 
 namespace ArkPet.Windows.Desktop;
 
-internal enum DesktopActivity { Furniture, Chase, Race }
-
 public partial class PetWindow
 {
-    private DesktopActivity? _desktopActivity;
     private DesktopPosition? _beforeRace;
     private DesktopPosition? _beforeChase;
     private DesktopPosition? _beforeFurnitureSeat;
@@ -18,8 +15,8 @@ public partial class PetWindow
     private bool _beforeRaceFlipped;
     private RaceMotion _raceMotion;
 
-    internal bool HasDesktopActivity => _desktopActivity.HasValue;
-    internal bool IsChasePaused => _press is not null || _player.IsPlayingReactionClip;
+    internal bool HasDesktopActivity => _movement.Activity.HasValue;
+    internal WalkDecision ChaseDecision => _automaticPassThrough ? WalkDecision.Cancel : _movement.Chase(CurrentWalkState);
     internal bool HasFurnitureSitAnimation => _player.CanSit;
     internal bool HasFurnitureSleepAnimation => _player.CanSleep || _player.CanSit;
     internal bool IsWalkingFreely => _walk is not null && WalkEnabled;
@@ -32,13 +29,13 @@ public partial class PetWindow
         !ContextMenu.IsOpen && _throwDisplay is null && (OwnsActivity(DesktopActivity.Race) ||
             (!_player.IsReacting && !_voice.IsPlaying && (!Settings.PhysicsModeEnabled || _support is not null)));
 
-    internal bool OwnsActivity(DesktopActivity activity) => _desktopActivity == activity;
+    internal bool OwnsActivity(DesktopActivity activity) => _movement.Activity == activity;
 
-    internal bool BeginDesktopActivity(DesktopActivity activity, bool allowStationary = false)
+    internal bool BeginDesktopActivity(DesktopActivity activity, WalkPurpose purpose = WalkPurpose.Automatic)
     {
         if (HasDesktopActivity ||
             (activity == DesktopActivity.Race ? !CanRace :
-                !CanAcceptWalkGoal(allowStationary, allowManualAction: activity == DesktopActivity.Chase || allowStationary) ||
+                !_movement.CanAcceptGoal(CurrentWalkState, activity == DesktopActivity.Chase ? WalkPurpose.Chase : purpose) ||
                 _automaticPassThrough || _throwDisplay is not null))
         {
             return false;
@@ -63,22 +60,22 @@ public partial class PetWindow
         {
             _beforeChase = CaptureDesktopPosition();
         }
-        _desktopActivity = activity;
-        _player.SuspendManualAction(true);
-        ManualActionChanged?.Invoke(this, EventArgs.Empty);
+        if (!_movement.TryBeginActivity(activity))
+        {
+            return false;
+        }
+        UpdateManualActionControl();
         return true;
     }
 
     internal void EndDesktopActivity(DesktopActivity? activity = null, bool restore = true)
     {
-        if (_desktopActivity is not { } current || (activity.HasValue && activity != current))
+        if (!_movement.EndActivity(activity))
         {
             return;
         }
-        _desktopActivity = null;
         _beforeChase = null;
         _beforeFurnitureSeat = null;
-        CancelGoalWalk();
         if (_furnitureSeatOffset != 0)
         {
             if (restore && NativeMethods.GetWindowRect(_handle, out Bounds bounds))
@@ -101,13 +98,18 @@ public partial class PetWindow
             }
         }
         PauseRoaming();
-        _player.SuspendManualAction(false);
+        UpdateManualActionControl();
+    }
+
+    private void UpdateManualActionControl()
+    {
+        _player.SuspendManualAction(_movement.SuspendsManualAction);
         ManualActionChanged?.Invoke(this, EventArgs.Empty);
     }
 
     internal Point? ChaseTarget(Point cursor, Point feet, double distance, Point? previousTarget)
     {
-        if (_desktopActivity != DesktopActivity.Chase ||
+        if (!OwnsActivity(DesktopActivity.Chase) ||
             !Screen.FromHandle(_handle).Bounds.Contains((int)cursor.X, (int)cursor.Y) ||
             !NativeMethods.GetWindowRect(_handle, out Bounds bounds))
         {
@@ -177,7 +179,7 @@ public partial class PetWindow
         Math.Abs(feet.Y - basePoint.Y) <= 80 * DesktopDpiScale;
 
     internal Point? FurnitureTarget(System.Drawing.Point basePoint, System.Drawing.Rectangle display, Point feet,
-        double? seatHeightDip, bool allowStationary)
+        double? seatHeightDip, WalkPurpose purpose)
     {
         if (IsStacked || Screen.FromHandle(_handle).Bounds != display ||
             Math.Abs(feet.X - basePoint.X) > 150 * DesktopDpiScale ||
@@ -200,15 +202,14 @@ public partial class PetWindow
         double y = Settings.PhysicsModeEnabled ? feet.Y : basePoint.Y - (artwork.Bottom - feet.Y);
         var target = new Point(basePoint.X, y);
         return Math.Abs(feet.Y - y) <= 72 * DesktopDpiScale &&
-            CanWalkTo(target, allowStationary, allowManualAction: allowStationary) ? target : null;
+            CanWalkTo(target, purpose) ? target : null;
     }
 
-    internal bool CanContinueDesktopWalk(DesktopActivity activity, bool allowStationary = false) => _desktopActivity == activity &&
-        (allowStationary || WalkEnabled) && IsVisible && !IsPinned && !IsStacked && !HasScreenEdgeActivity &&
-        _scenario == DesktopScenario.Daily && !_automaticPassThrough && SystemParameters.ClientAreaAnimation && _press is null &&
-        !ContextMenu.IsOpen && (!Settings.PhysicsModeEnabled || _support is not null &&
-            (_furnitureSeatOffset == 0 || DesktopFeet is { } feet &&
-                HasSupportAt(feet.X, _support, System.Diagnostics.Stopwatch.GetTimestamp())));
+    internal bool CanContinueFurniture(bool manual) => OwnsActivity(DesktopActivity.Furniture) &&
+        !_automaticPassThrough && _press is null &&
+        CurrentWalkState.CanTravel(manual ? WalkPurpose.FurnitureInvitation : WalkPurpose.Automatic) &&
+        (!Settings.PhysicsModeEnabled || _furnitureSeatOffset == 0 || DesktopFeet is { } feet &&
+            HasSupportAt(feet.X, _support, System.Diagnostics.Stopwatch.GetTimestamp()));
 
     internal void WatchChaseTarget(Point cursor, bool react)
     {

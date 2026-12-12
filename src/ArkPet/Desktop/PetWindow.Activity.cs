@@ -20,13 +20,13 @@ public partial class PetWindow
     private long? _lastBattleTimestamp;
     private TimeSpan? _nextCursorBattle;
     internal event EventHandler? BattleEasterEggChanged;
-    internal bool AllowPetInteraction { get; private set; } = true;
+    internal bool AllowPetInteraction { get; private set; } = SavedPet.DefaultInteraction;
     internal bool BattleEasterEggEnabled { get; private set; }
     internal bool HasBattleAnimation => _player.HasBattleAnimation;
     internal bool CanInteractWithPet => AllowPetInteraction && EffectiveInteractionEnabled && IsVisible &&
         _scenario == DesktopScenario.Daily && HasOutfit && !IsPinned && !HasScreenEdgeActivity &&
         !HasDesktopActivity && !IsStacked && _throwDisplay is null && _press is null &&
-        _goalWalk is null && !IsYielding && !ContextMenu.IsOpen && !_player.IsReacting && !_voice.IsPlaying;
+        !IsGoalWalking && !IsYielding && !ContextMenu.IsOpen && !_player.IsReacting && !_voice.IsPlaying;
 
     internal bool CanMeetAtSameLevel(PetWindow other) => _handle != IntPtr.Zero && other._handle != IntPtr.Zero &&
         Screen.FromHandle(_handle).DeviceName == Screen.FromHandle(other._handle).DeviceName &&
@@ -103,7 +103,7 @@ public partial class PetWindow
         if (!BattleEasterEggEnabled || !System.Windows.SystemParameters.ClientAreaAnimation || !IsVisible ||
             !EffectiveInteractionEnabled || _scenario != DesktopScenario.Daily || IsPinned || IsStacked || IsYielding ||
             HasDesktopActivity || HasScreenEdgeActivity || _throwDisplay is not null || _press is not null ||
-            _goalWalk is not null || _voice.IsPlaying || !IsReadyForRoamingEncounter ||
+            IsGoalWalking || _voice.IsPlaying || !IsReadyForRoamingEncounter ||
             (_lastBattleTimestamp is { } previous && Stopwatch.GetElapsedTime(previous) < TimeSpan.FromSeconds(30)) ||
             !_player.PlayBattle(sparring))
         {

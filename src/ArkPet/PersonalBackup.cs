@@ -165,17 +165,16 @@ internal static class PersonalBackups
         {
             throw new InvalidDataException("備份缺少匯出時間或個人資料。");
         }
-        if (!IsLayoutValid(settings.DesktopLayout) || settings.DesktopConfigurations is not { } configurations ||
-            configurations.Any(configuration => configuration?.Name is not { } name || string.IsNullOrWhiteSpace(name) ||
-                name.Trim() != name || name.Length > DesktopConfiguration.MaxNameLength || name.Any(char.IsControl) ||
-                !IsLayoutValid(configuration.Pets) || !configuration.Pets.Any(pet => pet.Slot == 0)) ||
+        if (!IsLayoutValid(settings.DesktopLayout, requirePrimary: false) || settings.DesktopConfigurations is not { } configurations ||
+            configurations.Any(configuration => configuration is null || !DesktopConfiguration.IsValidName(configuration.Name) ||
+                !IsLayoutValid(configuration.Pets, requirePrimary: true)) ||
             configurations.DistinctBy(configuration => configuration.Name, StringComparer.OrdinalIgnoreCase).Count() != configurations.Length)
         {
             throw new InvalidDataException("備份的桌面配置名稱、槽位、活動範圍或位置無效。");
         }
         if (settings.VoiceFavorites is not { } favorites || favorites.Any(favorite => favorite is null ||
             string.IsNullOrWhiteSpace(favorite.CharacterId) || string.IsNullOrWhiteSpace(favorite.LineId)) ||
-            settings.RotationCandidates is not { } candidates || candidates.Any(key => !IsOutfitValid(key)))
+            settings.RotationCandidates is not { } candidates || candidates.Any(key => !OutfitKey.IsValid(key)))
         {
             throw new InvalidDataException("備份的語音收藏或輪值造型無效。");
         }
@@ -217,7 +216,7 @@ internal static class PersonalBackups
         foreach (DesktopFurniture? item in furniture)
         {
             if (item is not { Position: { Display: { Length: <= 128 } } pos } ||
-                !IsCoordinate(pos.X) || !IsCoordinate(pos.Y))
+                !DesktopPosition.IsCoordinate(pos.X) || !DesktopPosition.IsCoordinate(pos.Y))
             {
                 return false;
             }
@@ -235,16 +234,11 @@ internal static class PersonalBackups
         return true;
     }
 
-    private static bool IsLayoutValid(SavedPet[]? layout) => layout is not null &&
-        layout.All(pet => pet is { Slot: >= 0 and < int.MaxValue } && IsOutfitValid(pet.Outfit) &&
-            (pet.Position is null || (IsCoordinate(pet.Position.X) && IsCoordinate(pet.Position.Y) && pet.Position.Display is not null)) &&
-            (pet.Activity is null || (Enum.IsDefined(pet.Activity.Scope) && Enum.IsDefined(pet.Activity.Corner)))) &&
-        layout.DistinctBy(pet => pet.Slot).Count() == layout.Length;
-
-    private static bool IsOutfitValid(OutfitKey? key) => key is not null &&
-        !string.IsNullOrWhiteSpace(key.CharacterId) && !string.IsNullOrWhiteSpace(key.OutfitId);
-
-    private static bool IsCoordinate(double value) => double.IsFinite(value) && value is >= 0 and <= 1;
+    private static bool IsLayoutValid(SavedPet[]? layout, bool requirePrimary) => layout is not null &&
+        DesktopConfiguration.HasValidPets(layout, requirePrimary) && layout.All(pet =>
+            (pet.Position is null || (DesktopPosition.IsCoordinate(pet.Position.X) &&
+                DesktopPosition.IsCoordinate(pet.Position.Y) && pet.Position.Display is not null)) &&
+            (pet.Activity is null || (Enum.IsDefined(pet.Activity.Scope) && Enum.IsDefined(pet.Activity.Corner))));
 
     private static SavedPet ExportPosition(SavedPet pet) => pet.Position is { } position
         ? pet with { Position = position with { X = Math.Clamp(position.X, 0, 1), Y = Math.Clamp(position.Y, 0, 1) } }

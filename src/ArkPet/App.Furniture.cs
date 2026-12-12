@@ -278,7 +278,7 @@ public partial class App
             if (item.Pet is { } occupant)
             {
                 if (!_pets.Any(pet => pet.Window == occupant) ||
-                    !occupant.CanContinueDesktopWalk(DesktopActivity.Furniture, allowStationary: item.ManualUse) ||
+                    !occupant.CanContinueFurniture(item.ManualUse) ||
                     (item.Arrived is { } arrived && Stopwatch.GetElapsedTime(arrived, now).TotalSeconds >= item.StaySeconds))
                 {
                     ReleaseFurnitureClaim(item);
@@ -316,6 +316,7 @@ public partial class App
         }
 
         bool isRest = mode is FurnitureInteractionMode.Sit or FurnitureInteractionMode.Sleep;
+        WalkPurpose purpose = manual ? WalkPurpose.FurnitureInvitation : WalkPurpose.Automatic;
         double? restHeight = isRest ? item.RestHeightDip : null;
         foreach (var candidate in _pets.Select(pet => (pet.Window, Feet: pet.Window.DesktopFeet))
             .Where(candidate => candidate.Feet is not null && !candidate.Window.HasDesktopActivity &&
@@ -340,7 +341,7 @@ public partial class App
                 continue;
             }
 
-            if (pet.FurnitureTarget(item.Location, item.Display, candidate.Feet!.Value, restHeight, manual) is not { } target)
+            if (pet.FurnitureTarget(item.Location, item.Display, candidate.Feet!.Value, restHeight, purpose) is not { } target)
             {
                 continue;
             }
@@ -355,7 +356,7 @@ public partial class App
                 }
             }
 
-            if (!pet.BeginDesktopActivity(DesktopActivity.Furniture, allowStationary: manual))
+            if (!pet.BeginDesktopActivity(DesktopActivity.Furniture, purpose))
             {
                 continue;
             }
@@ -390,7 +391,7 @@ public partial class App
                         pet.ReactToTreat();
                     }
                     item.Arrived = Stopwatch.GetTimestamp();
-                }, allowStationary: manual))
+                }, purpose))
             {
                 return;
             }
