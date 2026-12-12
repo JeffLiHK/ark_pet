@@ -36,7 +36,6 @@ public partial class PetWindow : Window
     private bool _atPrimaryCorner = true;
     private Press? _press;
     private Timer? _gestureTimer;
-    private bool _dragging;
     private DesktopScenario _scenario;
     private bool _automaticPassThrough;
 
@@ -66,7 +65,7 @@ public partial class PetWindow : Window
     {
         _placementSlot = placementSlot;
         _portalArtwork = portalArtwork;
-        _movement = new PetMovement(IsWithinReach);
+        _movement = new PetMovement<WalkTarget>(target => IsWithinReach(target.Destination));
         InitializeComponent();
         _player = new FramePlayer(CharacterImage, Breeze);
         _movement.GoalStopped += RestAfterGoal;
@@ -791,7 +790,7 @@ public partial class PetWindow : Window
     private async Task CompleteGestureAsync(Press press, Point cursor)
     {
         UpdateDrag(press, cursor);
-        bool dragged = _dragging;
+        bool dragged = _movement.IsDragging;
         bool touched = !dragged && NativeMethods.WindowFromPoint(cursor) == _handle;
         StopGesture();
         DesktopStateChanged?.Invoke(this, EventArgs.Empty);
@@ -820,10 +819,8 @@ public partial class PetWindow : Window
 
     private void UpdateDrag(Press press, Point cursor)
     {
-        if (!_dragging && (Math.Abs(cursor.X - press.Start.X) >= press.DragWidth ||
-            Math.Abs(cursor.Y - press.Start.Y) >= press.DragHeight))
+        if (_movement.TryBeginDrag(press.Start, cursor, press.DragWidth, press.DragHeight))
         {
-            _dragging = true;
             PauseRoaming();
             EndDesktopActivity(restore: false);
             BreakStack();
@@ -832,7 +829,6 @@ public partial class PetWindow : Window
                 RefreshRoaming();
             }
             EndAutoYield(restore: false);
-            CancelGoalWalk();
             ResetPhysicsPosition();
             if (Settings.PhysicsModeEnabled)
             {
@@ -840,7 +836,7 @@ public partial class PetWindow : Window
             }
         }
 
-        if (_dragging && NativeMethods.GetWindowRect(_handle, out WindowBounds bounds))
+        if (_movement.IsDragging && NativeMethods.GetWindowRect(_handle, out WindowBounds bounds))
         {
             // Continue from the position WPF applied if a per-monitor DPI change resized the window.
             int x = bounds.Left + (cursor.X - press.LastCursor.X);
@@ -862,7 +858,7 @@ public partial class PetWindow : Window
         _gestureTimer?.Dispose();
         _gestureTimer = null;
         _press = null;
-        _dragging = false;
+        _movement.EndGesture();
         if (_placementCheckPending)
         {
             _placementCheckPending = false;

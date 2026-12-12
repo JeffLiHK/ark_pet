@@ -8,7 +8,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using ArkPet.Windows.Media;
 using static ArkPet.Windows.App;
-using RaceChoice = ArkPet.Windows.Desktop.RaceRoster<ArkPet.Windows.App.PetEntry>.Choice;
+using RaceChoice = ArkPet.Core.RaceRoster<ArkPet.Windows.App.PetEntry>.Choice;
 using Screen = System.Windows.Forms.Screen;
 
 namespace ArkPet.Windows.Desktop;

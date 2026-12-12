@@ -15,7 +15,7 @@ public partial class PetWindow
 
     private bool CanStack => IsVisible && HasOutfit && Settings.PhysicsModeEnabled &&
         _scenario == DesktopScenario.Daily && !IsPinned && !HasScreenEdgeActivity &&
-        !_dragging && _throwDisplay is null && !HasDesktopActivity;
+        !_movement.IsDragging && _throwDisplay is null && !HasDesktopActivity;
 
     private bool TryPlaceOnPet(double releaseSpeed)
     {

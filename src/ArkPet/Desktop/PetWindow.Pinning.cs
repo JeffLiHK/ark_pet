@@ -125,7 +125,7 @@ public partial class PetWindow
 
     private void ApplyPinnedPlacement()
     {
-        if (_windowPin is not { Bounds: { } target } pin || ScenarioHidden || !WantsVisible || _dragging)
+        if (_windowPin is not { Bounds: { } target } pin || ScenarioHidden || !WantsVisible || _movement.IsDragging)
         {
             return;
         }

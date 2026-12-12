@@ -1,13 +1,43 @@
 using System;
-using System.Windows;
-using ArkPet.Windows.Media;
+using System.Drawing;
 
-namespace ArkPet.Windows.Desktop;
+namespace ArkPet.Core;
 
-internal enum DesktopActivity { Furniture, Chase, Race }
-internal enum WalkResult { Arrived, Cancelled, Unreachable }
-internal enum WalkDecision { Continue, Pause, Cancel }
-internal enum WalkPurpose { Automatic, Yield, Chase, FurnitureInvitation }
+internal enum DesktopActivity
+{
+    Furniture,
+    Chase,
+    Race
+}
+
+internal enum WalkResult
+{
+    Arrived,
+    Cancelled,
+    Unreachable
+}
+
+internal enum WalkDecision
+{
+    Continue,
+    Pause,
+    Cancel
+}
+
+internal enum WalkPurpose
+{
+    Automatic,
+    Yield,
+    Chase,
+    FurnitureInvitation
+}
+
+internal enum PetReaction
+{
+    None,
+    Breeze,
+    Clip
+}
 
 internal readonly record struct WalkState(bool Available, bool FreeMode, bool CanWalk, bool ManualLoop)
 {
@@ -29,12 +59,28 @@ internal readonly record struct WalkState(bool Available, bool FreeMode, bool Ca
         (purpose is WalkPurpose.Yield or WalkPurpose.FurnitureInvitation || FreeMode && CanWalk);
 }
 
-internal sealed class PetMovement(Func<Point, bool> isWithinReach)
+internal sealed class PetMovement<TTarget>(Func<TTarget, bool> isWithinReach)
 {
+    internal sealed record WalkGoal(object Owner, TTarget Target, Action<WalkResult> OnFinished, WalkPurpose Purpose);
+
     internal DesktopActivity? Activity { get; private set; }
     internal bool SuspendsManualAction => Activity.HasValue;
     internal WalkGoal? Goal { get; private set; }
+    internal bool IsDragging { get; private set; }
     internal event Action? GoalStopped;
+
+    internal bool TryBeginDrag(Point start, Point cursor, int dragWidth, int dragHeight)
+    {
+        if (IsDragging || (Math.Abs(cursor.X - start.X) < dragWidth && Math.Abs(cursor.Y - start.Y) < dragHeight))
+        {
+            return false;
+        }
+        IsDragging = true;
+        CancelGoal();
+        return true;
+    }
+
+    internal void EndGesture() => IsDragging = false;
 
     internal bool TryBeginActivity(DesktopActivity activity)
     {
@@ -80,11 +126,13 @@ internal sealed class PetMovement(Func<Point, bool> isWithinReach)
     internal bool KeepWalkingOnTap(bool freeWalk, bool canWalk) => freeWalk || (Goal is not null && canWalk);
 
     internal bool CanAcceptGoal(WalkState state, WalkPurpose purpose = WalkPurpose.Automatic) =>
-        !state.PausesTargeting && state.CanTravel(purpose) && (!state.ManualLoop || SuspendsManualAction ||
+        !IsDragging && !state.PausesTargeting && state.CanTravel(purpose) && (!state.ManualLoop || SuspendsManualAction ||
             purpose is WalkPurpose.Chase or WalkPurpose.FurnitureInvitation);
 
-    internal bool CanWalkTo(WalkState state, Point destination, WalkPurpose purpose) =>
-        CanAcceptGoal(state, purpose) && isWithinReach(destination);
+    internal bool CanContinueFurniture(WalkState state, WalkPurpose purpose) =>
+        Activity == DesktopActivity.Furniture && (Goal is not null
+            ? AdvanceGoal(state) != WalkDecision.Cancel
+            : !state.Pressed && state.CanTravel(purpose));
 
     internal WalkDecision Chase(WalkState state)
     {
@@ -99,15 +147,15 @@ internal sealed class PetMovement(Func<Point, bool> isWithinReach)
         return state.CanTravel(WalkPurpose.Chase) ? WalkDecision.Continue : WalkDecision.Cancel;
     }
 
-    internal bool TryStartGoal(WalkState state, object owner, Point destination, DesktopSurface? support,
+    internal bool TryStartGoal(WalkState state, object owner, TTarget target,
         Action<WalkResult> onFinished, WalkPurpose purpose = WalkPurpose.Automatic)
     {
         if (Goal is not null || (Activity is { } activity && !Equals(activity, owner)) ||
-            !CanWalkTo(state, destination, purpose))
+            !CanAcceptGoal(state, purpose) || !isWithinReach(target))
         {
             return false;
         }
-        Goal = new WalkGoal(owner, destination, support, onFinished, purpose);
+        Goal = new WalkGoal(owner, target, onFinished, purpose);
         return true;
     }
 
@@ -127,10 +175,4 @@ internal sealed class PetMovement(Func<Point, bool> isWithinReach)
         }
         return state.CanTravel(Goal.Purpose) ? WalkDecision.Continue : WalkDecision.Cancel;
     }
-}
-
-internal sealed record WalkGoal(object Owner, Point Destination, DesktopSurface? Support, Action<WalkResult> OnFinished,
-    WalkPurpose Purpose)
-{
-    internal double Remainder { get; set; }
 }

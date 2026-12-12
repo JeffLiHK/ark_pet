@@ -9,10 +9,6 @@ using WindowBounds = ArkPet.Windows.Desktop.NativeMethods.WindowBounds;
 namespace ArkPet.Windows.Desktop;
 
 internal enum DesktopScenario { Daily, Focus, Hidden }
-internal enum ActivityScope { CurrentDisplay, SelectedDisplay, Corner }
-internal enum ActivityCorner { TopLeft, TopRight, BottomLeft, BottomRight }
-internal sealed record ActivityArea(ActivityScope Scope = ActivityScope.CurrentDisplay,
-    string? Display = null, ActivityCorner Corner = ActivityCorner.BottomRight);
 
 public partial class PetWindow
 {

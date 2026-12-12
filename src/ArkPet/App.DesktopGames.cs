@@ -173,8 +173,8 @@ public partial class App
         StopChase();
         ReleaseFurnitureClaims();
         var motion = new DesktopRace(entrants.Length, plan.DistanceDip, Random.Shared.Next());
-        var race = new Race(screen, entrants, motion, plan.Left, work.Top + 12,
-            (work.Height - 24.0) / entrants.Length, dpi, Stopwatch.GetTimestamp());
+        var race = new Race(screen, entrants, motion, plan.Left, plan.Top,
+            (double)plan.Height / entrants.Length, dpi, Stopwatch.GetTimestamp());
         _race = race;
         UpdateRoamingActivities(_automationClock.Elapsed);
         foreach (var entry in entrants)
@@ -186,7 +186,7 @@ public partial class App
             }
         }
         race.Track = new DesktopRaceTrack(entrants.Select(entry => entry.Label), plan.DistanceDip,
-            (work.Height - 24.0) / dpi, (int)Math.Round(plan.Left), work.Top + 12);
+            plan.Height / dpi, (int)Math.Round(plan.Left), plan.Top);
         race.Track.Show();
         UpdateRace(race, race.Started);
         StartGamesTimer();

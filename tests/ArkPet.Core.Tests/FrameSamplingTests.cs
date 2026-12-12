@@ -1,7 +1,8 @@
 using System;
-using ArkPet.Windows.Media;
 
-namespace ArkPet.Windows.Tests;
+[assembly: Parallelize(Scope = ExecutionScope.MethodLevel)]
+
+namespace ArkPet.Core.Tests;
 
 [TestClass]
 public sealed class FrameSamplingTests

@@ -1,14 +1,10 @@
 using System;
 
-namespace ArkPet.Windows.Media;
+namespace ArkPet.Core;
 
 internal readonly record struct FrameSampling(int FrameCount, int SourceFps, int OutputFps)
 {
     private const double PresentationToleranceFrames = 0.125;
-
-    internal FrameSampling(FrameClip clip, int outputFps) : this(clip.Frames.Length, clip.Fps, outputFps)
-    {
-    }
 
     private int PlaybackRate => Math.Min(OutputFps, SourceFps);
     internal int DesktopStep => SourceFps / PlaybackRate;

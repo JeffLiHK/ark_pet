@@ -21,7 +21,9 @@
     <NoWarn>$(NoWarn);WFO0003</NoWarn>
   </PropertyGroup>
   <ItemGroup>
-    <InternalsVisibleTo Include="ArkPet.Core.Tests" />
+    <ProjectReference Include="../ArkPet.Core/ArkPet.Core.csproj" />
+    <Using Include="ArkPet.Core" />
+    <InternalsVisibleTo Include="ArkPet.Windows.Tests" />
     <Resource Include="Media/ArkPet.ico" />
     <Resource Include="Desktop/PropIcons/*.png" />
     <Resource Include="Wardrobe/ProfessionIcons/*.png" />

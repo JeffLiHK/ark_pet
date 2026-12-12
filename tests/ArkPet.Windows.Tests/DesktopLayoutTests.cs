@@ -1,7 +1,9 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using ArkPet.Core;
 
 [assembly: Parallelize(Scope = ExecutionScope.MethodLevel)]
 
@@ -27,6 +29,42 @@ public sealed class DesktopLayoutTests
         await Assert.ThrowsExactlyAsync<InvalidDataException>(() => DesktopLayoutSharing.ReadAsync(path, CancellationToken.None));
     }
 
+    [TestMethod]
+    public async Task InvalidSlotDoesNotReplaceAnExistingShare()
+    {
+        string path = Path.Combine(_directory.FullName, "share.json");
+        var main = new SavedPet(0, new OutfitKey("a", "base"), null, true, true, new ActivityArea());
+        var valid = new DesktopConfiguration("Current", [main]);
+        await DesktopLayoutSharing.WriteAsync(path, valid, ["primary"], CancellationToken.None);
+
+        var invalid = valid with { Pets = [main, main with { Slot = int.MaxValue }] };
+        await Assert.ThrowsExactlyAsync<InvalidDataException>(() =>
+            DesktopLayoutSharing.WriteAsync(path, invalid, ["primary"], CancellationToken.None));
+        var original = await DesktopLayoutSharing.ReadAsync(path, CancellationToken.None);
+        Assert.HasCount(1, original.Pets);
+        Assert.AreEqual(0, original.Pets[0].Slot);
+    }
+
+    [TestMethod]
+    public async Task SixteenPetLimitAppliesOnlyToSharing()
+    {
+        string path = Path.Combine(_directory.FullName, "share.json");
+        string backup = Path.Combine(_directory.FullName, "backup.json");
+        var pets = Enumerable.Range(0, 17).Select(slot =>
+            new SavedPet(slot, new OutfitKey("a", "base"), null, true, true, new ActivityArea())).ToArray();
+        var layout = new DesktopConfiguration("Large", pets);
+        await DesktopLayoutSharing.WriteAsync(path, layout with { Pets = pets[..16] }, ["primary"], CancellationToken.None);
+        var share = await DesktopLayoutSharing.ReadAsync(path, CancellationToken.None);
+        Assert.HasCount(16, share.Pets);
+        await Assert.ThrowsExactlyAsync<InvalidDataException>(() =>
+            DesktopLayoutSharing.WriteAsync(path, layout, ["primary"], CancellationToken.None));
+
+        var settings = new PetSettings { DesktopConfigurations = [layout] };
+        await PersonalBackups.ExportAsync(backup, settings, CancellationToken.None);
+        var restored = await PersonalBackups.ReadAsync(backup, CancellationToken.None);
+        Assert.HasCount(17, restored.Settings.DesktopConfigurations[0].Pets);
+    }
+
     private static string ShareWithSecondSlot(int slot) => $$$"""
         {"schemaVersion":1,"name":"My pets","pets":[
           {"slot":0,"outfit":{"characterId":"a","outfitId":"base"},"topmost":true,"visible":true,
@@ -39,7 +77,7 @@ public sealed class DesktopLayoutTests
     [TestMethod]
     public void LocalRecoveryKeepsTheFirstValidPetPerSlotAndDropsInvalidNamedLayouts()
     {
-        var main = new SavedPet(0, new OutfitKey("a", "base"), null, true, true, new Desktop.ActivityArea());
+        var main = new SavedPet(0, new OutfitKey("a", "base"), null, true, true, new ActivityArea());
         var invalid = main with { Slot = int.MaxValue };
         var emptyId = main with { Slot = 1, Outfit = new OutfitKey(" ", "base") };
         var settings = PetSettingsStore.Normalize(new PetSettings
@@ -74,7 +112,7 @@ public sealed class DesktopLayoutTests
     [TestMethod]
     public void LocalRecoveryDropsNamesThatWouldPreventBackup()
     {
-        var pet = new SavedPet(0, new OutfitKey("a", "base"), null, true, true, new Desktop.ActivityArea());
+        var pet = new SavedPet(0, new OutfitKey("a", "base"), null, true, true, new ActivityArea());
         var settings = PetSettingsStore.Normalize(new PetSettings
         {
             DesktopConfigurations = [new("bad\nname", [pet]), new("  Good  ", [pet])]

@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace ArkPet.Windows.Desktop;
+namespace ArkPet.Core;
 
 internal sealed class RaceRoster<TPet> where TPet : notnull
 {

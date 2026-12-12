@@ -15,12 +15,19 @@
 ```text
 docs/
 src/
+  ArkPet.Core/          net10.0
+    Animation/          桌面、預覽與影片取幀
+    Desktop/            走動、活動和賽跑規則
+    Settings/           桌面配置資料和驗證
   ArkPet/               net10.0-windows
     App.xaml.cs         啟動、物件組裝、結束
     PetSession.cs       角色、時裝與顯示狀態
     Desktop/            小人視窗、滑鼠、DPI 和通知區圖示
     Wardrobe/           衣櫃與畫面狀態
     Media/              素材、動畫、配音與影像處理
+tests/
+  ArkPet.Core.Tests/    MSTest，純邏輯測試
+  ArkPet.Windows.Tests/ MSTest，隔離檔案和離屏播放器測試
 ```
 
 ```mermaid
@@ -32,6 +39,7 @@ flowchart LR
     Session --> Settings["本機設定檔"]
 ```
 
+- **`ArkPet.Core`** 只依賴 .NET 標準函式庫。`PetMovement` 管理每隻小人的目標和活動，視窗提供游標位置、拖曳門檻與可達性。`RacePlan` 以同一組邊距計算容量、起跑位置和跑道長度。`DesktopConfiguration` 共用槽位與造型驗證，檔案格式各自處理復原和螢幕映射。`FrameSampling` 讓桌面每圈從首幀開始，姿勢預覽與影片沿用連續時間。
 - **`ArkPet`** 將透明視窗和滑鼠輸入放在 `Desktop`、換裝畫面放在 `Wardrobe`、PNG 解碼和畫面更新放在 `Media`。Win32 呼叫集中在 `Desktop`，XAML 的事件處理只轉交操作或更新畫面。
 - **`PetSession`** 是桌面層唯一變更當前角色、已套用時裝和可見狀態的地方。視窗與通知區呼叫同一個工作階段，衣櫃依它顯示時裝與載入進度。`App.xaml.cs` 建立相依物件並管理啟動與退出。方法使用具體動詞和參數，註解用來解釋 DPI、焦點或執行緒等容易誤解的行為。
 - 實作時以 `ArkPet.slnx` 管理方案，用 `global.json` 記錄 .NET 10 SDK 版本並允許同版本帶的修補更新，開啟 Nullable。
@@ -183,6 +191,7 @@ python scripts/ImportFurnitureAssets.py
 
 ```powershell
 dotnet build ArkPet.slnx -c Release
+dotnet test ArkPet.slnx -c Release --no-build
 dotnet run --project src/ArkPet/ArkPet.csproj -c Release --no-build
 ```
 

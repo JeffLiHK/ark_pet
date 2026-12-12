@@ -28,7 +28,7 @@ internal readonly record struct PhotoLayer(BitmapSource Preview, FrameClip Clip,
             return Preview;
         }
 
-        var sampling = new FrameSampling(Clip, outputFps);
+        var sampling = Clip.SampleAt(outputFps);
         return Clip.Frames[sampling.VideoFrame(outputIndex, HoldLastFrame)];
     }
 }

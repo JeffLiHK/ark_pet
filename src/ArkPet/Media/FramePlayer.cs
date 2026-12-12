@@ -7,8 +7,6 @@ using System.Windows.Media.Imaging;
 
 namespace ArkPet.Windows.Media;
 
-internal enum PetReaction { None, Breeze, Clip }
-
 internal enum RoamingAction
 {
     Idle,
@@ -361,15 +359,20 @@ internal sealed class FramePlayer
 
     private void UpdateFrame(object? sender, EventArgs e)
     {
-        if (_clip is not { } clip || _outfit is not { } outfit || e is not RenderingEventArgs rendering ||
-            _lastRenderingTime == rendering.RenderingTime)
+        if (e is RenderingEventArgs rendering)
+        {
+            AdvanceFrame(Stopwatch.GetTimestamp(), rendering.RenderingTime);
+        }
+    }
+
+    internal void AdvanceFrame(long now, TimeSpan renderingTime)
+    {
+        if (_clip is not { } clip || _outfit is not { } outfit || _lastRenderingTime == renderingTime)
         {
             return;
         }
 
-        long now = Stopwatch.GetTimestamp();
-        TimeSpan renderingTime = rendering.RenderingTime;
-        var sampling = new FrameSampling(clip, FramesPerSecond);
+        var sampling = clip.SampleAt(FramesPerSecond);
         if (_clipRenderingStart is null)
         {
             // Input can start a clip before a presentation is available. Keep it in sync with its reaction audio.

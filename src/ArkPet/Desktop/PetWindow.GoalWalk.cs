@@ -10,7 +10,12 @@ namespace ArkPet.Windows.Desktop;
 
 public partial class PetWindow
 {
-    private readonly PetMovement _movement;
+    private readonly PetMovement<WalkTarget> _movement;
+
+    private sealed record WalkTarget(Point Destination, DesktopSurface? Support)
+    {
+        internal double Remainder { get; set; }
+    }
 
     private WalkState CurrentWalkState => new(
         IsVisible && HasOutfit && !IsPinned && !IsStacked && !HasScreenEdgeActivity &&
@@ -62,7 +67,7 @@ public partial class PetWindow
     }
 
     internal bool CanWalkTo(Point destination, WalkPurpose purpose = WalkPurpose.Automatic) =>
-        _movement.CanWalkTo(CurrentWalkState, destination, purpose);
+        _movement.CanAcceptGoal(CurrentWalkState, purpose) && IsWithinReach(destination);
 
     private bool IsWithinReach(Point destination) =>
         NativeMethods.GetWindowRect(_handle, out WindowBounds bounds) &&
@@ -71,7 +76,7 @@ public partial class PetWindow
     internal bool TryWalkTo(object owner, Point destination, Action<WalkResult> onFinished,
         WalkPurpose purpose = WalkPurpose.Automatic)
     {
-        if (!_movement.TryStartGoal(CurrentWalkState, owner, destination, _support, onFinished, purpose))
+        if (!_movement.TryStartGoal(CurrentWalkState, owner, new WalkTarget(destination, _support), onFinished, purpose))
         {
             return false;
         }
@@ -102,16 +107,17 @@ public partial class PetWindow
                 _movement.CancelGoal();
                 return true;
         }
+        WalkTarget target = goal.Target;
         if (!NativeMethods.GetWindowRect(_handle, out WindowBounds bounds) ||
-            !SameSurface(_support, goal.Support) || !IsGoalReachable(goal.Destination, bounds, goal.Support, now, checkPath: false))
+            !SameSurface(_support, target.Support) || !IsGoalReachable(target.Destination, bounds, target.Support, now, checkPath: false))
         {
             _movement.FinishGoal(goal, WalkResult.Unreachable);
             return true;
         }
 
         var feet = GetFeet(bounds);
-        double dx = goal.Destination.X - feet.X;
-        double dy = Settings.PhysicsModeEnabled ? 0 : goal.Destination.Y - feet.Y;
+        double dx = target.Destination.X - feet.X;
+        double dy = Settings.PhysicsModeEnabled ? 0 : target.Destination.Y - feet.Y;
         double distance = Math.Sqrt(dx * dx + dy * dy);
         double dpiScale = NativeMethods.GetDpiForWindow(_handle) / 96.0;
         if (distance < 1)
@@ -126,17 +132,17 @@ public partial class PetWindow
             _movement.FinishGoal(goal, WalkResult.Unreachable);
             return true;
         }
-        double step = Math.Min(distance, elapsed * GetWalkingSpeed(dpiScale)) + goal.Remainder;
+        double step = Math.Min(distance, elapsed * GetWalkingSpeed(dpiScale)) + target.Remainder;
         if (step < 1)
         {
-            goal.Remainder = step;
+            target.Remainder = step;
             return true;
         }
 
         double progress = Math.Min(1, step / distance);
         int deltaX = (int)Math.Round(dx * progress);
         int deltaY = (int)Math.Round(dy * progress);
-        if (Settings.PhysicsModeEnabled && !HasSupportAt(feet.X + deltaX, goal.Support, now))
+        if (Settings.PhysicsModeEnabled && !HasSupportAt(feet.X + deltaX, target.Support, now))
         {
             _movement.FinishGoal(goal, WalkResult.Unreachable);
             return true;
@@ -147,7 +153,7 @@ public partial class PetWindow
             return true;
         }
 
-        goal.Remainder = step - Math.Sqrt(deltaX * deltaX + deltaY * deltaY);
+        target.Remainder = step - Math.Sqrt(deltaX * deltaX + deltaY * deltaY);
         _atPrimaryCorner = false;
         if (progress == 1)
         {

@@ -17,7 +17,7 @@ public partial class PetWindow
     internal int DesktopFacingDirection => IsFlipped == _player.MoveFacesLeft ? 1 : -1;
     internal bool IsCompanionResting => _player.IsRestingPose;
     internal bool IsStableForPatrol => !IsPinned && !IsYielding && !IsStacked && !HasDesktopActivity &&
-        !_dragging && !CurrentWalkState.PausesForHover && _throwDisplay is null;
+        !_movement.IsDragging && !CurrentWalkState.PausesForHover && _throwDisplay is null;
 
     internal void SetFollowLeader(bool follow)
     {
@@ -55,7 +55,7 @@ public partial class PetWindow
         }
 
         if (_movement.Goal is { } current && Equals(current.Owner, owner) &&
-            (current.Destination - target).Length >= 18 * DesktopDpiScale)
+            (current.Target.Destination - target).Length >= 18 * DesktopDpiScale)
         {
             CancelGoalWalk(owner);
         }

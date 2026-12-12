@@ -1,9 +1,26 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using ArkPet.Windows.Desktop;
 
-namespace ArkPet.Windows;
+namespace ArkPet.Core;
+
+internal enum ActivityScope
+{
+    CurrentDisplay,
+    SelectedDisplay,
+    Corner
+}
+
+internal enum ActivityCorner
+{
+    TopLeft,
+    TopRight,
+    BottomLeft,
+    BottomRight
+}
+
+internal sealed record ActivityArea(ActivityScope Scope = ActivityScope.CurrentDisplay,
+    string? Display = null, ActivityCorner Corner = ActivityCorner.BottomRight);
 
 internal sealed record OutfitKey(string CharacterId, string OutfitId)
 {

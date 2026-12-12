@@ -268,7 +268,7 @@ public partial class App
                 ReleaseFurnitureClaim(item);
                 continue;
             }
-            if (!CanUseFurniture || (!_settings.FreeModeEnabled && !item.ManualUse))
+            if (!CanUseFurniture || (!_settings.FreeModeEnabled && item.Purpose != WalkPurpose.FurnitureInvitation))
             {
                 ReleaseFurnitureClaim(item);
                 continue;
@@ -278,7 +278,7 @@ public partial class App
             if (item.Pet is { } occupant)
             {
                 if (!_pets.Any(pet => pet.Window == occupant) ||
-                    !occupant.CanContinueFurniture(item.ManualUse) ||
+                    !occupant.CanContinueFurniture(item.Purpose) ||
                     (item.Arrived is { } arrived && Stopwatch.GetElapsedTime(arrived, now).TotalSeconds >= item.StaySeconds))
                 {
                     ReleaseFurnitureClaim(item);
@@ -361,7 +361,7 @@ public partial class App
                 continue;
             }
             item.Pet = pet;
-            item.ManualUse = manual;
+            item.Purpose = purpose;
             item.StaySeconds = mode switch
             {
                 FurnitureInteractionMode.Sleep => Random.Shared.Next(8, 13),
@@ -451,7 +451,7 @@ public partial class App
             return;
         }
         item.Pet = null;
-        item.ManualUse = false;
+        item.Purpose = WalkPurpose.Automatic;
         item.Arrived = null;
         int cooldownSeconds = item.Definition.Interaction == FurnitureInteractionMode.React ? 25 : 12;
         item.NextClaim = Stopwatch.GetTimestamp() + cooldownSeconds * Stopwatch.Frequency;
@@ -481,7 +481,7 @@ public partial class App
         internal DrawingPoint Location { get; set; }
         internal System.Drawing.Rectangle Display { get; set; }
         internal PetWindow? Pet { get; set; }
-        internal bool ManualUse { get; set; }
+        internal WalkPurpose Purpose { get; set; }
         internal long? Arrived { get; set; }
         internal long NextClaim { get; set; }
         internal double StaySeconds { get; set; } = 6;

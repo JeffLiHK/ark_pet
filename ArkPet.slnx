@@ -1,8 +1,10 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/ArkPet/ArkPet.csproj" />
+    <Project Path="src/ArkPet.Core/ArkPet.Core.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/ArkPet.Core.Tests/ArkPet.Core.Tests.csproj" />
+    <Project Path="tests/ArkPet.Windows.Tests/ArkPet.Windows.Tests.csproj" />
   </Folder>
 </Solution>

@@ -20,7 +20,7 @@ public partial class PetWindow
     internal bool HasFurnitureSitAnimation => _player.CanSit;
     internal bool HasFurnitureSleepAnimation => _player.CanSleep || _player.CanSit;
     internal bool IsWalkingFreely => _walk is not null && WalkEnabled;
-    internal bool HasPendingRacePress => OwnsActivity(DesktopActivity.Race) && _press is not null && !_dragging;
+    internal bool HasPendingRacePress => OwnsActivity(DesktopActivity.Race) && _press is not null && !_movement.IsDragging;
     internal bool IsOnDisplay(System.Drawing.Rectangle display) => Screen.FromHandle(_handle).Bounds == display;
     internal bool LayoutFlipped => _beforeRace is not null ? _beforeRaceFlipped : IsFlipped;
     internal bool CanRace => _player.CanWalk && SystemParameters.ClientAreaAnimation &&
@@ -205,9 +205,8 @@ public partial class PetWindow
             CanWalkTo(target, purpose) ? target : null;
     }
 
-    internal bool CanContinueFurniture(bool manual) => OwnsActivity(DesktopActivity.Furniture) &&
-        !_automaticPassThrough && _press is null &&
-        CurrentWalkState.CanTravel(manual ? WalkPurpose.FurnitureInvitation : WalkPurpose.Automatic) &&
+    internal bool CanContinueFurniture(WalkPurpose purpose) => !_automaticPassThrough &&
+        _movement.CanContinueFurniture(CurrentWalkState, purpose) &&
         (!Settings.PhysicsModeEnabled || _furnitureSeatOffset == 0 || DesktopFeet is { } feet &&
             HasSupportAt(feet.X, _support, System.Diagnostics.Stopwatch.GetTimestamp()));
 

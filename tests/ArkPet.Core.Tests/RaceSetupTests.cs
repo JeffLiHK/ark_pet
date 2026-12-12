@@ -1,7 +1,6 @@
 using System.Drawing;
-using ArkPet.Windows.Desktop;
 
-namespace ArkPet.Windows.Tests;
+namespace ArkPet.Core.Tests;
 
 [TestClass]
 public sealed class RaceSetupTests
@@ -20,6 +19,8 @@ public sealed class RaceSetupTests
         if (canStart)
         {
             Assert.AreEqual(-366d, plan.Left);
+            Assert.AreEqual(12, plan.Top);
+            Assert.AreEqual(776, plan.Height);
             Assert.AreEqual(100d, plan.DistanceDip);
         }
     }

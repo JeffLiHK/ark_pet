@@ -39,7 +39,7 @@ ArkPet 是以 C# / .NET 10 WPF 開發的 Windows 桌面寵物。桌面功能可�
 
 ## 測試與驗收
 
-- 從專案根目錄執行 `dotnet test ArkPet.slnx -c Release`，跑完 `tests/ArkPet.Core.Tests/` 的 MSTest 案例。程式碼變更後，須從原始碼建置並在 Windows 驗證相關行為（點擊穿透、焦點、拖曳、通知區、換裝、縮放與幀率等）。
+- 從專案根目錄執行 `dotnet test ArkPet.slnx -c Release`，跑完 `tests/ArkPet.Core.Tests/` 和 `tests/ArkPet.Windows.Tests/` 的 MSTest 案例。程式碼變更後，須從原始碼建置並在 Windows 驗證相關行為（點擊穿透、焦點、拖曳、通知區、換裝、縮放與幀率等）。
 - 測試規範、零畫面驗證原則與實機驗收紀錄見 [測試與驗收](docs/testing-and-acceptance.md)。
 
 ## 發佈 GitHub Releases
