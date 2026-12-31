@@ -1,9 +1,11 @@
 using System;
+using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -28,7 +30,8 @@ internal sealed class CharacterPack
 
     private CharacterPack(string directory, CharacterDefinition definition, CharacterPack? sameModel = null)
     {
-        _directory = directory;
+        string root = Path.GetFullPath(directory);
+        _directory = Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar;
         _canvas = definition.Canvas;
         _decodedClips = sameModel?._canvas == _canvas ? sameModel._decodedClips : new(concurrencyLevel: 1, capacity: 7);
         Id = definition.Id;
@@ -130,6 +133,9 @@ internal sealed class CharacterPack
 
     internal bool IsOutfitReady(OutfitDefinition outfit) => Models?.IsOutfitBuilt(outfit) ?? true;
 
+    internal Task<bool> IsOutfitReadyAsync(OutfitDefinition outfit) =>
+        Models is null ? Task.FromResult(true) : Task.Run(() => IsOutfitReady(outfit));
+
     internal Task<LoadedOutfit> LoadOutfitAsync(OutfitDefinition outfit, bool hardwareAcceleration, CancellationToken token,
         bool buildMissing = true) =>
         Models is { } models ? models.LoadAsync(outfit, hardwareAcceleration, token, buildMissing) :
@@ -154,27 +160,70 @@ internal sealed class CharacterPack
     {
         try
         {
-            var definition = JsonSerializer.Deserialize<CharacterDefinition>(
-                File.ReadAllText(Path.Combine(directory, "character.json")), JsonOptions);
-            if (definition is not { SchemaVersion: SupportedSchemaVersion, Canvas: { } canvas } ||
-                string.IsNullOrWhiteSpace(definition.Id) ||
-                string.IsNullOrWhiteSpace(definition.DisplayName) ||
-                canvas.Width is <= 0 or > 512 || canvas.Height is <= 0 or > 512 ||
-                canvas.AnchorX < 0 || canvas.AnchorX >= canvas.Width || canvas.AnchorY < 0 || canvas.AnchorY >= canvas.Height ||
-                definition.Outfits is not { Length: > 0 } outfits ||
-                outfits.Any(outfit => outfit is null || string.IsNullOrWhiteSpace(outfit.Id) || string.IsNullOrWhiteSpace(outfit.DisplayName)) ||
-                outfits.Select(outfit => outfit.Id).Distinct(StringComparer.Ordinal).Count() != outfits.Length ||
-                !outfits.Any(outfit => outfit.Id == definition.DefaultOutfitId))
-            {
-                return null;
-            }
-
-            return new CharacterPack(directory, definition, sameModel);
+            return Open(directory, sameModel);
         }
-        catch (Exception error) when (IsAssetError(error) || error is JsonException)
+        catch (Exception error) when (IsAssetError(error))
         {
+            // Discovery can skip a broken pack. Installation calls Open to report the error.
             return null;
         }
+    }
+
+    internal static CharacterPack Open(string directory, CharacterPack? sameModel = null)
+    {
+        string path = Path.Combine(directory, "character.json");
+        CharacterDefinition? definition;
+        try
+        {
+            definition = JsonSerializer.Deserialize<CharacterDefinition>(File.ReadAllText(path), JsonOptions);
+        }
+        catch (JsonException error)
+        {
+            throw new InvalidDataException($"角色清單「{path}」的 JSON 格式無效，請檢查 {error.Path}。", error);
+        }
+
+        if (definition?.SchemaVersion != SupportedSchemaVersion)
+        {
+            throw InvalidField("schemaVersion");
+        }
+        if (string.IsNullOrWhiteSpace(definition.Id) || string.IsNullOrWhiteSpace(definition.DisplayName))
+        {
+            throw InvalidField("id / displayName");
+        }
+        if (definition.Canvas is not { Width: > 0 and <= 512, Height: > 0 and <= 512 } canvas)
+        {
+            throw InvalidField("canvas.width / canvas.height");
+        }
+        if (canvas.AnchorX < 0 || canvas.AnchorX >= canvas.Width || canvas.AnchorY < 0 || canvas.AnchorY >= canvas.Height)
+        {
+            throw InvalidField("canvas.anchorX / canvas.anchorY");
+        }
+        if (definition.Outfits is not { Length: > 0 } outfits)
+        {
+            throw InvalidField("outfits");
+        }
+
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        for (int index = 0; index < outfits.Length; index++)
+        {
+            OutfitDefinition? outfit = outfits[index];
+            if (string.IsNullOrWhiteSpace(outfit?.Id) || !ids.Add(outfit.Id))
+            {
+                throw InvalidField($"outfits[{index}].id");
+            }
+            if (string.IsNullOrWhiteSpace(outfit.DisplayName))
+            {
+                throw InvalidField($"outfits[{index}].displayName");
+            }
+        }
+        if (!ids.Contains(definition.DefaultOutfitId))
+        {
+            throw InvalidField("defaultOutfitId");
+        }
+
+        return new CharacterPack(directory, definition, sameModel);
+
+        InvalidDataException InvalidField(string field) => new($"角色清單「{path}」的 {field} 無效。");
     }
 
     internal void ValidateArtwork(CancellationToken token, OutfitDefinition? decodedOutfit = null)
@@ -182,29 +231,14 @@ internal sealed class CharacterPack
         var checkedClips = new HashSet<ClipDefinition>();
         if (decodedOutfit is { } decoded)
         {
-            checkedClips.UnionWith(new[] { decoded.Idle, decoded.Touch, decoded.Move, decoded.Sit, decoded.Sleep,
-                decoded.Attack, decoded.Skill }
-                .OfType<ClipDefinition>());
+            checkedClips.UnionWith(ValidateClips(decoded));
         }
 
         foreach (OutfitDefinition outfit in Outfits)
         {
-            if (outfit.Idle is null)
+            token.ThrowIfCancellationRequested();
+            foreach (ClipDefinition clip in ValidateClips(outfit))
             {
-                throw new InvalidDataException("造型缺少待機動畫。");
-            }
-
-            int remainingFrames = MaximumOutfitFrames;
-            ClipDefinition?[] clips = [outfit.Idle, outfit.Touch, outfit.Move, outfit.Sit, outfit.Sleep,
-                outfit.Attack, outfit.Skill];
-            foreach (ClipDefinition clip in clips.OfType<ClipDefinition>())
-            {
-                if (!IsValidClip(clip, remainingFrames))
-                {
-                    throw new InvalidDataException("造型的動畫清單無效。");
-                }
-
-                remainingFrames -= clip.FrameCount;
                 if (checkedClips.Add(clip))
                 {
                     for (int index = 0; index < clip.FrameCount; index++)
@@ -228,7 +262,7 @@ internal sealed class CharacterPack
         foreach (OutfitDefinition outfit in StartupOutfits)
         {
             token.ThrowIfCancellationRequested();
-            if (outfit.Idle is not { } idle || !IsValidClip(idle))
+            if (outfit.Idle is not { } idle || InvalidClipField(idle, MaximumOutfitFrames) is not null)
             {
                 continue;
             }
@@ -254,54 +288,16 @@ internal sealed class CharacterPack
 
     internal LoadedOutfit LoadOutfit(OutfitDefinition outfit, CancellationToken cancellationToken, bool requireAllClips = false)
     {
-        if (!IsValidClip(outfit.Idle))
-        {
-            throw new InvalidDataException("The outfit needs a valid idle animation.");
-        }
+        cancellationToken.ThrowIfCancellationRequested();
+        OutfitDefinition clips = SelectClips(outfit, requireAllClips);
+        var idleClips = new List<FrameClip>(4) { DecodeClip(clips.Idle!, cancellationToken) };
+        FrameClip? move = LoadVariation(clips.Move);
+        FrameClip? sit = LoadVariation(clips.Sit);
+        FrameClip? sleep = LoadVariation(clips.Sleep);
+        FrameClip? touch = LoadOptional(clips.Touch);
+        FrameClip? attack = LoadOptional(clips.Attack);
+        FrameClip? skill = LoadOptional(clips.Skill);
 
-        ClipDefinition idleDefinition = outfit.Idle!;
-        ClipDefinition? touchDefinition = IsValidClip(outfit.Touch, MaximumOutfitFrames - idleDefinition.FrameCount) ? outfit.Touch : null;
-        int frameCount = idleDefinition.FrameCount + (touchDefinition?.FrameCount ?? 0);
-        ClipDefinition?[] candidates = [outfit.Move, outfit.Sit, outfit.Sleep];
-        var variations = new List<ClipDefinition>(candidates.Length);
-        foreach (ClipDefinition? candidate in candidates)
-        {
-            if (candidate is not null && IsValidClip(candidate, MaximumOutfitFrames - frameCount))
-            {
-                variations.Add(candidate);
-                frameCount += candidate.FrameCount;
-            }
-        }
-
-        var idleClips = new List<FrameClip>(variations.Count + 1) { DecodeClip(idleDefinition, cancellationToken) };
-        FrameClip? move = null;
-        FrameClip? sit = null;
-        FrameClip? sleep = null;
-        foreach (ClipDefinition variation in variations)
-        {
-            if (DecodeOptionalClip(variation, cancellationToken, requireAllClips) is { } loaded)
-            {
-                idleClips.Add(loaded);
-                if (ReferenceEquals(variation, outfit.Move))
-                {
-                    move = loaded;
-                }
-                else if (ReferenceEquals(variation, outfit.Sit))
-                {
-                    sit = loaded;
-                }
-                else if (ReferenceEquals(variation, outfit.Sleep))
-                {
-                    sleep = loaded;
-                }
-            }
-        }
-
-        FrameClip? touch = touchDefinition is null ? null : DecodeOptionalClip(touchDefinition, cancellationToken, requireAllClips);
-        int battleFrameBudget = MaximumOutfitFrames - idleClips.Sum(clip => clip.Frames.Length) - (touch?.Frames.Length ?? 0);
-        FrameClip? attack = LoadBattleClip(outfit.Attack, battleFrameBudget, cancellationToken, requireAllClips);
-        FrameClip? skill = LoadBattleClip(outfit.Skill, battleFrameBudget - (attack?.Frames.Length ?? 0),
-            cancellationToken, requireAllClips);
         Rect frameArea = ArtworkBounds.FrameArea(idleClips[0].Frames[0]);
         var anchor = new System.Windows.Point(
             frameArea.X + frameArea.Width * _canvas.AnchorX / _canvas.Width,
@@ -320,11 +316,20 @@ internal sealed class CharacterPack
         }
         return new LoadedOutfit(outfit, idleClips, touch, anchor, idleClips[0].FirstVisibleBounds, LoadPreview(outfit),
             move, sleep, icon, sit, attack, skill);
-    }
 
-    private FrameClip? LoadBattleClip(ClipDefinition? clip, int remainingFrames, CancellationToken token, bool required) =>
-        clip is not null && IsValidClip(clip, Math.Min(remainingFrames, SpineFrameCache.MaximumBattleFrames))
-            ? DecodeOptionalClip(clip, token, required) : null;
+        FrameClip? LoadVariation(ClipDefinition? clip)
+        {
+            FrameClip? loaded = LoadOptional(clip);
+            if (loaded is not null)
+            {
+                idleClips.Add(loaded);
+            }
+            return loaded;
+        }
+
+        FrameClip? LoadOptional(ClipDefinition? clip) =>
+            clip is null ? null : DecodeOptionalClip(clip, cancellationToken, requireAllClips);
+    }
 
     internal BitmapSource? LoadPortrait(OutfitDefinition outfit)
     {
@@ -381,9 +386,57 @@ internal sealed class CharacterPack
     internal static bool IsAssetError(Exception error) => error is IOException or InvalidDataException or UnauthorizedAccessException or
         FormatException or NotSupportedException or ArgumentException or InvalidOperationException;
 
-    private static bool IsValidClip(ClipDefinition? clip, int maximumFrames = MaximumOutfitFrames) =>
-        clip is { Fps: >= 1 and <= 60, FrameCount: > 0 } && clip.FrameCount <= maximumFrames &&
-        !string.IsNullOrWhiteSpace(clip.Directory);
+    private static IEnumerable<ClipDefinition> ValidateClips(OutfitDefinition outfit)
+    {
+        var clips = SelectClips(outfit, requireAllClips: true);
+        return new[] { clips.Idle, clips.Touch, clips.Move, clips.Sit, clips.Sleep, clips.Attack, clips.Skill }
+            .OfType<ClipDefinition>();
+    }
+
+    private static OutfitDefinition SelectClips(OutfitDefinition outfit, bool requireAllClips)
+    {
+        if (outfit.Idle is null)
+        {
+            throw new InvalidDataException($"造型「{outfit.Id}」缺少待機動畫 idle。");
+        }
+
+        // Installation and playback use the same order and limits. Only playback may skip an optional clip.
+        int remaining = MaximumOutfitFrames;
+        return outfit with
+        {
+            Idle = Select("idle", outfit.Idle, required: true),
+            Touch = Select("touch", outfit.Touch),
+            Move = Select("move", outfit.Move),
+            Sit = Select("sit", outfit.Sit),
+            Sleep = Select("sleep", outfit.Sleep),
+            Attack = Select("attack", outfit.Attack, SpineFrameCache.MaximumBattleFrames),
+            Skill = Select("skill", outfit.Skill, SpineFrameCache.MaximumBattleFrames)
+        };
+
+        ClipDefinition? Select(string name, ClipDefinition? clip, int limit = MaximumOutfitFrames, bool required = false)
+        {
+            if (clip is null)
+            {
+                return null;
+            }
+            if (InvalidClipField(clip, Math.Min(remaining, limit)) is { } field)
+            {
+                if (required || requireAllClips)
+                {
+                    throw new InvalidDataException($"造型「{outfit.Id}」的 {name}.{field} 無效。");
+                }
+                return null;
+            }
+
+            remaining -= clip.FrameCount;
+            return clip;
+        }
+    }
+
+    private static string? InvalidClipField(ClipDefinition clip, int maximumFrames) =>
+        string.IsNullOrWhiteSpace(clip.Directory) ? "directory" :
+        clip.Fps is < 1 or > 60 ? "fps" :
+        clip.FrameCount < 1 || clip.FrameCount > maximumFrames ? "frameCount" : null;
 
     private FrameClip? DecodeOptionalClip(ClipDefinition clip, CancellationToken cancellationToken, bool requireAllClips)
     {
@@ -451,24 +504,48 @@ internal sealed class CharacterPack
             files[index] = new(stream.Length, File.GetLastWriteTimeUtc(stream.SafeFileHandle));
         }
 
-        // BitmapFrameDecode still consults its decoder's dispatcher when WPF draws it on another STA.
-        BitmapSource frame = DecodeBitmap(stream, width: 0, options: BitmapCreateOptions.PreservePixelFormat);
-        if (frame.PixelWidth != _canvas.Width || frame.PixelHeight != _canvas.Height)
+        // Check the PNG IHDR before WPF allocates the full bitmap for a malformed frame.
+        Span<byte> header = stackalloc byte[24];
+        ReadOnlySpan<byte> pngHeader = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52];
+        if (stream.ReadAtLeast(header, header.Length, throwOnEndOfStream: false) != header.Length ||
+            !header.StartsWith(pngHeader))
         {
-            throw new InvalidDataException("The animation frame size differs from the character canvas.");
+            throw new InvalidDataException($"動畫影格「{stream.Name}」不是有效的 PNG。");
         }
 
-        return frame;
+        if (BinaryPrimitives.ReadInt32BigEndian(header[16..]) != _canvas.Width ||
+            BinaryPrimitives.ReadInt32BigEndian(header[20..]) != _canvas.Height)
+        {
+            throw new InvalidDataException($"動畫影格「{stream.Name}」的尺寸與角色畫布不符。");
+        }
+
+        stream.Position = 0;
+        try
+        {
+            // BitmapFrameDecode still consults its decoder's dispatcher when WPF draws it on another STA.
+            return DecodeBitmap(stream, width: 0, options: BitmapCreateOptions.PreservePixelFormat);
+        }
+        catch (Exception error) when (IsAssetError(error) || error is COMException)
+        {
+            throw new InvalidDataException($"無法解碼動畫影格「{stream.Name}」。", error);
+        }
     }
 
     internal static BitmapSource DecodeThumbnail(string file, int maximumWidth, int maximumHeight)
     {
         using var stream = File.OpenRead(file);
-        var decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.None);
-        BitmapFrame frame = decoder.Frames[0];
-        double scale = Math.Min(1, Math.Min((double)maximumWidth / frame.PixelWidth, (double)maximumHeight / frame.PixelHeight));
-        stream.Position = 0;
-        return DecodeBitmap(stream, Math.Max(1, (int)Math.Floor(frame.PixelWidth * scale)));
+        try
+        {
+            var decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.None);
+            BitmapFrame frame = decoder.Frames[0];
+            double scale = Math.Min(1, Math.Min((double)maximumWidth / frame.PixelWidth, (double)maximumHeight / frame.PixelHeight));
+            stream.Position = 0;
+            return DecodeBitmap(stream, Math.Max(1, (int)Math.Floor(frame.PixelWidth * scale)));
+        }
+        catch (Exception error) when (IsAssetError(error) || error is COMException)
+        {
+            throw new InvalidDataException($"無法解碼縮圖「{file}」。", error);
+        }
     }
 
     private static BitmapSource DecodeBitmap(Stream stream, int width, BitmapCreateOptions options = BitmapCreateOptions.None)
@@ -489,15 +566,15 @@ internal sealed class CharacterPack
 
     private string Resolve(string relativePath)
     {
-        if (Path.IsPathRooted(relativePath) || relativePath.Contains(':'))
+        if (string.IsNullOrWhiteSpace(relativePath) || Path.IsPathRooted(relativePath) || relativePath.Contains(':'))
         {
-            throw new InvalidDataException("An asset path must be relative to its character folder.");
+            throw new InvalidDataException($"素材路徑「{relativePath}」必須是相對於角色資料夾的路徑。");
         }
 
         string path = Path.GetFullPath(relativePath, _directory);
-        if (!path.StartsWith(_directory + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+        if (!path.StartsWith(_directory, StringComparison.OrdinalIgnoreCase))
         {
-            throw new InvalidDataException("The asset path leaves the character folder.");
+            throw new InvalidDataException($"素材路徑「{relativePath}」超出角色資料夾。");
         }
 
         return path;

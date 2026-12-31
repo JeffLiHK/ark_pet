@@ -54,9 +54,10 @@ internal sealed record ArtworkCharacter(string Id, int SchemaVersion)
 
     internal CharacterPack LoadValidated(string directory, CancellationToken token)
     {
-        if (CharacterPack.TryOpen(PlaybackDirectory(directory)) is not { } pack || pack.Id != Id)
+        CharacterPack pack = CharacterPack.Open(PlaybackDirectory(directory));
+        if (pack.Id != Id)
         {
-            throw new InvalidDataException($"角色 {Id} 缺少有效的美術資源。");
+            throw new InvalidDataException($"角色 {Id} 的 character.json 與清單中的 id 不符。");
         }
 
         pack.ValidateArtwork(token);

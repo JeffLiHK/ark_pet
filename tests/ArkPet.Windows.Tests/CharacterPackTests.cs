@@ -17,6 +17,106 @@ public sealed class CharacterPackTests
     [TestCleanup]
     public void Cleanup() => _directory.Delete(recursive: true);
 
+    [TestMethod]
+    [DataRow(2, "base", "other", 1, 0, "schemaVersion")]
+    [DataRow(1, "missing", "other", 1, 0, "defaultOutfitId")]
+    [DataRow(1, "base", "base", 1, 0, "outfits[1].id")]
+    [DataRow(1, "base", "other", 513, 0, "canvas.width")]
+    [DataRow(1, "base", "other", 1, 1, "canvas.anchorX")]
+    public void InvalidManifestIsSkippedDuringDiscoveryAndExplainedDuringInstallation(
+        int schemaVersion, string defaultOutfitId, string secondId, int width, int anchorX, string field)
+    {
+        var character = new ArtworkCharacter("test", CharacterPack.SupportedSchemaVersion);
+        string directory = Directory.CreateDirectory(character.PlaybackDirectory(_directory.FullName)).FullName;
+        File.WriteAllText(Path.Combine(directory, "character.json"), JsonSerializer.Serialize(new
+        {
+            schemaVersion, id = "test", displayName = "Test", defaultOutfitId,
+            canvas = new { width, height = 1, anchorX, anchorY = 0 },
+            outfits = new[] { new { id = "base", displayName = "Base" }, new { id = secondId, displayName = "Other" } }
+        }));
+
+        Assert.IsNull(CharacterPack.TryOpen(directory));
+        var error = Assert.ThrowsExactly<InvalidDataException>(() =>
+            character.LoadValidated(_directory.FullName, CancellationToken.None));
+        Assert.Contains(field, error.Message);
+        Assert.Contains("character.json", error.Message);
+    }
+
+    [STATestMethod]
+    public void MissingIdleDirectoryCannotBreakPreviewsOrHideAWorkingOutfit()
+    {
+        var pack = CreatePack(_directory.FullName);
+        var broken = pack.DefaultOutfit with { Preview = null, Idle = new(null!, 60, 1) };
+        var working = pack.Outfits[1] with { Preview = null, Touch = null };
+        WriteManifest(_directory.FullName, broken, working);
+        pack = CharacterPack.TryOpen(_directory.FullName + Path.DirectorySeparatorChar)!;
+
+        Assert.IsNull(pack.LoadPreview(pack.DefaultOutfit));
+        Assert.AreEqual(working, pack.FindLoadableOutfit(CancellationToken.None));
+        var loaded = pack.LoadOutfit(pack.Outfits[1], CancellationToken.None);
+        Assert.IsNull(loaded.Touch);
+        Assert.AreEqual(1, ReadBlue(loaded.Preview!));
+        var error = Assert.ThrowsExactly<InvalidDataException>(() => pack.ValidateArtwork(CancellationToken.None));
+        Assert.Contains("idle.directory", error.Message);
+    }
+
+    [STATestMethod]
+    [DataRow(0, 1, "fps")]
+    [DataRow(61, 1, "fps")]
+    [DataRow(60, 0, "frameCount")]
+    [DataRow(60, 4095, "frameCount")]
+    public void InvalidOptionalClipIsSkippedOnlyDuringPlayback(int fps, int frameCount, string field)
+    {
+        var pack = CreatePack(_directory.FullName);
+        var invalid = pack.DefaultOutfit with { Touch = new("touch", fps, frameCount) };
+        Assert.IsNull(pack.LoadOutfit(invalid, CancellationToken.None).Touch);
+        var error = Assert.ThrowsExactly<InvalidDataException>(() =>
+            pack.LoadOutfit(invalid, CancellationToken.None, requireAllClips: true));
+        Assert.Contains($"touch.{field}", error.Message);
+    }
+
+    [STATestMethod]
+    public void InstallationRejectsBattleClipsThatPlaybackWouldDiscard()
+    {
+        var pack = CreatePack(_directory.FullName);
+        var invalid = pack.DefaultOutfit with { Attack = new("attack", 60, SpineFrameCache.MaximumBattleFrames + 1) };
+        WriteManifest(_directory.FullName, invalid, pack.Outfits[1]);
+        pack = CharacterPack.TryOpen(_directory.FullName)!;
+        var error = Assert.ThrowsExactly<InvalidDataException>(() => pack.ValidateArtwork(CancellationToken.None));
+        Assert.Contains("attack.frameCount", error.Message);
+    }
+
+    [STATestMethod]
+    public void PathsCannotAccessASiblingWithTheSamePrefix()
+    {
+        var pack = CreatePack(_directory.CreateSubdirectory("pack").FullName);
+        CreatePack(_directory.CreateSubdirectory("pack-other").FullName);
+        var outside = pack.DefaultOutfit with { Idle = new("../pack-other/idle", 60, 1), Preview = "../pack-other/a.png" };
+        Assert.IsNull(pack.LoadPreview(outside));
+        var error = Assert.ThrowsExactly<InvalidDataException>(() => pack.LoadOutfit(outside, CancellationToken.None));
+        Assert.Contains("../pack-other/idle", error.Message);
+    }
+
+    [STATestMethod]
+    public void CorruptOptionalFrameFallsBackButWrongIdleSizeRejectsTheOutfit()
+    {
+        var pack = CreatePack(_directory.FullName);
+        File.WriteAllBytes(Path.Combine(_directory.FullName, "touch", "0000.png"), [1, 2, 3]);
+        File.WriteAllBytes(Path.Combine(_directory.FullName, "a.png"), [1, 2, 3]);
+        var loaded = pack.LoadOutfit(pack.DefaultOutfit, CancellationToken.None);
+        Assert.IsNull(loaded.Touch);
+        Assert.IsNull(loaded.Icon);
+        Assert.AreEqual(1, ReadBlue(loaded.Preview!));
+        var corrupt = Assert.ThrowsExactly<InvalidDataException>(() => pack.ValidateArtwork(CancellationToken.None));
+        Assert.Contains("0000.png", corrupt.Message);
+
+        WritePixel(Path.Combine(_directory.FullName, "idle", "0001.png"), 30, width: 2);
+        Assert.IsNull(pack.FindLoadableOutfit(CancellationToken.None));
+        var wrongSize = Assert.ThrowsExactly<InvalidDataException>(() =>
+            pack.LoadOutfit(pack.DefaultOutfit, CancellationToken.None));
+        Assert.Contains("0001.png", wrongSize.Message);
+    }
+
     [STATestMethod]
     public void OutfitsShareOnlyMatchingAnimationClipsAndKeepTheirOwnImages()
     {
@@ -115,11 +215,7 @@ public sealed class CharacterPackTests
         var first = new OutfitDefinition("base", "Base", "a.png", idle, touch, move, null, null,
             Icon: "a.png", Attack: attack);
         var second = first with { Id = "alternate", Move = move with { Fps = 30 }, Preview = "b.png", Icon = "b.png" };
-        File.WriteAllText(Path.Combine(root, "character.json"), JsonSerializer.Serialize(new
-        {
-            schemaVersion = 1, id = "test", displayName = "Test", defaultOutfitId = first.Id,
-            canvas = new { width = 1, height = 1, anchorX = 0, anchorY = 0 }, outfits = new[] { first, second }
-        }));
+        WriteManifest(root, first, second);
         foreach (var clip in new[] { idle, touch, move, attack })
         {
             Directory.CreateDirectory(Path.Combine(root, clip.Directory));
@@ -131,11 +227,23 @@ public sealed class CharacterPackTests
         return CharacterPack.TryOpen(root)!;
     }
 
-    private static void WritePixel(string path, byte blue)
+    private static void WriteManifest(string root, OutfitDefinition first, OutfitDefinition second)
+    {
+        File.WriteAllText(Path.Combine(root, "character.json"), JsonSerializer.Serialize(new
+        {
+            schemaVersion = 1, id = "test", displayName = "Test", defaultOutfitId = first.Id,
+            canvas = new { width = 1, height = 1, anchorX = 0, anchorY = 0 }, outfits = new[] { first, second }
+        }));
+    }
+
+    private static void WritePixel(string path, byte blue, int width = 1)
     {
         var encoder = new PngBitmapEncoder();
-        encoder.Frames.Add(BitmapFrame.Create(BitmapSource.Create(1, 1, 96, 96, PixelFormats.Bgra32,
-            null, new byte[] { blue, 0, 0, 255 }, 4)));
+        var pixels = new byte[width * 4];
+        pixels[0] = blue;
+        pixels[3] = 255;
+        encoder.Frames.Add(BitmapFrame.Create(BitmapSource.Create(width, 1, 96, 96, PixelFormats.Bgra32,
+            null, pixels, pixels.Length)));
         using var file = File.Create(path);
         encoder.Save(file);
     }

@@ -83,7 +83,7 @@ flowchart LR
 }
 ```
 
-- **影格規格。** 每段從 `0000.png` 開始依序命名。例如 `default/idle/0000.png`，依 `frameCount` 讀取所列序列。目錄和預覽路徑相對於角色資料夾，解析後須位於該資料夾內。第 1 版清單需有非空白 ID，造型 ID 唯一，預設造型存在，畫布尺寸為正且錨點在畫布內。核對 PNG 的原始尺寸是否符合畫布，並以原始尺寸解碼動畫影格，驗證幀率介於 1 至 24 FPS、影格數為正且影格可解碼。每套以 `idle` 為必要片段。`touch` 缺失或讀取失敗時用微風，`preview` 缺失或讀取失敗時優先用待機首幀。必要片段無法載入時才將該造型標為暫不可用。
+- **影格規格。** 每段從 `0000.png` 開始依序命名。例如 `default/idle/0000.png`，依 `frameCount` 讀取所列序列。目錄和預覽路徑相對於角色資料夾，解析後須位於該資料夾內。第 1 版清單需有非空白 ID，造型 ID 唯一，預設造型存在，畫布尺寸為正且錨點在畫布內。動作片段須有正數影格和 1 至 60 FPS 的幀率。交給 WPF 解碼前，先檢查 PNG 檔頭及影格尺寸是否符合畫布。每套以 `idle` 為必要片段。`touch` 缺失或讀取失敗時用微風，`preview` 缺失或讀取失敗時優先用待機首幀。必要片段無法載入時才將該造型標為暫不可用。安裝檢查要求所有宣告的片段有效，每套最多 4,096 幀，單段戰鬥動作最多 180 幀。
 - **素材準備。** 依原素材的使用條件準備本機透明 PNG 序列。若手上是 Spine 骨架檔，使用相符版本的工具讀取骨架、圖集和貼圖，輸出每個動作的透明序列，再將兩套影格對齊同一畫布。Esoteric Software 的 Spine Editor／CLI 提供匯入和匯出功能，影像匯出需要具視窗系統和 OpenGL 的環境。PRTS 是參考索引。霍爾海雅預設基建資料已有索引，「歷世流風」的可用基建素材尚待實際驗證。[Spine CLI](https://esotericsoftware.com/spine-command-line-interface) · [霍爾海雅基建索引](https://prts.wiki/w/霍尔海雅/spine)
 - **載入與換裝。** 選擇新素材資料夾後，先驗證清單並載入預設造型，才一起更新角色、衣櫃和目前的素材路徑，接著排程保存設定。驗證期間保持原來的小人和衣櫃可用。已有角色時沿用目前的顯示或隱藏狀態。衣櫃選擇時，由背景工作用 WPF `BitmapImage` 的 `OnLoad` 完成解碼並 `Freeze()`，關閉檔案後交回 UI。候選造型整套準備好才在同一次 UI 更新中切換並進入新造型的待機。讀取失敗時繼續顯示目前造型。連續換裝時同時只解碼一套候選，取消過時要求，最後一次選擇才可套用。持久設定以成功套用後的時裝為準。[BitmapImage 載入選項](https://learn.microsoft.com/en-us/dotnet/api/system.windows.media.imaging.bitmapimage.cacheoption?view=windowsdesktop-10.0) · [WPF 可凍結物件](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/advanced/freezable-objects-overview)
 - **同時操作。** 資料夾與換裝請求共用單一載入流程，帶有請求序號，UI 只套用最新的使用者請求。選回目前穿著的時裝時取消待處理的選擇。跨 DPI 重解碼優先讓手動選擇完成，之後再按顯示尺寸調整目前造型，只在角色、造型和目標尺寸仍相符時更新影格。關閉衣櫃或隱藏小人時，已發出的換裝可以完成。結束程式時取消載入。
@@ -145,25 +145,11 @@ python scripts/ImportFurnitureAssets.py
 
 ## 設定與錯誤處理
 
-`local-data/settings.json` 由 `System.Text.Json` 寫入，第一版的預設內容如下。
+`PetSettingsStore` 以 `System.Text.Json` 讀寫 `local-data/settings.json`。目前 `schemaVersion` 為 1。`sizePercent` 可選 25 至 300 間的 25 倍數，`animationFps` 可選 30 或 60。啟用 `rememberDesktopLayout` 時，`desktopLayout` 按槽位記錄造型、顯示、置頂、活動範圍及相對於螢幕工作區的腳底座標。允許拖曳位置超出工作區，匯出備份或分享配置時才把座標限制在 0 至 1。
 
-```json
-{
-  "schemaVersion": 1,
-  "packDirectory": null,
-  "characterId": null,
-  "outfitId": null,
-  "placement": null,
-  "sizePercent": 100,
-  "isTopmost": true
-}
-```
-
-`placement` 有值時包含 `monitorName`、`anchorX` 和 `anchorY`。錨點為相對螢幕工作區的比例，各介於 0 到 1。`sizePercent` 接受 25 到 300 之間的 25 倍數。缺少或超出範圍的偏好欄位使用預設值。使用者完成拖曳、成功選擇素材或換裝，以及更改大小或置頂時自動保存。以單一寫入流程把最新快照寫到同目錄暫存檔，再替換正式檔案，結束時等待最後一次寫入。初次建立用 `File.Move`，已有設定用 `File.Replace`。[File.Replace](https://learn.microsoft.com/en-us/dotnet/api/system.io.file.replace?view=net-10.0)
-
-- 開啟程式時依序嘗試上次選的造型、同資料夾的預設造型。首次未選資料夾或皆無法載入時，保留通知區以便重新選擇。素材可用時，小人從顯示和待機開始，隱藏為當次狀態。
-- 螢幕拔除造成的自動移位只作用於當次顯示。設定中的位置在使用者再次完成拖曳時才更新。
-- 缺少設定檔時使用預設值。設定檔損毀或格式版本未知時以預設值啟動，下次儲存前將舊檔保存在設定目錄供復原。素材與設定失敗原因寫入本機診斷紀錄，播放時的每幀更新留在記憶體。
+- 載入時先讀取整份設定。若 JSON 結構完整但某欄型別不符，改按欄位及清單項目個別讀取，保留未知欄位。具名配置若含無效槽位、造型識別碼或無法讀取的小人，整組略過。無效位置不影響造型和顯示偏好。
+- 缺檔、無法解析 JSON 或不支援的格式版本會使用預設值。讀取失敗或曾逐欄復原時，下一次成功替換設定檔會保留原始檔案為 `settings.json.<識別碼>.bak`。
+- 寫入時先在同一資料夾建立暫存檔，初次建立用 `File.Move`，替換舊檔用 `File.Replace`。檔案被鎖定時保留舊設定並清除暫存檔。
 - `ShutdownMode=OnExplicitShutdown` 讓通知區控制程序生命週期。退出時停止計時、取消載入並釋放通知區圖示。
 
 ## 效能設計與發佈門檻

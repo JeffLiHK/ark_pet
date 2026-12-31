@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -95,7 +96,17 @@ internal sealed class PetSettingsStore(string filePath)
         try
         {
             using FileStream stream = File.OpenRead(filePath);
-            PetSettings? settings = JsonSerializer.Deserialize<PetSettings>(stream, JsonOptions);
+            PetSettings? settings;
+            try
+            {
+                settings = JsonSerializer.Deserialize<PetSettings>(stream, JsonOptions);
+            }
+            catch (JsonException)
+            {
+                _preserveOriginal = true;
+                stream.Position = 0;
+                settings = RecoverSettings(stream);
+            }
             if (settings is { SchemaVersion: 1 })
             {
                 return Normalize(settings);
@@ -114,6 +125,60 @@ internal sealed class PetSettingsStore(string filePath)
         return new PetSettings();
     }
 
+    // Only retry valid JSON objects. A broken field or list entry should not reset unrelated preferences.
+    private static PetSettings? RecoverSettings(Stream stream)
+    {
+        var fields = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(stream, JsonOptions);
+        if (fields is null)
+        {
+            return null;
+        }
+
+        var properties = JsonOptions.GetTypeInfo(typeof(PetSettings)).Properties
+            .Where(property => !property.IsExtensionData)
+            .ToDictionary(property => property.Name, StringComparer.OrdinalIgnoreCase);
+        var settings = new PetSettings();
+        Dictionary<string, JsonElement>? unknown = null;
+        foreach ((string name, JsonElement value) in fields)
+        {
+            if (!properties.TryGetValue(name, out var property))
+            {
+                (unknown ??= [])[name] = value;
+                continue;
+            }
+
+            try
+            {
+                property.Set!(settings, value.Deserialize(property.PropertyType, JsonOptions));
+            }
+            catch (JsonException) when (!name.Equals(nameof(PetSettings.SchemaVersion), StringComparison.OrdinalIgnoreCase))
+            {
+                if (property.PropertyType.IsArray && value.ValueKind == JsonValueKind.Array)
+                {
+                    property.Set!(settings, RecoverEntries(value, property.PropertyType.GetElementType()!));
+                }
+            }
+        }
+        return settings with { OtherSettings = unknown };
+    }
+
+    private static Array RecoverEntries(JsonElement array, Type itemType)
+    {
+        var entries = new ArrayList();
+        foreach (JsonElement item in array.EnumerateArray())
+        {
+            try
+            {
+                entries.Add(item.Deserialize(itemType, JsonOptions));
+            }
+            catch (JsonException)
+            {
+                // A named configuration is one entry. Never restore just some of its pets.
+            }
+        }
+        return entries.ToArray(itemType);
+    }
+
     internal static PetSettings Normalize(PetSettings settings)
     {
         return settings with
@@ -122,21 +187,26 @@ internal sealed class PetSettingsStore(string filePath)
                 .Where(id => !string.IsNullOrWhiteSpace(id))
                 .Distinct(StringComparer.OrdinalIgnoreCase).ToArray(),
             VoiceFavorites = settings.VoiceFavorites is { } favorites
-                ? Array.FindAll(favorites, favorite => favorite is { CharacterId.Length: > 0, LineId.Length: > 0 })
+                ? Array.FindAll(favorites, favorite => favorite is not null &&
+                    !string.IsNullOrWhiteSpace(favorite.CharacterId) && !string.IsNullOrWhiteSpace(favorite.LineId))
                 : [],
             DesktopLayout = (settings.DesktopLayout ?? []).Where(DesktopConfiguration.IsValidPet)
-                .DistinctBy(pet => pet.Slot).ToArray(),
+                .DistinctBy(pet => pet.Slot).Select(NormalizePet).ToArray(),
             DesktopConfigurations = (settings.DesktopConfigurations ?? [])
                 .Where(configuration => configuration is { Pets: { Length: > 0 } } &&
                     DesktopConfiguration.IsValidName(configuration.Name?.Trim()) &&
                     DesktopConfiguration.HasValidPets(configuration.Pets))
-                .Select(configuration => configuration with { Name = configuration.Name.Trim() })
+                .Select(configuration => configuration with
+                {
+                    Name = configuration.Name.Trim(),
+                    Pets = Array.ConvertAll(configuration.Pets, NormalizePet)
+                })
                 .DistinctBy(configuration => configuration.Name, StringComparer.OrdinalIgnoreCase).ToArray(),
             Furniture = NormalizeFurnitureList(settings.Furniture),
             RotationCandidates = settings.RotationCandidates is { } candidates
-                ? Array.FindAll(candidates, outfit => outfit is { CharacterId.Length: > 0, OutfitId.Length: > 0 })
+                ? Array.FindAll(candidates, OutfitKey.IsValid)
                 : [],
-            DailyOutfit = settings.DailyOutfit is { Outfit.CharacterId.Length: > 0, Outfit.OutfitId.Length: > 0 }
+            DailyOutfit = OutfitKey.IsValid(settings.DailyOutfit?.Outfit)
                 ? settings.DailyOutfit : null,
             SizePercent = PetSettings.Sizes.Contains(settings.SizePercent) ? settings.SizePercent : PetSettings.DefaultSize,
             AnimationFps = PetSettings.FrameRates.Contains(settings.AnimationFps) ? settings.AnimationFps : PetSettings.DefaultAnimationFps,
@@ -174,6 +244,20 @@ internal sealed class PetSettingsStore(string filePath)
                 ? PetSettings.BottomSubtitlePosition
                 : PetSettings.OverheadSubtitlePosition
         };
+    }
+
+    private static SavedPet NormalizePet(SavedPet pet)
+    {
+        // Finite positions outside the work area are intentional when a pet was dragged past the edge.
+        if (pet.Position is { } position &&
+            (position.Display is null || !double.IsFinite(position.X) || !double.IsFinite(position.Y)))
+        {
+            pet = pet with { Position = null };
+        }
+
+        return pet.Activity is { } activity && Enum.IsDefined(activity.Scope) && Enum.IsDefined(activity.Corner)
+            ? pet
+            : pet with { Activity = new ActivityArea() };
     }
 
     internal static DesktopFurniture[] NormalizeFurnitureList(DesktopFurniture[]? list)
