@@ -163,14 +163,7 @@ public partial class App
         }
         if (pet.Session.Outfit is null && !token.IsCancellationRequested)
         {
-            foreach (OutfitKey fallback in _installedPacks.SelectMany(pack =>
-                pack.StartupOutfits.Where(pack.IsOutfitReady).Select(outfit => new OutfitKey(pack.Id, outfit.Id))))
-            {
-                if (await TryLoadOutfitAsync(pet.Session, fallback, token))
-                {
-                    break;
-                }
-            }
+            await LoadReadyOutfitAsync(pet.Session, token);
         }
         if (pet.Session.Outfit is null && !token.IsCancellationRequested)
         {
@@ -203,27 +196,32 @@ public partial class App
             {
                 break;
             }
-            if (pack.Outfits.FirstOrDefault(outfit => outfit.Id == key.OutfitId) is not { } outfit ||
-                session.HasLoadError(pack, outfit))
-            {
-                continue;
-            }
-
-            LoadedOutfit? decoded = _pets.Select(pet => pet.Session)
-                .FirstOrDefault(other => other.Pack == pack && other.Outfit?.Definition == outfit)?.Outfit;
-            if (decoded is not null)
-            {
-                session.RestoreDecodedOutfit(pack, decoded);
-                return true;
-            }
-
-            await session.SelectAsync(pack, outfit, _settings.HardwareAccelerationEnabled, token);
-            if (session.Pack == pack && session.Outfit?.Definition == outfit)
+            if (pack.Outfits.FirstOrDefault(outfit => outfit.Id == key.OutfitId) is { } outfit &&
+                await TryLoadOutfitAsync(session, pack, outfit, token))
             {
                 return true;
             }
         }
         return false;
+    }
+
+    private async Task<bool> TryLoadOutfitAsync(PetSession session, CharacterPack pack, OutfitDefinition outfit,
+        CancellationToken token, bool buildMissing = true)
+    {
+        if (session.HasLoadError(pack, outfit))
+        {
+            return false;
+        }
+        LoadedOutfit? decoded = _pets.Select(pet => pet.Session)
+            .FirstOrDefault(other => other.Pack == pack && other.Outfit?.Definition == outfit)?.Outfit;
+        if (decoded is not null)
+        {
+            session.RestoreDecodedOutfit(pack, decoded);
+            return true;
+        }
+
+        await session.SelectAsync(pack, outfit, _settings.HardwareAccelerationEnabled, token, buildMissing);
+        return session.Pack == pack && session.Outfit?.Definition == outfit;
     }
 
     private static void RestorePetPosition(PetEntry pet, SavedPet? saved)

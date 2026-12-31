@@ -144,17 +144,18 @@ public partial class App : Application
         var preferredOutfits = _installedPacks
             .Where(pack => StringComparer.OrdinalIgnoreCase.Equals(pack.Id, ManagedCharacterAssets.LegacyPackId))
             .Select(pack => (Pack: pack, Outfit: pack.DefaultOutfit));
-        var readyOutfits = _installedPacks.SelectMany(pack => pack.StartupOutfits
-            .Where(pack.IsOutfitReady)
-            .Select(outfit => (Pack: pack, Outfit: outfit)));
-
         using var build = new CancellationTokenSource();
         ArtworkSetupWindow? progress = null;
         try
         {
-            foreach (var (pack, outfit) in preferredOutfits.Concat(readyOutfits).Distinct())
+            foreach (var (pack, outfit) in preferredOutfits)
             {
-                if (pack.IsOutfitReady(outfit))
+                bool ready = await pack.IsOutfitReadyAsync(outfit);
+                if (_exiting)
+                {
+                    return;
+                }
+                if (ready)
                 {
                     await session.SelectAsync(pack, outfit, _settings.HardwareAccelerationEnabled);
                 }
@@ -181,6 +182,26 @@ public partial class App : Application
             if (progress?.IsVisible == true)
             {
                 progress.Close();
+            }
+        }
+
+        await LoadReadyOutfitAsync(session, _startup.Token);
+    }
+
+    private async Task LoadReadyOutfitAsync(PetSession session, CancellationToken token)
+    {
+        // Look ahead only until a cached model is found. An empty cache can require many file probes.
+        using var candidates = _installedPacks.SelectMany(pack => pack.StartupOutfits
+            .Select(outfit => (Pack: pack, Outfit: outfit)))
+            .Where(choice => !token.IsCancellationRequested && choice.Pack.IsOutfitReady(choice.Outfit))
+            .GetEnumerator();
+        while (!token.IsCancellationRequested && await Task.Run(candidates.MoveNext))
+        {
+            var (pack, outfit) = candidates.Current;
+            if (token.IsCancellationRequested ||
+                await TryLoadOutfitAsync(session, pack, outfit, token, buildMissing: false))
+            {
+                return;
             }
         }
     }

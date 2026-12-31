@@ -29,15 +29,15 @@ internal partial class WardrobeWindow : Window
     private CharacterChoice[] _pageCharacters = [];
     private readonly CancellationTokenSource _loading = new();
     private readonly HashSet<(CharacterPack Pack, OutfitDefinition Outfit)> _failedWardrobeSelections = [];
-    private HashSet<(CharacterPack Pack, OutfitDefinition Outfit)>? _builtOutfits;
+    private readonly WardrobeReadiness _readiness = new((pack, outfit) => pack.IsOutfitReady(outfit));
     private CancellationTokenSource? _blindBoxRequest;
-    private int _readinessScan;
     private int _selectionRevision;
     private int _galleryPageIndex;
     private int _portraitRequest;
     private OutfitChoice[] _outfits = [];
     private Button? _lastCharacterButton;
     private OutfitChoice? _modelSelection;
+    private int _modelCheck;
     private double _characterScrollOffset;
     private bool _resettingFilters;
     private bool _managingModel;
@@ -385,15 +385,17 @@ internal partial class WardrobeWindow : Window
         CardsScroll.ScrollToTop();
         BackButton.Focus();
 
-        if (!loadImages)
-        {
-            return;
-        }
-
         CancellationToken token = _loading.Token;
         try
         {
-            await LoadOutfitImagesAsync(character.Outfits, token);
+            // Read model files off the dispatcher, including when revisiting cached cards.
+            OutfitChoice[] visible = _outfits;
+            await _readiness.RefreshAsync(visible.Select(choice => (choice.Pack, choice.Outfit)), token);
+            RefreshOutfitCards();
+            if (loadImages)
+            {
+                await LoadOutfitImagesAsync(character.Outfits, token);
+            }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
@@ -423,6 +425,7 @@ internal partial class WardrobeWindow : Window
         Outfits.ItemsSource = null;
         _outfits = [];
         _modelSelection = null;
+        _modelCheck++;
         ModelActions.Visibility = Visibility.Collapsed;
         if (_favoritesChanged)
         {
@@ -470,9 +473,14 @@ internal partial class WardrobeWindow : Window
             character.Refresh(_session);
         }
 
+        RefreshOutfitCards();
+    }
+
+    private void RefreshOutfitCards()
+    {
         foreach (OutfitChoice choice in _outfits)
         {
-            choice.Refresh(_session, _modelSelection == choice);
+            choice.Refresh(_session, _modelSelection == choice, _readiness.GetStatus((choice.Pack, choice.Outfit)));
         }
         UpdateBlindBoxActions();
     }
@@ -484,8 +492,22 @@ internal partial class WardrobeWindow : Window
             if (_session is null)
             {
                 _modelSelection = choice;
-                RefreshChoices(this, EventArgs.Empty);
-                RefreshModelActions();
+                int check = ++_modelCheck;
+                CancellationToken token = _loading.Token;
+                RefreshOutfitCards();
+                RefreshModelActions(checking: true);
+                try
+                {
+                    await _readiness.RefreshAsync([(choice.Pack, choice.Outfit)], token);
+                    if (check == _modelCheck)
+                    {
+                        RefreshOutfitCards();
+                        RefreshModelActions();
+                    }
+                }
+                catch (OperationCanceledException) when (token.IsCancellationRequested)
+                {
+                }
                 return;
             }
             if (_session.PendingSelection == (choice.Pack, choice.Outfit))
@@ -519,10 +541,11 @@ internal partial class WardrobeWindow : Window
             return;
         }
 
-        await RefreshBlindBoxReadinessAsync();
-        if (_outfits.FirstOrDefault(choice => choice.Pack == pack && choice.Outfit == outfit) is { } card)
+        try
         {
-            try
+            await _readiness.RefreshAsync([(pack, outfit)], token);
+            RefreshOutfitCards();
+            if (_outfits.FirstOrDefault(choice => choice.Pack == pack && choice.Outfit == outfit) is { } card)
             {
                 BitmapSource? image = await Task.Run(() => LoadChibi(pack, outfit), token);
                 if (!token.IsCancellationRequested)
@@ -535,9 +558,9 @@ internal partial class WardrobeWindow : Window
                     }
                 }
             }
-            catch (OperationCanceledException) when (token.IsCancellationRequested)
-            {
-            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
         }
     }
 
@@ -551,31 +574,11 @@ internal partial class WardrobeWindow : Window
             return;
         }
 
-        CancellationToken token = _loading.Token;
-        var choices = _characters.SelectMany(character =>
-            character.Pack.Outfits.Select(outfit => (character.Pack, outfit))).ToArray();
-        int scan = ++_readinessScan;
-        try
+        if (await _readiness.RefreshCatalogAsync(_characters.Select(character => character.Pack).ToArray(), _loading.Token))
         {
-            var built = await ScanBuiltOutfitsAsync(choices, token);
-            if (!token.IsCancellationRequested && scan == _readinessScan)
-            {
-                _builtOutfits = built;
-                UpdateBlindBoxActions();
-            }
-        }
-        catch (OperationCanceledException) when (token.IsCancellationRequested)
-        {
+            RefreshOutfitCards();
         }
     }
-
-    private static Task<HashSet<(CharacterPack Pack, OutfitDefinition Outfit)>> ScanBuiltOutfitsAsync(
-        IEnumerable<(CharacterPack Pack, OutfitDefinition Outfit)> choices, CancellationToken token) =>
-        Task.Run(() => choices.Where(choice =>
-        {
-            token.ThrowIfCancellationRequested();
-            return choice.Pack.IsOutfitReady(choice.Outfit);
-        }).ToHashSet(), token);
 
     private (CharacterPack Pack, OutfitDefinition Outfit)[] GetBlindBoxCandidates(bool includeUnbuilt)
     {
@@ -587,7 +590,7 @@ internal partial class WardrobeWindow : Window
                 !(StringComparer.OrdinalIgnoreCase.Equals(activePack?.Id, choice.Pack.Id) &&
                   activeOutfit?.Id == choice.Outfit.Id) &&
                 !_failedWardrobeSelections.Contains(choice) &&
-                (includeUnbuilt || _builtOutfits?.Contains(choice) == true))
+                (includeUnbuilt || _readiness.IsBuilt(choice)))
             .ToArray();
     }
 
@@ -606,7 +609,7 @@ internal partial class WardrobeWindow : Window
         }
 
         bool includeUnbuilt = IncludeUnbuiltOutfits.IsChecked == true;
-        bool ready = _charactersLoaded && (includeUnbuilt || _builtOutfits is not null);
+        bool ready = _charactersLoaded && (includeUnbuilt || _readiness.HasCatalog);
         int count = ready ? GetBlindBoxCandidates(includeUnbuilt).Length : 0;
         BlindBoxButton.IsEnabled = count > 0 && _blindBoxRequest is null && _session.PendingSelection is null;
         IncludeUnbuiltOutfits.IsEnabled = _charactersLoaded;
@@ -631,23 +634,20 @@ internal partial class WardrobeWindow : Window
             bool includeUnbuilt = IncludeUnbuiltOutfits.IsChecked == true;
             int selectionRevision = _selectionRevision;
             var choices = GetBlindBoxCandidates(includeUnbuilt: true);
-            var built = await ScanBuiltOutfitsAsync(choices, request.Token);
+            var draw = await _readiness.DrawAsync(choices, includeUnbuilt, _blindBoxRandom, request.Token);
             request.Token.ThrowIfCancellationRequested();
             if (selectionRevision != _selectionRevision || _session.PendingSelection is not null)
             {
                 return;
             }
 
-            var candidates = includeUnbuilt ? choices : choices.Where(built.Contains).ToArray();
-            if (candidates.Length == 0)
+            if (draw is not { } selected)
             {
-                await RefreshBlindBoxReadinessAsync();
                 return;
             }
 
-            var selected = candidates[_blindBoxRandom.Next(candidates.Length)];
             string name = $"{selected.Pack.DisplayName}・{selected.Outfit.DisplayName}";
-            BlindBoxStatus.Text = built.Contains(selected) ? $"抽中「{name}」，套用中…" : $"抽中「{name}」，正在建置模型…";
+            BlindBoxStatus.Text = _readiness.IsBuilt(selected) ? $"抽中「{name}」，套用中…" : $"抽中「{name}」，正在建置模型…";
             await ApplyOutfitAsync(selected.Pack, selected.Outfit, request.Token, buildMissing: includeUnbuilt);
             request.Token.ThrowIfCancellationRequested();
             BlindBoxStatus.Text = _session.Pack == selected.Pack && _session.Outfit?.Definition == selected.Outfit
@@ -674,7 +674,7 @@ internal partial class WardrobeWindow : Window
 
     private async Task ManageModelAsync(bool remove)
     {
-        if (_managingModel || _modelSelection is not { Pack.Models: { } library, Outfit: var outfit })
+        if (_managingModel || _modelSelection is not { Pack: { Models: { } library } pack, Outfit: var outfit })
         {
             return;
         }
@@ -699,6 +699,14 @@ internal partial class WardrobeWindow : Window
             errorMessage = error is InvalidDataException ? error.Message :
                 "無法變更模型影格，請檢查模型素材及資料夾寫入權限。";
         }
+        try
+        {
+            await _readiness.RefreshAsync([(pack, outfit)], token);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            return;
+        }
         finally
         {
             _managingModel = false;
@@ -715,14 +723,14 @@ internal partial class WardrobeWindow : Window
         }
     }
 
-    private void RefreshModelActions()
+    private void RefreshModelActions(bool checking = false)
     {
         OutfitChoice? selected = _modelSelection;
-        bool built = selected?.Pack.IsOutfitReady(selected.Outfit) == true;
+        bool? built = selected is null || checking ? null : _readiness.GetStatus((selected.Pack, selected.Outfit));
         BackButton.IsEnabled = !_managingModel;
         Outfits.IsEnabled = !_managingModel;
-        BuildModelButton.IsEnabled = !_managingModel && selected is not null && !built;
-        DeleteModelButton.IsEnabled = !_managingModel && built;
+        BuildModelButton.IsEnabled = !_managingModel && built == false;
+        DeleteModelButton.IsEnabled = !_managingModel && built == true;
         if (_managingModel)
         {
             return;
@@ -736,8 +744,15 @@ internal partial class WardrobeWindow : Window
 
         string names = string.Join("／", _outfits.Where(choice => library.ShareModel(selected.Outfit, choice.Outfit))
             .Select(choice => choice.DisplayName));
-        ModelStatus.Text = $"{names} · {(built ? "影格已建置" : "尚未建置")}";
+        ModelStatus.Text = $"{names} · {ModelStatusText(built)}";
     }
+
+    private static string ModelStatusText(bool? ready) => ready switch
+    {
+        true => "影格已建置",
+        false => "尚未建置",
+        null => "確認影格中…"
+    };
 
     private void HandleShortcut(object sender, KeyEventArgs e)
     {
@@ -825,6 +840,10 @@ internal partial class WardrobeWindow : Window
 
         internal void Refresh(PetSession? session)
         {
+            if (IsCurrent == (session?.Pack == Pack))
+            {
+                return;
+            }
             IsCurrent = session?.Pack == Pack;
             Status = IsCurrent ? "使用中" : string.Empty;
             NotifyChanged();
@@ -834,20 +853,19 @@ internal partial class WardrobeWindow : Window
     private sealed class OutfitChoice(CharacterPack pack, OutfitDefinition outfit) : CardChoice(pack, outfit.DisplayName)
     {
         internal OutfitDefinition Outfit { get; } = outfit;
-        internal void Refresh(PetSession? session, bool selected)
+        internal void Refresh(PetSession? session, bool selected, bool? ready)
         {
-            bool ready = Pack.IsOutfitReady(Outfit);
             if (session is null)
             {
                 IsCurrent = selected;
-                Status = ready ? "影格已建置" : "尚未建置";
+                Status = ModelStatusText(ready);
                 NotifyChanged();
                 return;
             }
             IsCurrent = session.Pack == Pack && session.Outfit?.Definition == Outfit;
             HasError = session.HasLoadError(Pack, Outfit);
-            Status = session.PendingSelection == (Pack, Outfit) ? ready ? "套用中…" : "正在建置模型…" :
-                HasError ? "素材無法讀取" : IsCurrent ? "使用中" : ready ? string.Empty : "尚未建置";
+            Status = session.PendingSelection == (Pack, Outfit) ? ready == false ? "正在建置模型…" : "套用中…" :
+                HasError ? "素材無法讀取" : IsCurrent ? "使用中" : ready == true ? string.Empty : ModelStatusText(ready);
             NotifyChanged();
         }
     }

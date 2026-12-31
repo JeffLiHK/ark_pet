@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -7,10 +8,12 @@ namespace ArkPet.Windows.Desktop;
 
 internal static class ArtworkBounds
 {
-    internal static (Rect Bounds, Vector PreviewOffset) MeasureFrame(BitmapSource frame)
+    internal static (Rect Bounds, Vector PreviewOffset) MeasureFrame(BitmapSource frame) =>
+        WithPixels(frame, MeasureVisibleFrame);
+
+    private static (Rect Bounds, Vector PreviewOffset) MeasureVisibleFrame(BitmapSource frame, byte[] data)
     {
-        Int32Rect pixels = VisiblePixels(ReadPixels(frame), frame.PixelWidth, frame.PixelHeight, minimumAlpha: 1,
-            out double centerX);
+        Int32Rect pixels = VisiblePixels(data, frame.PixelWidth, frame.PixelHeight, minimumAlpha: 1, out double centerX);
         if (pixels.IsEmpty)
         {
             return (Rect.Empty, default);
@@ -34,10 +37,11 @@ internal static class ArtworkBounds
         return new Rect((1 - width) / 2, (1 - height) / 2, width, height);
     }
 
-    internal static Point? HeadTop(BitmapSource frame)
+    internal static Point? HeadTop(BitmapSource frame) => WithPixels<Point?>(frame, FindHeadTop);
+
+    private static Point? FindHeadTop(BitmapSource frame, byte[] pixels)
     {
         const byte minimumAlpha = 48;
-        byte[] pixels = ReadPixels(frame);
         int width = frame.PixelWidth;
         Int32Rect body = VisiblePixels(pixels, width, frame.PixelHeight, minimumAlpha, out _);
         if (body.IsEmpty)
@@ -90,17 +94,25 @@ internal static class ArtworkBounds
     }
 
     internal static Int32Rect VisiblePixels(BitmapSource frame) =>
-        VisiblePixels(ReadPixels(frame), frame.PixelWidth, frame.PixelHeight, minimumAlpha: 1, out _);
+        WithPixels(frame, static (source, pixels) =>
+            VisiblePixels(pixels, source.PixelWidth, source.PixelHeight, minimumAlpha: 1, out _));
 
-    private static byte[] ReadPixels(BitmapSource frame)
+    private static TResult WithPixels<TResult>(BitmapSource frame, Func<BitmapSource, byte[], TResult> measure)
     {
         BitmapSource bitmap = frame.Format == PixelFormats.Bgra32 || frame.Format == PixelFormats.Pbgra32
             ? frame
             : new FormatConvertedBitmap(frame, PixelFormats.Bgra32, null, 0);
-        int stride = bitmap.PixelWidth * 4;
-        var pixels = new byte[stride * bitmap.PixelHeight];
-        bitmap.CopyPixels(pixels, stride, 0);
-        return pixels;
+        int stride = checked(bitmap.PixelWidth * 4);
+        byte[] pixels = ArrayPool<byte>.Shared.Rent(checked(stride * bitmap.PixelHeight));
+        try
+        {
+            bitmap.CopyPixels(pixels, stride, 0);
+            return measure(frame, pixels);
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(pixels);
+        }
     }
 
     private static Int32Rect VisiblePixels(byte[] pixels, int width, int height, byte minimumAlpha, out double centerX)

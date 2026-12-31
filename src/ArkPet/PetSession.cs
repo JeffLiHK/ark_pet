@@ -48,7 +48,8 @@ internal sealed class PetSession : IDisposable
         }
 
         _request?.Cancel();
-        if (Pack == pack && Outfit?.Definition == outfit && pack.IsOutfitReady(outfit))
+        bool alreadySelected = Pack == pack && Outfit?.Definition == outfit;
+        if (alreadySelected && pack.Models is null)
         {
             _request = null;
             PendingSelection = null;
@@ -67,6 +68,10 @@ internal sealed class PetSession : IDisposable
 
         try
         {
+            if (alreadySelected && await pack.IsOutfitReadyAsync(outfit))
+            {
+                return;
+            }
             await _decodeGate.WaitAsync(request.Token);
             try
             {
