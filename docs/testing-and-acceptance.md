@@ -15,6 +15,8 @@
 dotnet test ArkPet.slnx -c Release
 ```
 
+[Windows 工作流程](../.github/workflows/windows.yml) 會在推送至 `main` 或提交以 `main` 為目標的 Pull Request 時，依照 `global.json` 安裝 SDK，在 Windows 上建置 Release 並執行兩個測試專案。測試使用合成素材和暫存檔。工作流程無須個人設定、正式角色包或發佈權限。
+
 ## 已有的自動化測試
 
 - **衣櫃與盲盒。** 三套造型共用兩個模型時，全庫掃描只需查詢兩次。重新檢查單套造型時，同模型的卡片一起更新。模擬舊掃描延遲與取消，確認不會覆蓋新結果。另測半透明邊緣裁切、全透明圖片及不透明圖片。
