@@ -895,8 +895,8 @@ internal partial class MainInterfaceWindow : Window
         public string Name => $"{SlotLabel} · {CharacterName}";
         public string OutfitName => Pet.Session.Outfit?.Definition.DisplayName ?? "尚未選取造型";
         public bool HasOutfit => Pet.Window.HasOutfit;
-        public bool IsShown => !Pet.Window.ScenarioHidden && Pet.Window.WantsVisible && HasOutfit;
-        public string Status => Pet.Window.ScenarioHidden ? "情境已隱藏" : IsShown ? "顯示中" : "已隱藏";
+        public bool IsShown => Pet.Window.DisplayState.IsShown;
+        public string Status => Pet.Window.DisplayState.Status;
         public string VisibilityAction => Pet.Window.WantsVisible ? "隱藏" : "顯示";
         public ImageSource? Portrait { get; private set; } = pet.Window.Icon;
 

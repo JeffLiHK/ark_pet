@@ -246,7 +246,6 @@ public partial class PetWindow
 
         var work = GetActivityArea(out _);
         var feet = GetFeet(bounds);
-        Screen screen = Screen.FromPoint(Point.Round(feet));
         if (!ContainsFeet(work, feet, _support))
         {
             PauseRoaming();
@@ -272,6 +271,7 @@ public partial class PetWindow
 
         feet = GetFeet(bounds);
         var artwork = GetArtworkRect(bounds);
+        Screen screen = Screen.FromPoint(PetPlacement.DisplayPoint(feet, artwork));
         int edgeDirection = requestedX == work.Left && work.Left == screen.Bounds.Left ? -1
             : requestedX == work.Right && work.Right == screen.Bounds.Right ? 1 : 0;
         if (edgeDirection != 0)

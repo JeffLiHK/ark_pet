@@ -170,6 +170,8 @@ public partial class PetWindow
         EndDesktopActivity(restore: false);
         BreakStack();
         EndScreenEdgeActivity(restore: false);
+        EndAutoYield(restore: false);
+        CancelGoalWalk();
         if (ClearWindowPin() is not null)
         {
             RefreshRoaming();
@@ -180,8 +182,7 @@ public partial class PetWindow
         if (NativeMethods.GetWindowRect(_handle, out WindowBounds bounds))
         {
             PointF feet = GetFeet(bounds);
-            MoveFeetTo(Math.Clamp(feet.X, area.Left + 1, area.Right - 1),
-                Math.Clamp(feet.Y, area.Top + 1, area.Bottom - 1));
+            MoveFeetTo(feet.X, feet.Y, area);
         }
     }
 
@@ -206,7 +207,7 @@ public partial class PetWindow
         }
         PointF feet = _yieldPosition is { } original
             ? new PointF((float)original.Feet.X, (float)original.Feet.Y) : GetFeet(bounds);
-        Screen screen = Screen.FromPoint(Point.Round(feet));
+        Screen screen = Screen.FromPoint(PetPlacement.DisplayPoint(feet, _yieldPosition?.Artwork ?? GetArtworkRect(bounds)));
         Rectangle work = WorkingArea(screen);
         return new DesktopPosition(screen.DeviceName,
             Math.Round(((double)feet.X - work.Left) / Math.Max(1, work.Width), 5),
@@ -215,6 +216,13 @@ public partial class PetWindow
 
     internal void RestoreDesktopPosition(DesktopPosition position)
     {
+        if (Screen.AllScreens.FirstOrDefault(display => display.DeviceName == position.Display) is not { } screen)
+        {
+            new WindowInteropHelper(this).EnsureHandle();
+            ResetPrimaryCornerPlacement();
+            return;
+        }
+
         EndDesktopActivity(restore: false);
         BreakStack();
         EndScreenEdgeActivity(restore: false);
@@ -223,21 +231,12 @@ public partial class PetWindow
             RefreshRoaming();
         }
         EndAutoYield(restore: false);
-        Screen screen = Screen.AllScreens.FirstOrDefault(display => display.DeviceName == position.Display)
-            ?? Screen.PrimaryScreen ?? Screen.FromPoint(Point.Empty);
+        CancelGoalWalk();
         Rectangle work = WorkingArea(screen);
         new WindowInteropHelper(this).EnsureHandle();
         double x = work.Left + Math.Clamp(position.X, 0, 1) * work.Width;
         double y = work.Top + Math.Clamp(position.Y, 0, 1) * work.Height;
-        MoveFeetTo(x, y);
-        if (NativeMethods.GetWindowRect(_handle, out WindowBounds bounds))
-        {
-            // Keep the visible sprite inside the new work area even when window padding extends beyond it.
-            var artwork = GetArtworkRect(bounds);
-            double dx = Math.Clamp(artwork.Left, work.Left, Math.Max(work.Left, work.Right - artwork.Width)) - artwork.Left;
-            double dy = Math.Clamp(artwork.Top, work.Top, Math.Max(work.Top, work.Bottom - artwork.Height)) - artwork.Top;
-            MovePet(bounds, bounds.Left + (int)Math.Round(dx), bounds.Top + (int)Math.Round(dy));
-        }
+        MoveFeetTo(x, y, work);
     }
 
     private static bool ContainsFeet(Rectangle area, PointF feet, DesktopSurface? support)
@@ -279,7 +278,7 @@ public partial class PetWindow
             (float)(bounds.Top + padding + (bounds.Height - 2 * padding) * anchor.Y));
     }
 
-    private void MoveFeetTo(double x, double y)
+    private void MoveFeetTo(double x, double y, Rectangle? area = null)
     {
         PauseRoaming();
         ResetPhysicsPosition();
@@ -288,8 +287,10 @@ public partial class PetWindow
         for (int attempt = 0; attempt < 2 && NativeMethods.GetWindowRect(_handle, out WindowBounds bounds); attempt++)
         {
             PointF feet = GetFeet(bounds);
-            MovePet(bounds, bounds.Left + (int)Math.Round(x - feet.X),
-                bounds.Top + (int)Math.Round(y - feet.Y));
+            Point delta = area is { } limit
+                ? PetPlacement.FitToArea(limit, GetArtworkRect(bounds), feet, x, y)
+                : new Point((int)Math.Round(x - feet.X), (int)Math.Round(y - feet.Y));
+            MovePet(bounds, bounds.Left + delta.X, bounds.Top + delta.Y);
         }
         DesktopStateChanged?.Invoke(this, EventArgs.Empty);
     }

@@ -21,9 +21,6 @@ namespace ArkPet.Windows.Desktop;
 public partial class PetWindow : Window
 {
     private const int CornerMarginDip = 16;
-    private const double DefaultSizeDip = 160;
-    private const double DefaultRestingHeightDip = 90;
-    private const double MaxArtworkScale = 1.5;
     private const int GesturePollIntervalMs = 8;
     private const int EffectPaddingDip = 16;
     private readonly FramePlayer _player;
@@ -45,6 +42,7 @@ public partial class PetWindow : Window
     internal Func<int>? GetTrustVoiceRank { get; set; }
     internal bool WantsVisible { get; private set; } = true;
     internal bool ScenarioHidden => _scenario == DesktopScenario.Hidden;
+    internal PetVisibility DisplayState => new(HasOutfit, WantsVisible, ScenarioHidden, PinHidesPet);
     internal bool WalkEnabled => Settings.FreeModeEnabled && _scenario == DesktopScenario.Daily;
     internal bool EffectiveInteractionEnabled => Settings.InteractionEnabled && !_automaticPassThrough;
     private bool _placementCheckPending;
@@ -242,9 +240,7 @@ public partial class PetWindow : Window
         _scaleAnchor = outfit.Anchor;
         Rect artwork = outfit.RestingBounds;
         _artworkBounds = artwork.IsEmpty ? new Rect(0, 0, 1, 1) : artwork;
-        // Limit canvas growth for sparse assets and fit wide idle poses within one placement slot.
-        _artworkScale = artwork.IsEmpty ? 1 : Math.Min(MaxArtworkScale,
-            Math.Min(DefaultRestingHeightDip / (DefaultSizeDip * artwork.Height), 1 / artwork.Width));
+        _artworkScale = PetPlacement.ArtworkScale(artwork);
         ResizePet(previousAnchor);
 
         _player.SetOutfit(outfit, IsVisible);
@@ -410,7 +406,7 @@ public partial class PetWindow : Window
 
     private void ApplyPetVisibility(bool bringForward = false)
     {
-        if (!WantsVisible || ScenarioHidden || PinHidesPet)
+        if (!DisplayState.IsShown)
         {
             EndDesktopActivity();
             BreakStack();
@@ -421,7 +417,7 @@ public partial class PetWindow : Window
             return;
         }
 
-        if (!HasOutfit || (IsVisible && !bringForward))
+        if (IsVisible && !bringForward)
         {
             return;
         }
@@ -665,7 +661,7 @@ public partial class PetWindow : Window
         });
     }
 
-    private double BaseSizeDip => DefaultSizeDip * Settings.SizePercent / PetSettings.DefaultSize;
+    private double BaseSizeDip => PetPlacement.BaseSizeDip(Settings.SizePercent);
 
     private ScaleAnchor GetResizeAnchor() => new(
         FacingTransform.ScaleX < 0 ? 1 - _scaleAnchor.X : _scaleAnchor.X,

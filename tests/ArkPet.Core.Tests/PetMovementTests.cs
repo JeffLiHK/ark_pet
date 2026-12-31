@@ -96,6 +96,25 @@ public sealed class PetMovementTests
     }
 
     [TestMethod]
+    public void FullInteractionPausesFreeWalkingAndKeepsTheCurrentDestination()
+    {
+        var movement = new PetMovement<Point>(_ => true);
+        Assert.IsTrue(movement.TryStartGoal(_walking, new object(), new Point(42, 10), _ => Assert.Fail()));
+        var goal = movement.Goal;
+        var clip = _walking with { Reaction = PetReaction.Clip, Speaking = true };
+
+        Assert.AreEqual(WalkDecision.Pause, clip.Roaming);
+        Assert.AreEqual(WalkDecision.Pause, movement.AdvanceGoal(clip));
+        Assert.IsTrue(clip.AllowsGravity);
+        Assert.AreEqual(WalkDecision.Cancel, (clip with { MenuOpen = true }).Roaming);
+
+        var speech = clip with { Reaction = PetReaction.None };
+        Assert.AreEqual(WalkDecision.Continue, speech.Roaming);
+        Assert.AreEqual(WalkDecision.Continue, movement.AdvanceGoal(speech));
+        Assert.AreSame(goal, movement.Goal);
+    }
+
+    [TestMethod]
     public void AReactionClipPausesBothChaseAndItsCurrentGoalUntilPlaybackEnds()
     {
         var movement = new PetMovement<Point>(_ => true);

@@ -5,6 +5,19 @@ namespace ArkPet.Windows.Desktop;
 
 internal enum AvoidanceAction { Off, Hide, Focus, PassThrough }
 
+internal readonly record struct PetVisibility(bool HasOutfit, bool WantsVisible, bool ScenarioHidden, bool PinHidesPet)
+{
+    internal bool IsShown => HasOutfit && WantsVisible && !ScenarioHidden && !PinHidesPet;
+    internal string Status => this switch
+    {
+        { HasOutfit: false } => "尚未載入造型",
+        { WantsVisible: false } => "已隱藏",
+        { ScenarioHidden: true } => "情境已隱藏",
+        { PinHidesPet: true } => "隨釘選視窗隱藏",
+        _ => "顯示中"
+    };
+}
+
 internal readonly record struct DesktopAvoidance(DesktopScenario Scenario, bool PassThrough)
 {
     internal static DesktopAvoidance Combine(DesktopScenario manual, AvoidanceAction fullScreen, AvoidanceAction microphone)

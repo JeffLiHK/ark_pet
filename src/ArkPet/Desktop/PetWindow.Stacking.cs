@@ -1,6 +1,5 @@
 using System;
 using System.Windows;
-using PixelPoint = System.Drawing.Point;
 using Screen = System.Windows.Forms.Screen;
 using Bounds = ArkPet.Windows.Desktop.NativeMethods.WindowBounds;
 
@@ -26,7 +25,7 @@ public partial class PetWindow
         }
 
         var feet = GetFeet(bounds);
-        var display = Screen.FromPoint(PixelPoint.Round(feet)).Bounds;
+        var display = Screen.FromPoint(PetPlacement.DisplayPoint(feet, GetArtworkRect(bounds))).Bounds;
         double tolerance = DesktopStackRules.PlacementToleranceDip * NativeMethods.GetDpiForWindow(_handle) / 96.0;
         return TryLandOnPet(display, feet.X, feet.Y - tolerance, feet.Y + tolerance, placementY: feet.Y);
     }

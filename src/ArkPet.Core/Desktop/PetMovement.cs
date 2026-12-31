@@ -53,7 +53,7 @@ internal readonly record struct WalkState(bool Available, bool FreeMode, bool Ca
     internal bool CanChooseNext => Reaction != PetReaction.Clip;
     internal bool PausesTargeting => Pressed || !CanChooseNext;
     internal WalkDecision Roaming => AnimationsDisabled || MenuOpen ? WalkDecision.Cancel :
-        Pressed || PausesForHover ? WalkDecision.Pause : WalkDecision.Continue;
+        PausesTargeting || PausesForHover ? WalkDecision.Pause : WalkDecision.Continue;
 
     internal bool CanTravel(WalkPurpose purpose) => Available && !MenuOpen && !AnimationsDisabled &&
         (purpose is WalkPurpose.Yield or WalkPurpose.FurnitureInvitation || FreeMode && CanWalk);
@@ -169,7 +169,7 @@ internal sealed class PetMovement<TTarget>(Func<TTarget, bool> isWithinReach)
         {
             return Chase(state);
         }
-        if (state.Pressed)
+        if (state.PausesTargeting)
         {
             return WalkDecision.Pause;
         }

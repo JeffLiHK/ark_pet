@@ -5,7 +5,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using ArkPet.Windows.Media;
-using Point = System.Drawing.Point;
 using PointF = System.Drawing.PointF;
 using Rectangle = System.Drawing.Rectangle;
 using Screen = System.Windows.Forms.Screen;
@@ -81,8 +80,8 @@ public partial class PetWindow
         }
 
         PointF feet = GetFeet(bounds);
-        Screen screen = Screen.FromPoint(Point.Round(feet));
         Rect artwork = GetArtworkRect(bounds);
+        Screen screen = Screen.FromPoint(PetPlacement.DisplayPoint(feet, artwork));
         Rectangle area = GetActivityArea(out _);
         if (NativeMethods.GetForegroundSnapshot() is { } window &&
             artwork.Top >= window.Bounds.Top && artwork.Bottom <= window.Bounds.Bottom)
