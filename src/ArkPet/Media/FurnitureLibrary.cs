@@ -18,7 +18,7 @@ internal sealed class FurnitureLibrary
     internal FurnitureCatalog Catalog { get; }
     internal bool HasImagePack => _imageRoot is not null;
 
-    private FurnitureLibrary(FurnitureCatalog catalog, string? imageRoot)
+    internal FurnitureLibrary(FurnitureCatalog catalog, string? imageRoot)
     {
         Catalog = catalog;
         _imageRoot = imageRoot;
@@ -86,7 +86,7 @@ internal sealed class FurnitureLibrary
 
     internal Task<BitmapSource?> LoadThemeCoverAsync(string themeId, CancellationToken token = default)
     {
-        if (string.IsNullOrWhiteSpace(themeId))
+        if (token.IsCancellationRequested || string.IsNullOrWhiteSpace(themeId))
         {
             return Task.FromResult<BitmapSource?>(null);
         }
@@ -100,19 +100,7 @@ internal sealed class FurnitureLibrary
         }
 
         string path = Path.Combine(_imageRoot, "themes", $"{themeId}.png");
-        return Task.Run(() =>
-        {
-            if (token.IsCancellationRequested || !File.Exists(path))
-            {
-                return null;
-            }
-            BitmapSource? decoded = DecodeBitmap(path, decodePixelWidth: 240);
-            if (decoded is not null)
-            {
-                _themeCoverCache.Set(themeId, decoded);
-            }
-            return decoded;
-        }, token);
+        return LoadPreviewAsync(_themeCoverCache, themeId, path, 240, token);
     }
 
     internal Task<BitmapSource?> LoadItemThumbnailAsync(
@@ -120,6 +108,10 @@ internal sealed class FurnitureLibrary
         int decodeWidth = 128,
         CancellationToken token = default)
     {
+        if (token.IsCancellationRequested)
+        {
+            return Task.FromResult<BitmapSource?>(null);
+        }
         string key = $"{item.IconId}@{decodeWidth}";
         if (_itemThumbCache.TryGet(key, out BitmapSource? cached))
         {
@@ -131,21 +123,30 @@ internal sealed class FurnitureLibrary
         }
 
         string path = Path.Combine(_imageRoot, "items", $"{item.IconId}.png");
-        return Task.Run(() =>
+        return LoadPreviewAsync(_itemThumbCache, key, path, decodeWidth, token, item.Id);
+    }
+
+    private static async Task<BitmapSource?> LoadPreviewAsync(LruBitmapCache cache, string key,
+        string path, int decodeWidth, CancellationToken token, string? fallbackId = null)
+    {
+        BitmapSource? decoded;
+        try
         {
-            if (token.IsCancellationRequested)
-            {
-                return null;
-            }
-            BitmapSource? decoded = File.Exists(path)
-                ? DecodeBitmap(path, decodePixelWidth: decodeWidth)
-                : LoadEmbeddedFallbackIcon(item.Id);
-            if (decoded is not null)
-            {
-                _itemThumbCache.Set(key, decoded);
-            }
-            return decoded;
-        }, token);
+            decoded = await Task.Run(() => File.Exists(path)
+                ? DecodeBitmap(path, decodeWidth)
+                : fallbackId is null ? null : LoadEmbeddedFallbackIcon(fallbackId), token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            // Navigation can cancel a queued preview before the decoder starts.
+            return null;
+        }
+        if (token.IsCancellationRequested || decoded is null)
+        {
+            return null;
+        }
+        cache.Set(key, decoded);
+        return decoded;
     }
 
     internal void ClearPreviewCaches()

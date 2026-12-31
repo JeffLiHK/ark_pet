@@ -614,16 +614,13 @@ internal partial class FurniturePickerWindow : Window
 
     private async void ThemeCardLoaded(object sender, RoutedEventArgs e)
     {
-        if (sender is not FrameworkElement { DataContext: ThemeCardModel card } || card.CoverLoaded)
-        {
-            return;
-        }
-        card.CoverLoaded = true;
-        if (card.Theme.IsStandalone)
+        if (sender is not FrameworkElement { DataContext: ThemeCardModel card } || card.Theme.IsStandalone ||
+            card.Cover is not null || card.CoverRequest is { IsCancellationRequested: false })
         {
             return;
         }
         CancellationToken token = _loadCts.Token;
+        card.CoverRequest = token;
         BitmapSource? cover = await _library.LoadThemeCoverAsync(card.Theme.Id, token);
         if (!token.IsCancellationRequested && cover is not null)
         {
@@ -633,12 +630,13 @@ internal partial class FurniturePickerWindow : Window
 
     private async void FurnitureCardLoaded(object sender, RoutedEventArgs e)
     {
-        if (sender is not FrameworkElement { DataContext: FurnitureCardModel card } || card.ThumbnailLoaded)
+        if (sender is not FrameworkElement { DataContext: FurnitureCardModel card } ||
+            card.Thumbnail is not null || card.ThumbnailRequest is { IsCancellationRequested: false })
         {
             return;
         }
-        card.ThumbnailLoaded = true;
         CancellationToken token = _loadCts.Token;
+        card.ThumbnailRequest = token;
         BitmapSource? thumb = await _library.LoadItemThumbnailAsync(card.Definition, 128, token);
         if (!token.IsCancellationRequested && thumb is not null)
         {
@@ -724,7 +722,7 @@ internal partial class FurniturePickerWindow : Window
         public event PropertyChangedEventHandler? PropertyChanged;
 
         internal FurnitureTheme Theme { get; } = theme;
-        internal bool CoverLoaded { get; set; }
+        internal CancellationToken? CoverRequest { get; set; }
         public string Name => Theme.Name;
         public string Description => Theme.Description;
         public string TypeLabel => Theme.ThemeTypeLabel;
@@ -752,7 +750,7 @@ internal partial class FurniturePickerWindow : Window
 
         internal FurnitureDefinition Definition { get; }
         internal string ThemeName { get; }
-        internal bool ThumbnailLoaded { get; set; }
+        internal CancellationToken? ThumbnailRequest { get; set; }
 
         internal FurnitureCardModel(FurnitureDefinition definition, string themeName, bool showThemeInSubtitle)
         {

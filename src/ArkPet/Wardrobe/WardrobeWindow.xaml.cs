@@ -686,9 +686,10 @@ internal partial class WardrobeWindow : Window
         string? errorMessage = null;
         try
         {
+            var affected = _outfits.Where(choice => library.ShareModel(outfit, choice.Outfit)).ToArray();
             bool hardwareAcceleration = _hardwareAccelerationEnabled();
             await Task.Run(() => library.ManageOutfitAsync(outfit, remove, hardwareAcceleration, token), token);
-            await LoadOutfitImagesAsync(_outfits.Where(choice => library.ShareModel(outfit, choice.Outfit)), token);
+            await LoadOutfitImagesAsync(affected, token);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
@@ -753,6 +754,10 @@ internal partial class WardrobeWindow : Window
         else if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control)
         {
             e.Handled = true;
+            if (_managingModel)
+            {
+                return;
+            }
             if (CharacterPage.Visibility != Visibility.Visible)
             {
                 ShowCharacterGallery(restoreFocus: false);
