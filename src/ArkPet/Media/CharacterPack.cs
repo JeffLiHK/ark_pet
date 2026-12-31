@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -23,11 +24,13 @@ internal sealed class CharacterPack
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private readonly string _directory;
     private readonly CanvasDefinition _canvas;
+    private readonly ConcurrentDictionary<ClipDefinition, CachedClip> _decodedClips;
 
-    private CharacterPack(string directory, CharacterDefinition definition)
+    private CharacterPack(string directory, CharacterDefinition definition, CharacterPack? sameModel = null)
     {
         _directory = directory;
         _canvas = definition.Canvas;
+        _decodedClips = sameModel?._canvas == _canvas ? sameModel._decodedClips : new(concurrencyLevel: 1, capacity: 7);
         Id = definition.Id;
         DisplayName = definition.DisplayName;
         Outfits = definition.Outfits;
@@ -147,7 +150,7 @@ internal sealed class CharacterPack
         }
     }
 
-    internal static CharacterPack? TryOpen(string directory)
+    internal static CharacterPack? TryOpen(string directory, CharacterPack? sameModel = null)
     {
         try
         {
@@ -166,7 +169,7 @@ internal sealed class CharacterPack
                 return null;
             }
 
-            return new CharacterPack(directory, definition);
+            return new CharacterPack(directory, definition, sameModel);
         }
         catch (Exception error) when (IsAssetError(error) || error is JsonException)
         {
@@ -396,6 +399,15 @@ internal sealed class CharacterPack
 
     private FrameClip DecodeClip(ClipDefinition clip, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (_decodedClips.TryGetValue(clip, out var cached) &&
+            cached.Frames.TryGetTarget(out var existing) && FramesUnchanged(clip, cached.Files, cancellationToken))
+        {
+            // Playback distinguishes actions by clip identity, even when they use identical frames.
+            return new FrameClip(clip.Fps, existing, cached.HeadTop, cached.FirstVisibleBounds, cached.PreviewOffset);
+        }
+
+        var files = new FrameStamp[clip.FrameCount];
         var frames = new BitmapSource[clip.FrameCount];
         System.Windows.Point? headTop = null;
         Rect firstVisibleBounds = Rect.Empty;
@@ -403,7 +415,7 @@ internal sealed class CharacterPack
         for (int index = 0; index < frames.Length; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            frames[index] = DecodeFrame(clip, index);
+            frames[index] = DecodeFrame(clip, index, files);
             headTop ??= ArtworkBounds.HeadTop(frames[index]);
             if (firstVisibleBounds.IsEmpty)
             {
@@ -412,12 +424,33 @@ internal sealed class CharacterPack
             }
         }
 
+        _decodedClips[clip] = new(new(frames), headTop, firstVisibleBounds, previewOffset, files);
         return new FrameClip(clip.Fps, frames, headTop, firstVisibleBounds, previewOffset);
     }
 
-    private BitmapSource DecodeFrame(ClipDefinition clip, int index)
+    private bool FramesUnchanged(ClipDefinition clip, FrameStamp[] files, CancellationToken token)
+    {
+        for (int index = 0; index < files.Length; index++)
+        {
+            token.ThrowIfCancellationRequested();
+            var file = new FileInfo(ResolveFrame(clip, index));
+            if (!file.Exists || files[index] != new FrameStamp(file.Length, file.LastWriteTimeUtc))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private BitmapSource DecodeFrame(ClipDefinition clip, int index, FrameStamp[]? files = null)
     {
         using var stream = File.OpenRead(ResolveFrame(clip, index));
+        if (files is not null)
+        {
+            files[index] = new(stream.Length, File.GetLastWriteTimeUtc(stream.SafeFileHandle));
+        }
+
         // BitmapFrameDecode still consults its decoder's dispatcher when WPF draws it on another STA.
         BitmapSource frame = DecodeBitmap(stream, width: 0, options: BitmapCreateOptions.PreservePixelFormat);
         if (frame.PixelWidth != _canvas.Width || frame.PixelHeight != _canvas.Height)
@@ -474,6 +507,10 @@ internal sealed class CharacterPack
         CanvasDefinition Canvas, OutfitDefinition[] Outfits);
 
     private sealed record CanvasDefinition(int Width, int Height, int AnchorX, int AnchorY);
+
+    private readonly record struct FrameStamp(long Length, DateTime LastWriteTimeUtc);
+    private sealed record CachedClip(WeakReference<BitmapSource[]> Frames, System.Windows.Point? HeadTop,
+        Rect FirstVisibleBounds, Vector PreviewOffset, FrameStamp[] Files);
 }
 
 internal sealed record OutfitDefinition(string Id, string DisplayName, string? Preview, ClipDefinition? Idle, ClipDefinition? Touch,

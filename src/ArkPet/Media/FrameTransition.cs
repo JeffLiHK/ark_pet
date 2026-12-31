@@ -1,8 +1,9 @@
 using System;
 using System.Diagnostics;
-using System.Windows;
+using System.Numerics;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using Int32Rect = System.Windows.Int32Rect;
 
 namespace ArkPet.Windows.Media;
 
@@ -68,17 +69,38 @@ internal sealed class FrameTransition
 
         double eased = progress * progress * (3 - 2 * progress);
         int incomingWeight = (int)Math.Round(eased * 256);
-        int outgoingWeight = 256 - incomingWeight;
-
-        // Blend premultiplied color and alpha together so overlapping opaque pixels stay opaque.
-        for (int index = 0; index < _blendedPixels.Length; index++)
-        {
-            int sum = _outgoingPixels[index] * outgoingWeight + _incomingPixels[index] * incomingWeight;
-            _blendedPixels[index] = (byte)((sum + 128) >> 8);
-        }
+        BlendPixels(_outgoingPixels, _incomingPixels, _blendedPixels, incomingWeight);
 
         _bitmap.WritePixels(_bounds, _blendedPixels, _stride, 0);
         return _bitmap;
+    }
+
+    internal static void BlendPixels(ReadOnlySpan<byte> outgoing, ReadOnlySpan<byte> incoming,
+        Span<byte> destination, int incomingWeight)
+    {
+        int outgoingWeight = 256 - incomingWeight;
+        int index = 0;
+        if (Vector.IsHardwareAccelerated)
+        {
+            // Weights sum to 256, so each premultiplied channel including alpha fits in 16 bits after rounding.
+            var fromWeight = new Vector<ushort>((ushort)outgoingWeight);
+            var toWeight = new Vector<ushort>((ushort)incomingWeight);
+            var rounding = new Vector<ushort>(128);
+            for (; index <= destination.Length - Vector<byte>.Count; index += Vector<byte>.Count)
+            {
+                Vector.Widen(new Vector<byte>(outgoing[index..]), out var fromLow, out var fromHigh);
+                Vector.Widen(new Vector<byte>(incoming[index..]), out var toLow, out var toHigh);
+                var low = (fromLow * fromWeight + toLow * toWeight + rounding) >> 8;
+                var high = (fromHigh * fromWeight + toHigh * toWeight + rounding) >> 8;
+                Vector.Narrow(low, high).CopyTo(destination[index..]);
+            }
+        }
+
+        for (; index < destination.Length; index++)
+        {
+            int sum = outgoing[index] * outgoingWeight + incoming[index] * incomingWeight;
+            destination[index] = (byte)((sum + 128) >> 8);
+        }
     }
 
     private void CopyPixels(BitmapSource frame, byte[] destination)

@@ -17,6 +17,7 @@ internal sealed class SpineModelLibrary(string source, string cache, SpineFrameC
     internal static SemaphoreSlim Gate { get; } = new(1);
     private readonly Dictionary<string, string> _modelsByOutfit =
         definition.Outfits.ToDictionary(outfit => outfit.Id, outfit => outfit.ModelId, StringComparer.Ordinal);
+    private readonly Dictionary<string, (string Generation, CharacterPack Pack)> _decodedModels = new(StringComparer.Ordinal);
 
     internal Task ManageOutfitAsync(OutfitDefinition outfit, bool remove, bool hardwareAcceleration, CancellationToken token) =>
         remove ? DeleteAsync(_modelsByOutfit[outfit.Id], token) :
@@ -132,6 +133,7 @@ internal sealed class SpineModelLibrary(string source, string cache, SpineFrameC
             {
                 Directory.Delete(directory, recursive: true);
             }
+            _decodedModels.Remove(modelId);
         }
         finally
         {
@@ -156,9 +158,16 @@ internal sealed class SpineModelLibrary(string source, string cache, SpineFrameC
         bool hardwareAcceleration, CancellationToken token, string? outfitId = null, bool buildMissing = true)
     {
         string destination = ModelDirectory(modelId);
-        if (HasCurrentEnemyFrames(destination) && CharacterPack.TryOpen(destination) is { } existing &&
+        string? generationId = CacheIdentity(destination);
+        CharacterPack? sameModel = _decodedModels.TryGetValue(modelId, out var previous) &&
+            previous.Generation == generationId ? previous.Pack : null;
+        if (HasCurrentEnemyFrames(destination) && CharacterPack.TryOpen(destination, sameModel) is { } existing &&
             (!verifySourceOnLoad || CanRegenerateCache(modelId, token)))
         {
+            if (generationId is not null && outfitId is not null)
+            {
+                _decodedModels[modelId] = (generationId, existing);
+            }
             return (existing, null);
         }
 
@@ -195,7 +204,8 @@ internal sealed class SpineModelLibrary(string source, string cache, SpineFrameC
                 Directory.Delete(destination, recursive: true);
             }
             Directory.Move(staging, destination);
-            var installed = CharacterPack.TryOpen(destination) ?? throw new InvalidDataException("無法載入已建置的模型。");
+            var installed = CharacterPack.TryOpen(destination, built) ?? throw new InvalidDataException("無法載入已建置的模型。");
+            _decodedModels[modelId] = (generation.ToString("N"), installed);
             if (managed)
             {
                 ResourceCleanup.Usage.Record(destination, () => generation.ToString("N"), used: false);
